@@ -17,11 +17,11 @@ use std::{
     collections::{BTreeMap, HashMap},
     fs,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, RwLock},
 };
 
 use common::{
-    io::archive::{AssetFile, AssetSources, Rnpf, RnpfError, decode_data_url},
+    io::archive::{AssetFile, AssetSources, Rnpf, RnpfError, decode_data_url, is_valid_asset_id},
     structs::data::NoteData,
 };
 use tauri::http::{Request, Response, StatusCode, header};
@@ -30,7 +30,16 @@ pub const SCHEME: &str = "rnasset";
 
 pub struct AssetStore {
     cache: PathBuf,
-    sessions: Mutex<HashMap<String, Arc<Mutex<Session>>>>,
+    sessions: Mutex<HashMap<String, Arc<SessionSlot>>>,
+}
+
+#[derive(Default)]
+struct SessionSlot {
+    /// Shared by concurrent readers, exclusive during save so Windows never
+    /// hits a sharing violation when replacing the archive and a reader cannot
+    /// miss an asset being moved to the cache. Always acquired before `state`.
+    io: RwLock<()>,
+    state: Mutex<Session>,
 }
 
 #[derive(Default)]
@@ -51,10 +60,9 @@ enum Location {
 
 /// Ids end up in file paths and URLs, so they must be plain.
 fn valid_id(id: &str) -> Result<&str, RnpfError> {
-    let ok = !id.is_empty()
-        && id.len() <= 64
-        && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
-    ok.then_some(id).ok_or(RnpfError::InvalidAsset)
+    is_valid_asset_id(id)
+        .then_some(id)
+        .ok_or(RnpfError::InvalidAsset)
 }
 
 impl AssetStore {
@@ -71,7 +79,7 @@ impl AssetStore {
     /// The session, created empty on first use (new notes get their id from
     /// the frontend and only reach Rust once they gain an attachment or are
     /// saved).
-    fn session(&self, id: &str) -> Result<Arc<Mutex<Session>>, RnpfError> {
+    fn session(&self, id: &str) -> Result<Arc<SessionSlot>, RnpfError> {
         valid_id(id)?;
         let mut sessions = self.sessions.lock().unwrap();
         Ok(sessions.entry(id.to_string()).or_default().clone())
@@ -80,15 +88,21 @@ impl AssetStore {
     /// A session for a note opened from `file`. Returns its id.
     pub fn open(&self, file: &Path, archive: &Rnpf) -> Result<String, RnpfError> {
         let id = uuid::Uuid::new_v4().to_string();
+        let mut in_file = archive.asset_index()?;
+        in_file.retain(|asset_id, _| is_valid_asset_id(asset_id));
         let session = Session {
             file: Some(file.to_path_buf()),
-            in_file: archive.asset_index()?,
+            in_file,
             cached: BTreeMap::new(),
+        };
+        let slot = SessionSlot {
+            io: RwLock::new(()),
+            state: Mutex::new(session),
         };
         self.sessions
             .lock()
             .unwrap()
-            .insert(id.clone(), Arc::new(Mutex::new(session)));
+            .insert(id.clone(), Arc::new(slot));
         Ok(id)
     }
 
@@ -102,6 +116,8 @@ impl AssetStore {
     }
 
     fn cache_file(&self, session: &str, id: &str, mime: &str, bytes: &[u8]) -> Result<AssetFile, RnpfError> {
+        valid_id(session)?;
+        valid_id(id)?;
         let dir = self.cache.join(session);
         fs::create_dir_all(&dir)?;
         let path = dir.join(id);
@@ -114,10 +130,12 @@ impl AssetStore {
 
     /// Stores a new attachment, sent once as a data URL when it is added.
     pub fn add(&self, session: &str, id: &str, data_url: &str) -> Result<(), RnpfError> {
+        valid_id(session)?;
         valid_id(id)?;
         let (mime, bytes) = decode_data_url(data_url)?;
         let file = self.cache_file(session, id, mime, &bytes)?;
         self.session(session)?
+            .state
             .lock()
             .unwrap()
             .cached
@@ -129,6 +147,8 @@ impl AssetStore {
     /// copied between notes). Ids stay the same; they are UUIDs. Returns the
     /// ids `from` does not have.
     pub fn copy(&self, from: &str, to: &str, ids: &[String]) -> Result<Vec<String>, RnpfError> {
+        valid_id(from)?;
+        valid_id(to)?;
         let mut missing = Vec::new();
         for id in ids {
             let Some((mime, bytes)) = self.read(from, id)? else {
@@ -136,7 +156,12 @@ impl AssetStore {
                 continue;
             };
             let file = self.cache_file(to, id, &mime, &bytes)?;
-            self.session(to)?.lock().unwrap().cached.insert(id.clone(), file);
+            self.session(to)?
+                .state
+                .lock()
+                .unwrap()
+                .cached
+                .insert(id.clone(), file);
         }
         Ok(missing)
     }
@@ -144,6 +169,7 @@ impl AssetStore {
     /// Stores a file from disk (a dropped image or PDF) without sending it
     /// through the webview.
     pub fn add_file(&self, session: &str, id: &str, path: &Path, mime: &str) -> Result<(), RnpfError> {
+        valid_id(session)?;
         valid_id(id)?;
         let dir = self.cache.join(session);
         fs::create_dir_all(&dir)?;
@@ -153,16 +179,23 @@ impl AssetStore {
             mime: mime.to_string(),
             path: target,
         };
-        self.session(session)?.lock().unwrap().cached.insert(id.to_string(), file);
+        self.session(session)?
+            .state
+            .lock()
+            .unwrap()
+            .cached
+            .insert(id.to_string(), file);
         Ok(())
     }
 
     /// One attachment's mime type and bytes, if the session has it.
     pub fn read(&self, session: &str, id: &str) -> Result<Option<(String, Vec<u8>)>, RnpfError> {
+        valid_id(session)?;
         valid_id(id)?;
+        let slot = self.session(session)?;
+        let _io = slot.io.read().unwrap();
         let location = {
-            let s = self.session(session)?;
-            let s = s.lock().unwrap();
+            let s = slot.state.lock().unwrap();
             if let Some(f) = s.cached.get(id) {
                 Location::Cache(f.clone())
             } else if let (Some(file), Some(mime)) = (&s.file, s.in_file.get(id)) {
@@ -187,8 +220,9 @@ impl AssetStore {
         note: &NoteData,
         preview: Option<&str>,
     ) -> Result<(), RnpfError> {
-        let s = self.session(session)?;
-        let mut s = s.lock().unwrap();
+        let slot = self.session(session)?;
+        let _io = slot.io.write().unwrap();
+        let mut s = slot.state.lock().unwrap();
         let used = note.used_assets();
 
         // Attachments nothing uses any more are left out of the new file.
@@ -203,6 +237,9 @@ impl AssetStore {
             if !dropped.is_empty() {
                 let archive = Rnpf::new(&file)?;
                 for (id, mime) in dropped {
+                    if !is_valid_asset_id(&id) {
+                        continue;
+                    }
                     if let Some(bytes) = archive.asset(&id)? {
                         let f = self.cache_file(session, &id, &mime, &bytes)?;
                         s.cached.insert(id, f);
@@ -323,6 +360,8 @@ mod tests {
         store.close("s1");
         assert!(!dir.join("cache/s1").exists());
         assert!(store.read("../x", "a").is_err(), "ids are validated");
+        assert!(store.add("../escape", "pwn", png).is_err(), "session is validated before write");
+        assert!(!dir.join("escape").exists(), "rejected session must not write to disk");
         fs::remove_dir_all(dir).unwrap();
     }
 }

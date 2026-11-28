@@ -1,4 +1,5 @@
 use std::{
+    cell::RefCell,
     collections::BTreeMap,
     ffi::OsString,
     fs::{File, rename},
@@ -57,7 +58,7 @@ pub enum RnpfError {
 /// files or, byte for byte and still compressed as they are, from an existing
 /// archive. See `AssetSources`.
 pub struct Rnpf {
-    file: File,
+    zip: RefCell<ZipArchive<File>>,
     version: u32,
 }
 
@@ -66,6 +67,28 @@ const PREVIEW: &str = "preview";
 /// What search reads of a note (`io::search::NoteText`), so it never has to
 /// load the strokes. Absent in files saved before search existed.
 const TEXT: &str = "text";
+
+/// Decompression caps so a crafted archive cannot OOM-crash the app.
+const MAX_VERSION_BYTES: u64 = 64;
+const MAX_SMALL_ENTRY_BYTES: u64 = 16 * 1024 * 1024; // meta, state, text, preview, asset index
+const MAX_DATA_ENTRY_BYTES: u64 = 256 * 1024 * 1024; // note data, individual attachments
+
+/// Attachment ids end up in archive entries, cache file paths and URLs, so
+/// they must be plain ASCII identifiers without path separators or `..`.
+pub fn is_valid_asset_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 64
+        && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+}
+
+fn read_bounded(reader: impl Read, limit: u64) -> Result<Vec<u8>, RnpfError> {
+    let mut buf = Vec::new();
+    let n = reader.take(limit + 1).read_to_end(&mut buf)?;
+    if n as u64 > limit {
+        return Err(RnpfError::InvalidFile);
+    }
+    Ok(buf)
+}
 
 /// An attachment kept as a loose file (e.g. one not saved into a note yet).
 #[derive(Debug, Clone)]
@@ -104,9 +127,13 @@ impl<'a> AssetSources<'a> {
 impl Rnpf {
     pub fn new(path: &Path) -> Result<Self, RnpfError> {
         let file = File::options().read(true).open(path)?;
-        let version = Self::read_version(&file)?;
+        let mut zip = ZipArchive::new(file)?;
+        let version = Self::read_version(&mut zip)?;
 
-        Ok(Self { file, version })
+        Ok(Self {
+            zip: RefCell::new(zip),
+            version,
+        })
     }
 
     /// Writes a note atomically (temp file + rename). `preview` is the
@@ -192,7 +219,7 @@ impl Rnpf {
     }
 
     pub fn get_data(&self) -> Result<Content, RnpfError> {
-        let raw: serde_json::Value = self.read_data("data")?;
+        let raw: serde_json::Value = self.read_data("data", MAX_DATA_ENTRY_BYTES)?;
         let migrated = migrate_content(raw, self.version)?;
 
         Ok(serde_json::from_value(migrated)?)
@@ -200,29 +227,34 @@ impl Rnpf {
 
     /// The stored first-page preview as a PNG data URL, if the file has one.
     pub fn get_preview(&self) -> Option<String> {
-        let mut zip = ZipArchive::new(&self.file).ok()?;
-        let mut bytes = Vec::new();
-        zip.by_name(PREVIEW).ok()?.read_to_end(&mut bytes).ok()?;
+        let mut zip = self.zip.borrow_mut();
+        let entry = zip.by_name(PREVIEW).ok()?;
+        let bytes = read_bounded(entry, MAX_SMALL_ENTRY_BYTES).ok()?;
         Some(format!("data:image/png;base64,{}", BASE64.encode(&bytes)))
     }
 
     /// `{ asset id: mime type }` for every attachment listed in the file.
+    /// Entries with invalid ids (e.g. path-traversal strings) are ignored.
     pub fn asset_index(&self) -> Result<BTreeMap<String, String>, RnpfError> {
         if self.version < 3 {
             return Ok(BTreeMap::new());
         }
-        match self.read_data(ASSET_INDEX) {
-            Err(RnpfError::InvalidFile) => Ok(BTreeMap::new()),
-            other => other,
-        }
+        let mut map: BTreeMap<String, String> = match self.read_data(ASSET_INDEX, MAX_SMALL_ENTRY_BYTES) {
+            Err(RnpfError::InvalidFile) => return Ok(BTreeMap::new()),
+            other => other?,
+        };
+        map.retain(|id, _| is_valid_asset_id(id));
+        Ok(map)
     }
 
     /// One attachment's bytes, or `None` if the file doesn't have it.
     pub fn asset(&self, id: &str) -> Result<Option<Vec<u8>>, RnpfError> {
-        let mut zip = ZipArchive::new(&self.file)?;
-        let mut bytes = Vec::new();
-        match zip.by_name(&format!("assets/{id}")) {
-            Ok(mut f) => f.read_to_end(&mut bytes)?,
+        if !is_valid_asset_id(id) {
+            return Err(RnpfError::InvalidAsset);
+        }
+        let mut zip = self.zip.borrow_mut();
+        let bytes = match zip.by_name(&format!("assets/{id}")) {
+            Ok(f) => read_bounded(f, MAX_DATA_ENTRY_BYTES)?,
             Err(ZipError::FileNotFound) => return Ok(None),
             Err(e) => return Err(e.into()),
         };
@@ -232,31 +264,29 @@ impl Rnpf {
     /// What search sees of the note: the `text` entry, or for a file saved
     /// before it existed, the same built from its data.
     pub fn get_text(&self) -> Result<NoteText, RnpfError> {
-        match self.read_data(TEXT) {
+        match self.read_data(TEXT, MAX_SMALL_ENTRY_BYTES) {
             Err(RnpfError::InvalidFile) => Ok(NoteText::from_content(&self.get_data()?)),
             other => other,
         }
     }
 
     pub fn get_meta(&self) -> Result<Meta, RnpfError> {
-        self.read_data("meta")
+        self.read_data("meta", MAX_SMALL_ENTRY_BYTES)
     }
     pub fn get_state(&self) -> Result<State, RnpfError> {
-        self.read_data("state")
+        self.read_data("state", MAX_SMALL_ENTRY_BYTES)
     }
 
-    fn read_data<T: FromToBin>(&self, name: &str) -> Result<T, RnpfError> {
-        let mut zip = ZipArchive::new(&self.file)?;
+    fn read_data<T: FromToBin>(&self, name: &str, limit: u64) -> Result<T, RnpfError> {
+        let mut zip = self.zip.borrow_mut();
 
-        let mut file_data = Vec::new();
-        let file = zip.by_name(name);
-        let mut file = match file {
+        let file = match zip.by_name(name) {
             Ok(f) => f,
             Err(ZipError::FileNotFound) => return Err(RnpfError::InvalidFile),
             Err(e) => return Err(e.into()),
         };
 
-        file.read_to_end(&mut file_data)?;
+        let file_data = read_bounded(file, limit)?;
 
         Ok(T::from_bytes(&file_data)?)
     }
@@ -285,6 +315,9 @@ impl Rnpf {
         let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
 
         for id in note_data.used_assets() {
+            if !is_valid_asset_id(&id) {
+                return Err(RnpfError::InvalidAsset);
+            }
             let name = format!("assets/{id}");
 
             if let Some(file) = files.get(&id) {
@@ -313,13 +346,12 @@ impl Rnpf {
         Self::write_vec(zip, ASSET_INDEX, &index)
     }
 
-    fn read_version(file: &File) -> Result<u32, RnpfError> {
-        let mut archive = ZipArchive::new(file)?;
-        let mut version = String::new();
+    fn read_version(archive: &mut ZipArchive<File>) -> Result<u32, RnpfError> {
+        let entry = archive.by_name("version")?;
+        let bytes = read_bounded(entry, MAX_VERSION_BYTES)?;
+        let version = std::str::from_utf8(&bytes).map_err(|_| RnpfError::InvalidVersion)?;
 
-        archive.by_name("version")?.read_to_string(&mut version)?;
-
-        parse_version(&version)
+        parse_version(version)
     }
 
     fn write_version<W: Write + Seek>(zip: &mut ZipWriter<W>) -> Result<(), RnpfError> {
@@ -344,7 +376,7 @@ impl SourceArchive {
         let rnpf = Rnpf::new(path)?;
         let index = rnpf.asset_index()?;
         Ok(Self {
-            zip: ZipArchive::new(rnpf.file)?,
+            zip: rnpf.zip.into_inner(),
             index,
         })
     }
@@ -371,7 +403,7 @@ fn tmp_path_for(path: &Path) -> std::path::PathBuf {
         .map(|n| n.to_os_string())
         .unwrap_or_else(|| OsString::from("note"));
 
-    file_name.push(format!(".tmp-{}", std::process::id()));
+    file_name.push(format!(".tmp-{}-{}", std::process::id(), uuid::Uuid::new_v4()));
 
     path.with_file_name(file_name)
 }
