@@ -40,8 +40,11 @@ impl Meta {
     }
 
     pub fn normalize_folder(&mut self) {
-        if let Some(folder) = &self.folder {
-            self.folder = Some(normalize_folder(folder.clone()));
+        if let Some(folder) = self.folder.take() {
+            let normalized = normalize_folder(folder);
+            if !normalized.is_empty() {
+                self.folder = Some(normalized);
+            }
         }
     }
 }

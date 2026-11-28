@@ -70,12 +70,9 @@ pub struct SearchHit {
     pub snippet: Option<String>,
 }
 
-/// Lowercase without accents, so "Uber" finds "Über" and "francais" "Français".
-/// Covers the Latin letters notes are written in; others pass through.
-pub fn fold(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    for c in s.chars().flat_map(char::to_lowercase) {
-        match c {
+fn push_folded(c: char, out: &mut String) {
+    for lc in c.to_lowercase() {
+        match lc {
             'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'ā' => out.push('a'),
             'ç' | 'ć' | 'č' => out.push('c'),
             'è' | 'é' | 'ê' | 'ë' | 'ē' | 'ę' | 'ě' => out.push('e'),
@@ -89,8 +86,17 @@ pub fn fold(s: &str) -> String {
             'ł' => out.push('l'),
             'ř' => out.push('r'),
             'ß' => out.push_str("ss"),
-            _ => out.push(c),
+            _ => out.push(lc),
         }
+    }
+}
+
+/// Lowercase without accents, so "Uber" finds "Über" and "francais" "Français".
+/// Covers the Latin letters notes are written in; others pass through.
+pub fn fold(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        push_folded(c, &mut out);
     }
     out
 }
@@ -103,11 +109,11 @@ fn snippet(text: &str, word: &str) -> Option<String> {
     let chars: Vec<char> = text.chars().collect();
     // The folded text, remembering where each original character starts in
     // it, so a match found there maps back to the original.
-    let mut joined = String::new();
+    let mut joined = String::with_capacity(text.len());
     let mut starts = Vec::with_capacity(chars.len());
-    for c in &chars {
+    for &c in &chars {
         starts.push(joined.len());
-        joined.push_str(&fold(&c.to_string()));
+        push_folded(c, &mut joined);
     }
     let at = joined.find(word)?;
     let i = starts.partition_point(|&s| s <= at).saturating_sub(1);
@@ -141,7 +147,7 @@ pub struct Searchable<'a> {
 /// itself). At most `limit` hits.
 pub fn search(notes: &[Searchable], query: &str, limit: usize) -> Vec<SearchHit> {
     let words: Vec<String> = fold(query).split_whitespace().map(str::to_string).collect();
-    if words.is_empty() {
+    if words.is_empty() || limit == 0 {
         return Vec::new();
     }
 
@@ -164,14 +170,27 @@ pub fn search(notes: &[Searchable], query: &str, limit: usize) -> Vec<SearchHit>
         };
         if words.iter().all(|w| about.contains(w.as_str())) {
             by_note.push(hit(None, None));
+            if by_note.len() >= limit {
+                break;
+            }
+        }
+        if by_page.len() >= limit {
+            continue;
         }
         for (i, p) in n.text.pages.iter().enumerate() {
-            let own = fold(&format!("{} {} {}", p.name, p.section.as_deref().unwrap_or(""), p.text));
-            let on_page = words.iter().any(|w| own.contains(w.as_str()));
-            if on_page && words.iter().all(|w| own.contains(w.as_str()) || about.contains(w.as_str())) {
-                let body = fold(&p.text);
+            let header = fold(&format!("{} {}", p.name, p.section.as_deref().unwrap_or("")));
+            let body = fold(&p.text);
+            let on_page = words.iter().any(|w| header.contains(w.as_str()) || body.contains(w.as_str()));
+            if on_page
+                && words
+                    .iter()
+                    .all(|w| header.contains(w.as_str()) || body.contains(w.as_str()) || about.contains(w.as_str()))
+            {
                 let first = words.iter().find(|w| body.contains(w.as_str()));
                 by_page.push(hit(Some((i, p)), first.and_then(|w| snippet(&p.text, w))));
+                if by_page.len() >= limit {
+                    break;
+                }
             }
         }
     }

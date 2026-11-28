@@ -4,7 +4,7 @@
 //! save, or a note copied in), and forgets files that are gone.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::{Path, PathBuf},
     sync::Mutex,
     time::SystemTime,
@@ -21,6 +21,7 @@ use common::{
 
 struct Entry {
     modified: SystemTime,
+    len: u64,
     path: String,
     meta: Meta,
     text: NoteText,
@@ -39,28 +40,52 @@ impl SearchCache {
         let Ok(read) = dir.read_dir() else {
             return Vec::new();
         };
-        let mut notes = self.notes.lock().unwrap();
-        let mut seen = Vec::new();
+
+        // Snapshot known file stamps under the lock, then do disk I/O outside
+        // so concurrent search calls don't pile up on the mutex.
+        let known: HashMap<PathBuf, (SystemTime, u64)> = {
+            let notes = self.notes.lock().unwrap();
+            notes.iter().map(|(p, e)| (p.clone(), (e.modified, e.len))).collect()
+        };
+
+        let mut seen = HashSet::new();
+        let mut updates: Vec<(PathBuf, Option<Entry>)> = Vec::new();
 
         for entry in read.flatten() {
             let path = entry.path();
             if !is_rnpf(&path) {
                 continue;
             }
-            let Some(modified) = entry.metadata().ok().and_then(|m| m.modified().ok()) else {
+            let Ok(meta_fs) = entry.metadata() else {
                 continue;
             };
-            seen.push(path.clone());
-            if notes.get(&path).is_some_and(|e| e.modified == modified) {
+            let Ok(modified) = meta_fs.modified() else {
+                continue;
+            };
+            let len = meta_fs.len();
+            seen.insert(path.clone());
+            if known.get(&path) == Some(&(modified, len)) {
                 continue;
             }
             let read = Rnpf::new(&path).and_then(|r| Ok((r.get_meta()?, r.get_text()?)));
             match read {
                 Ok((meta, text)) => {
                     let shown = path.to_string_lossy().into_owned();
-                    notes.insert(path, Entry { modified, path: shown, meta, text });
+                    updates.push((path, Some(Entry { modified, len, path: shown, meta, text })));
                 }
                 Err(_) => {
+                    updates.push((path, None));
+                }
+            }
+        }
+
+        let mut notes = self.notes.lock().unwrap();
+        for (path, entry) in updates {
+            match entry {
+                Some(e) => {
+                    notes.insert(path, e);
+                }
+                None => {
                     notes.remove(&path);
                 }
             }

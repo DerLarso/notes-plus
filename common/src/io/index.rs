@@ -165,10 +165,9 @@ fn err_not_found(message: &str) -> std::io::Error {
 }
 
 pub fn index_file(path: &Path) -> Result<File, IndexError> {
-    // Ignore non-rnpf files
-    match path.extension() {
-        Some(ext) if ext == "rnpf" => {}
-        _ => return Err(IndexError::InvalidExtension),
+    // Ignore non-rnpf files (case-insensitive, matching `build_index`).
+    if !is_rnpf(path) {
+        return Err(IndexError::InvalidExtension);
     }
 
     // Get data from file by opening the data file in the archive
@@ -222,6 +221,21 @@ mod tests {
         assert_eq!(problem.name, "not-a-zip.rnpf");
         assert_eq!(problem.kind, ProblemKind::NotANote);
         assert!(!problem.detail.is_empty());
+
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn indexes_uppercase_rnpf() {
+        let dir = std::env::temp_dir().join(format!("rn-index-upper-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("LECTURE.RNPF");
+        let note = crate::structs::data::NoteData::default();
+        Rnpf::create_from_data(&path, &note, None, crate::io::archive::AssetSources::NONE).unwrap();
+
+        let (files, errors) = build_index(&dir).unwrap();
+        assert!(errors.is_empty());
+        assert_eq!(files.len(), 1);
 
         std::fs::remove_dir_all(dir).unwrap();
     }

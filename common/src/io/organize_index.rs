@@ -23,8 +23,12 @@ impl EntryType {
 
         for file in files {
             if let Some(folder) = file.folder.clone() {
-                let segments: Vec<&str> = folder.split("/").collect();
-                Self::insert_at(&mut root_content, &segments, file);
+                let segments: Vec<&str> = folder.split('/').filter(|s| !s.is_empty()).collect();
+                if segments.is_empty() {
+                    root_content.push(Self::File(file));
+                } else {
+                    Self::insert_at(&mut root_content, &segments, file);
+                }
             } else {
                 root_content.push(Self::File(file))
             }
