@@ -56,7 +56,7 @@ pub fn run() {
         // Note attachments, read on demand; see `assets.rs`.
         .register_asynchronous_uri_scheme_protocol(assets::SCHEME, |ctx, request, responder| {
             let app = ctx.app_handle().clone();
-            std::thread::spawn(move || {
+            tauri::async_runtime::spawn_blocking(move || {
                 let response = match app.try_state::<assets::AssetStore>() {
                     Some(store) => store.respond(&request),
                     None => tauri::http::Response::builder()

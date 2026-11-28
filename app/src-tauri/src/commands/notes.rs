@@ -22,35 +22,42 @@ use crate::{
 #[tauri::command]
 #[specta::specta]
 pub async fn open_notes_dialog(app: tauri::AppHandle) -> Vec<OpenData> {
-    let paths = app
-        .dialog()
-        .file()
-        .add_filter("RedNotes Plus File", &["rnpf"])
-        .set_picker_mode(tauri_plugin_dialog::PickerMode::Document)
-        .blocking_pick_files();
+    tauri::async_runtime::spawn_blocking(move || {
+        let paths = app
+            .dialog()
+            .file()
+            .add_filter("RedNotes Plus File", &["rnpf"])
+            .set_picker_mode(tauri_plugin_dialog::PickerMode::Document)
+            .blocking_pick_files();
 
-    let paths = match paths {
-        Some(p) => p,
-        None => {
-            show_dialog(DialogType::Warning, "Selection aborted".into());
-            return vec![];
-        }
-    };
+        let paths = match paths {
+            Some(p) => p,
+            None => {
+                show_dialog(DialogType::Warning, "Selection aborted".into());
+                return vec![];
+            }
+        };
 
-    let notes: Vec<PathBuf> = paths
-        .iter()
-        .filter_map(|f| f.as_path().map(PathBuf::from))
-        .collect();
+        let notes: Vec<PathBuf> = paths
+            .iter()
+            .filter_map(|f| f.as_path().map(PathBuf::from))
+            .collect();
 
-    open_paths(&notes)
+        open_paths(&notes)
+    })
+    .await
+    .unwrap_or_default()
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn open_notes(paths: Vec<String>) -> Vec<OpenData> {
-    let path_data: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
-
-    open_paths(&path_data)
+    tauri::async_runtime::spawn_blocking(move || {
+        let path_data: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
+        open_paths(&path_data)
+    })
+    .await
+    .unwrap_or_default()
 }
 
 /// Opens files dropped on the window or passed on the command line. Called
@@ -102,13 +109,17 @@ pub(crate) fn open_single(path: &Path) -> Result<OpenData, RnpfError> {
 #[tauri::command]
 #[specta::specta]
 pub async fn add_asset(app: tauri::AppHandle, session: String, id: String, data_url: String) -> bool {
-    match app.state::<AssetStore>().add(&session, &id, &data_url) {
-        Ok(()) => true,
-        Err(e) => {
-            display_error(e.into());
-            false
+    tauri::async_runtime::spawn_blocking(move || {
+        match app.state::<AssetStore>().add(&session, &id, &data_url) {
+            Ok(()) => true,
+            Err(e) => {
+                display_error(e.into());
+                false
+            }
         }
-    }
+    })
+    .await
+    .unwrap_or(false)
 }
 
 /// Copies attachments between notes' sessions (pages pasted into another
@@ -116,24 +127,31 @@ pub async fn add_asset(app: tauri::AppHandle, session: String, id: String, data_
 #[tauri::command]
 #[specta::specta]
 pub async fn copy_assets(app: tauri::AppHandle, from: String, to: String, ids: Vec<String>) -> bool {
-    match app.state::<AssetStore>().copy(&from, &to, &ids) {
-        Ok(missing) if missing.is_empty() => true,
-        Ok(missing) => {
-            display_error(RnpfError::MissingAsset(missing.join(", ")).into());
-            false
+    tauri::async_runtime::spawn_blocking(move || {
+        match app.state::<AssetStore>().copy(&from, &to, &ids) {
+            Ok(missing) if missing.is_empty() => true,
+            Ok(missing) => {
+                display_error(RnpfError::MissingAsset(missing.join(", ")).into());
+                false
+            }
+            Err(e) => {
+                display_error(e.into());
+                false
+            }
         }
-        Err(e) => {
-            display_error(e.into());
-            false
-        }
-    }
+    })
+    .await
+    .unwrap_or(false)
 }
 
 /// Forgets a closed tab's attachments, deleting any unsaved ones.
 #[tauri::command]
 #[specta::specta]
 pub async fn close_asset_session(app: tauri::AppHandle, session: String) {
-    app.state::<AssetStore>().close(&session);
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        app.state::<AssetStore>().close(&session);
+    })
+    .await;
 }
 
 #[tauri::command]
@@ -153,16 +171,20 @@ pub async fn save_note(
     path: String,
     preview: Option<String>,
 ) -> bool {
-    let path = Path::new(&path);
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = Path::new(&path);
 
-    match save(&app, &assets, path, &note_data, preview) {
-        Ok(_) => true,
-        Err(e) => {
-            eprintln!("An error occurred while saving a note: {e}");
-            display_error(e.into());
-            false
+        match save(&app, &assets, path, &note_data, preview) {
+            Ok(_) => true,
+            Err(e) => {
+                eprintln!("An error occurred while saving a note: {e}");
+                display_error(e.into());
+                false
+            }
         }
-    }
+    })
+    .await
+    .unwrap_or(false)
 }
 
 fn sanitize_note_id(id: &str) -> Option<&str> {
@@ -188,34 +210,39 @@ pub async fn save_note_to_storage(
     note_data: NoteData,
     preview: Option<String>,
 ) -> Option<String> {
-    let path = match app.path().app_data_dir() {
-        Ok(p) => p.join("notebooks"),
-        Err(e) => {
-            show_error(format!("Could not find application storage: {e}"));
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = match app.path().app_data_dir() {
+            Ok(p) => p.join("notebooks"),
+            Err(e) => {
+                show_error(format!("Could not find application storage: {e}"));
+                return None;
+            }
+        };
+
+        if !path.exists()
+            && let Err(e) = std::fs::create_dir_all(&path)
+        {
+            show_error(format!("Could not create notebooks directory: {e}"));
             return None;
         }
-    };
 
-    if !path.exists()
-        && let Err(e) = std::fs::create_dir_all(&path)
-    {
-        show_error(format!("Could not create notebooks directory: {e}"));
-        return None;
-    }
+        let Some(safe_id) = sanitize_note_id(&note_data.meta.id) else {
+            show_error(format!("'{}' is not a valid note ID", note_data.meta.id));
+            return None;
+        };
+        let file_name = format!("{}.rnpf", safe_id);
+        let full_path = path.join(file_name);
 
-    let Some(safe_id) = sanitize_note_id(&note_data.meta.id) else {
-        show_error(format!("'{}' is not a valid note ID", note_data.meta.id));
-        return None;
-    };
-    let file_name = format!("{}.rnpf", safe_id);
-    let full_path = path.join(file_name);
+        if let Err(e) = save(&app, &assets, &full_path, &note_data, preview) {
+            display_error(e.into());
+            return None;
+        };
 
-    if let Err(e) = save(&app, &assets, &full_path, &note_data, preview) {
-        display_error(e.into());
-        return None;
-    };
-
-    Some(full_path.to_str()?.to_string())
+        Some(full_path.to_str()?.to_string())
+    })
+    .await
+    .ok()
+    .flatten()
 }
 
 /// Save As. The session's attachments are copied from its current file and
@@ -228,26 +255,31 @@ pub async fn save_note_dialog(
     note_data: NoteData,
     preview: Option<String>,
 ) -> Option<String> {
-    let path = app
-        .dialog()
-        .file()
-        .add_filter("RedNotes Plus File", &["rnpf"])
-        .set_picker_mode(tauri_plugin_dialog::PickerMode::Document)
-        .blocking_save_file()?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = app
+            .dialog()
+            .file()
+            .add_filter("RedNotes Plus File", &["rnpf"])
+            .set_picker_mode(tauri_plugin_dialog::PickerMode::Document)
+            .blocking_save_file()?;
 
-    let path = match path.as_path() {
-        Some(p) => p,
-        None => {
-            show_dialog(DialogType::Warning, "Selection aborted".into());
+        let path = match path.as_path() {
+            Some(p) => p,
+            None => {
+                show_dialog(DialogType::Warning, "Selection aborted".into());
+                return None;
+            }
+        };
+        if let Err(e) = save(&app, &assets, path, &note_data, preview) {
+            display_error(e.into());
             return None;
-        }
-    };
-    if let Err(e) = save(&app, &assets, path, &note_data, preview) {
-        display_error(e.into());
-        return None;
-    };
+        };
 
-    Some(path.to_string_lossy().into())
+        Some(path.to_string_lossy().into())
+    })
+    .await
+    .ok()
+    .flatten()
 }
 
 /// `preview` is a PNG data URL of the first page, shown by the file browser.

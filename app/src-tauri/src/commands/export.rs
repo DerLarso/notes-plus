@@ -19,29 +19,34 @@ pub async fn export_file(
     filter_name: String,
     extension: String,
 ) -> Option<String> {
-    let bytes = match BASE64.decode(data_base64) {
-        Ok(b) => b,
-        Err(e) => {
-            show_error(format!("Export failed, the data is invalid: {e}"));
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = app
+            .dialog()
+            .file()
+            .add_filter(filter_name, &[extension.as_str()])
+            .set_file_name(sanitize(&file_name))
+            .blocking_save_file()?;
+
+        let path = path.as_path()?;
+
+        let bytes = match BASE64.decode(data_base64) {
+            Ok(b) => b,
+            Err(e) => {
+                show_error(format!("Export failed, the data is invalid: {e}"));
+                return None;
+            }
+        };
+
+        if let Err(e) = std::fs::write(path, bytes) {
+            show_error(format!("Could not write {}: {e}", path.display()));
             return None;
         }
-    };
 
-    let path = app
-        .dialog()
-        .file()
-        .add_filter(filter_name, &[extension.as_str()])
-        .set_file_name(file_name)
-        .blocking_save_file()?;
-
-    let path = path.as_path()?;
-
-    if let Err(e) = std::fs::write(path, bytes) {
-        show_error(format!("Could not write {}: {e}", path.display()));
-        return None;
-    }
-
-    Some(path.to_string_lossy().into())
+        Some(path.to_string_lossy().into())
+    })
+    .await
+    .ok()
+    .flatten()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
@@ -57,27 +62,62 @@ pub struct ExportedFile {
 #[tauri::command]
 #[specta::specta]
 pub async fn export_files(app: tauri::AppHandle, files: Vec<ExportedFile>) -> Option<String> {
-    let folder = app.dialog().file().blocking_pick_folder()?;
-    let folder = folder.as_path()?.to_path_buf();
+    tauri::async_runtime::spawn_blocking(move || {
+        let folder = app.dialog().file().blocking_pick_folder()?;
+        let folder = folder.as_path()?.to_path_buf();
 
-    let mut written = 0;
-    for file in files {
-        let bytes = match BASE64.decode(&file.data_base64) {
-            Ok(b) => b,
-            Err(e) => {
-                show_error(format!("Skipped {}: invalid data ({e})", file.name));
-                continue;
+        let mut written = 0;
+        for file in files {
+            let bytes = match BASE64.decode(&file.data_base64) {
+                Ok(b) => b,
+                Err(e) => {
+                    show_error(format!("Skipped {}: invalid data ({e})", file.name));
+                    continue;
+                }
+            };
+
+            let path = free_path(&folder, &sanitize(&file.name));
+            match std::fs::write(&path, bytes) {
+                Ok(_) => written += 1,
+                Err(e) => show_error(format!("Could not write {}: {e}", path.display())),
             }
-        };
-
-        let path = free_path(&folder, &sanitize(&file.name));
-        match std::fs::write(&path, bytes) {
-            Ok(_) => written += 1,
-            Err(e) => show_error(format!("Could not write {}: {e}", path.display())),
         }
-    }
 
-    (written > 0).then(|| folder.to_string_lossy().into())
+        (written > 0).then(|| folder.to_string_lossy().into())
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+/// Windows reserved device stems that cannot be used as file names even with an extension.
+fn is_windows_reserved(stem: &str) -> bool {
+    let upper = stem.to_ascii_uppercase();
+    matches!(
+        upper.as_str(),
+        "CON"
+            | "PRN"
+            | "AUX"
+            | "NUL"
+            | "COM1"
+            | "COM2"
+            | "COM3"
+            | "COM4"
+            | "COM5"
+            | "COM6"
+            | "COM7"
+            | "COM8"
+            | "COM9"
+            | "LPT1"
+            | "LPT2"
+            | "LPT3"
+            | "LPT4"
+            | "LPT5"
+            | "LPT6"
+            | "LPT7"
+            | "LPT8"
+            | "LPT9"
+    )
 }
 
 /// Removes characters that are invalid in file names on Windows (the
@@ -88,7 +128,15 @@ fn sanitize(name: &str) -> String {
         .map(|c| if r#"<>:"/\|?*"#.contains(c) || c.is_control() { '-' } else { c })
         .collect();
     let trimmed = cleaned.trim().trim_end_matches('.');
-    if trimmed.is_empty() { "export".into() } else { trimmed.into() }
+    if trimmed.is_empty() {
+        return "export".into();
+    }
+    let stem = trimmed.split('.').next().unwrap_or(trimmed).trim();
+    if is_windows_reserved(stem) {
+        format!("_{trimmed}")
+    } else {
+        trimmed.into()
+    }
 }
 
 /// `folder/name`, or `folder/stem (n).ext` for the first `n` that is free.
@@ -117,6 +165,8 @@ mod tests {
     fn sanitizes_windows_names() {
         assert_eq!(sanitize("Bio: Cells/1?.png"), "Bio- Cells-1-.png");
         assert_eq!(sanitize("  ..."), "export");
+        assert_eq!(sanitize("CON.png"), "_CON.png");
+        assert_eq!(sanitize("nul"), "_nul");
     }
 
     #[test]

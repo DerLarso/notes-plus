@@ -41,8 +41,20 @@ fn get_error_message(e: AppError) -> String {
         AppError::Rnpf(RnpfError::FileError(ref io)) if io.kind() == ErrorKind::NotFound => {
             "The specified file couldn't be found!".into()
         }
+        AppError::Rnpf(RnpfError::FileError(ref io)) if io.kind() == ErrorKind::PermissionDenied => {
+            "Permission denied while accessing the file. Check if it is open or read-only.".into()
+        }
+        AppError::Rnpf(RnpfError::FileError(ref io)) => {
+            format!("A file system error occurred: {io}")
+        }
         AppError::Rnpf(RnpfError::InvalidPath) => {
             "The provided path is not valid UTF-8 and thus cannot be opened.".into()
+        }
+        AppError::Rnpf(RnpfError::MissingAsset(ref id)) => {
+            format!("An attachment ({id}) used by the note could not be found.")
+        }
+        AppError::Rnpf(RnpfError::InvalidAsset) => {
+            "An attachment in the note is invalid.".into()
         }
         AppError::Rnpf(_) => "The archive could not be opened and may be corrupt.".into(),
         AppError::Tauri(e) => format!("Internal event error: {e}"),

@@ -18,7 +18,6 @@ pub(crate) fn get_builder() -> tauri_specta::Builder {
         .commands(collect_commands![
             ready,
             quit,
-            get_recent,
             get_defaults,
             list_jot_notes,
             open_notes_dialog,

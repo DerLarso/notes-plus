@@ -22,25 +22,29 @@ pub struct DialogData {
 pub fn show_dialog(dialog_type: DialogType, message: String) {
     let app = app_handle::get();
 
-    DialogEvent(DialogData {
+    if let Err(e) = DialogEvent(DialogData {
         dialog_type,
         message,
         title: None,
     })
     .emit(app)
-    .expect("IPC channel broken — frontend is non-functional, cannot recover");
+    {
+        eprintln!("Could not emit dialog event: {e}");
+    }
 }
 
 pub fn show_dialog_with_title(dialog_type: DialogType, title: String, message: String) {
     let app = app_handle::get();
 
-    DialogEvent(DialogData {
+    if let Err(e) = DialogEvent(DialogData {
         dialog_type,
         message,
         title: Some(title),
     })
     .emit(app)
-    .expect("IPC channel broken — frontend is non-functional, cannot recover");
+    {
+        eprintln!("Could not emit dialog event: {e}");
+    }
 }
 
 pub fn show_error(message: String) {

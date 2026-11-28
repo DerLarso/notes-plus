@@ -1,7 +1,7 @@
 use std::fs::create_dir_all;
 use std::path::{Path, PathBuf};
 
-use common::io::index::{File, FileProblem, build_index};
+use common::io::index::{FileProblem, build_index};
 use common::io::organize_index::EntryType;
 use common::structs::defaults::Defaults;
 use serde::{Deserialize, Serialize};
@@ -22,23 +22,6 @@ pub(crate) fn notebooks_dir(app: &tauri::AppHandle) -> Option<PathBuf> {
     app.path().app_data_dir().ok().map(|p| p.join("notebooks"))
 }
 
-/// The most recently edited notes in app storage, newest first.
-#[tauri::command]
-#[specta::specta]
-pub async fn get_recent(app: tauri::AppHandle, limit: u32) -> Vec<File> {
-    let Ok(path) = app.path().app_data_dir().map(|p| p.join("notebooks")) else {
-        return vec![];
-    };
-    // Errors are reported by `get_notebooks`; here a missing list is fine.
-    let Ok((mut files, _)) = build_index(&path) else {
-        return vec![];
-    };
-
-    files.sort_by_key(|f| std::cmp::Reverse(f.edited_at));
-    files.truncate(limit as usize);
-    files
-}
-
 #[tauri::command]
 #[specta::specta]
 pub fn get_defaults() -> Defaults {
@@ -57,36 +40,41 @@ pub async fn get_notebooks(app: tauri::AppHandle) -> Option<Notebooks> {
         }
     };
 
-    if path.exists() && !path.is_dir() {
-        show_error(format!(
-            "The path {} is a file, not a folder. The notebooks could not be indexed.",
-            path.display()
-        ));
-        return None;
-    }
-
-    if !path.exists()
-        && let Err(e) = create_dir_all(&path)
-    {
-        show_error(format!("Could not create notebooks directory: {e}"));
-        return None;
-    }
-
-    match build_index(&path) {
-        // Broken files are reported, not shown as one dialog each: the
-        // Problems page explains them and offers to fix them.
-        Ok((success, errors)) => Some(Notebooks {
-            root: EntryType::from_index(success),
-            problems: errors
-                .iter()
-                .map(|(path, error)| FileProblem::new(path, error))
-                .collect(),
-        }),
-        Err(e) => {
-            show_error(format!("Could not index notebooks: {e}"));
-            None
+    tauri::async_runtime::spawn_blocking(move || {
+        if path.exists() && !path.is_dir() {
+            show_error(format!(
+                "The path {} is a file, not a folder. The notebooks could not be indexed.",
+                path.display()
+            ));
+            return None;
         }
-    }
+
+        if !path.exists()
+            && let Err(e) = create_dir_all(&path)
+        {
+            show_error(format!("Could not create notebooks directory: {e}"));
+            return None;
+        }
+
+        match build_index(&path) {
+            // Broken files are reported, not shown as one dialog each: the
+            // Problems page explains them and offers to fix them.
+            Ok((success, errors)) => Some(Notebooks {
+                root: EntryType::from_index(success),
+                problems: errors
+                    .iter()
+                    .map(|(path, error)| FileProblem::new(path, error))
+                    .collect(),
+            }),
+            Err(e) => {
+                show_error(format!("Could not index notebooks: {e}"));
+                None
+            }
+        }
+    })
+    .await
+    .ok()
+    .flatten()
 }
 
 /// Moves a note file to the system trash (Recycle Bin on Windows), so it can
@@ -100,7 +88,7 @@ pub async fn trash_note_file(app: tauri::AppHandle, path: String) -> bool {
         return false;
     };
 
-    match checked_note_path(&dir, Path::new(&path)) {
+    tauri::async_runtime::spawn_blocking(move || match checked_note_path(&dir, Path::new(&path)) {
         Some(file) => match trash::delete(&file) {
             Ok(()) => true,
             Err(e) => {
@@ -112,7 +100,9 @@ pub async fn trash_note_file(app: tauri::AppHandle, path: String) -> bool {
             show_error(format!("{path} is not a note in your notebooks folder."));
             false
         }
-    }
+    })
+    .await
+    .unwrap_or(false)
 }
 
 /// The canonical path if `path` is an existing `.rnpf` file inside `dir`

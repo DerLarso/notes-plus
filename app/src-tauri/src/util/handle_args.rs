@@ -1,13 +1,9 @@
 use std::path::{Path, PathBuf};
 
 use tauri::AppHandle;
-use tauri_specta::Event;
 use thiserror::Error;
 
-use crate::{
-    events::Open,
-    structs::Result,
-};
+use crate::{commands::open_and_emit, structs::Result};
 
 #[derive(Debug, Error)]
 pub enum ArgsError {
@@ -30,18 +26,27 @@ pub(crate) fn handle_args(
         .or_else(|| std::env::current_dir().ok())
         .unwrap_or_default();
 
-    let args_path = Path::new(&args[1]);
-    let path = if args_path.is_absolute() {
-        args_path.into()
-    } else {
-        base.join(args_path)
-    };
-
-    if path.to_str().is_none() {
-        return Err(ArgsError::InvalidPath(path.clone()).into());
+    let mut paths = Vec::new();
+    for arg in args.iter().skip(1) {
+        // Ignore CLI flags (e.g. OS/launcher flags like `--...` or `-psn_...`).
+        if arg.starts_with('-') {
+            continue;
+        }
+        let args_path = Path::new(arg);
+        let path = if args_path.is_absolute() {
+            args_path.to_path_buf()
+        } else {
+            base.join(args_path)
+        };
+        if path.to_str().is_none() {
+            return Err(ArgsError::InvalidPath(path).into());
+        }
+        paths.push(path);
     }
 
-    Open(crate::commands::open_single(&path)?).emit(app)?;
+    if !paths.is_empty() {
+        open_and_emit(app, &paths);
+    }
 
     Ok(())
 }
