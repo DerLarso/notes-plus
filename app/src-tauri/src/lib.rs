@@ -1,6 +1,7 @@
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
 
 mod assets;
+mod search;
 mod commands;
 mod events;
 mod structs;
@@ -81,6 +82,7 @@ pub fn run() {
             builder.mount_events(app);
 
             app.manage(assets::AssetStore::new(app.path().app_cache_dir()?.join("assets")));
+            app.manage(search::SearchCache::default());
 
             let store = app.store("data.json")?;
             // init jot notes in store

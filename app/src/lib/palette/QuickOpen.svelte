@@ -9,6 +9,7 @@
     IconDeviceFloppy,
     IconFile,
     IconFileExport,
+    IconFileSearch,
     IconFilePlus,
     IconFileTypePdf,
     IconHome,
@@ -37,7 +38,8 @@
   import { overlayManager } from "#lib/state/overlayManager.svelte.ts";
   import { settingsStore, updateSettings } from "#lib/state/settingsStore.svelte.ts";
   import { tabManager } from "#lib/state/tabManager.svelte.ts";
-  import { newNote, switchTab } from "#lib/util/notes.svelte.ts";
+  import { newNote, openAtPage, switchTab } from "#lib/util/notes.svelte.ts";
+  import { commands as backend, type SearchHit } from "#lib/tauri/bindings.ts";
   import { rank } from "./fuzzy";
   import { palette } from "./palette.svelte";
 
@@ -47,6 +49,10 @@
    * notebook, and commands. Typing narrows it down (fuzzy.ts); arrow keys
    * and Enter, or a tap, pick. With nothing typed it offers the bookmarked
    * pages, open tabs, recent notebooks and the commands.
+   *
+   * From two letters on it also searches inside every note (`search_notes`:
+   * page names, sections, typed text, imported PDF text), listed after the
+   * rest as "In notes"; picking one opens the note at that page.
    */
 
   /** Tabler icons are typed as classes, not as `Component`. */
@@ -176,6 +182,35 @@
       }));
   }
 
+  // Search inside the notes, a moment after typing stops.
+  let hits = $state<SearchHit[]>([]);
+  $effect(() => {
+    const q = query.trim();
+    if (!palette.open || q.length < 2) {
+      hits = [];
+      return;
+    }
+    const timer = setTimeout(async () => {
+      const found = await backend.searchNotes(q);
+      if (query.trim() === q) hits = found;
+    }, 150);
+    return () => clearTimeout(timer);
+  });
+
+  /** Page hits only: a note matching by title is already in the list above. */
+  function inNotes(): Item[] {
+    return hits
+      .filter((h) => h.page !== null)
+      .map((h) => ({
+        key: `hit-${h.path}-${h.page}`,
+        kind: "In notes",
+        label: `${h.title} · ${h.page_name ?? `Page ${h.page! + 1}`}`,
+        detail: h.snippet ?? undefined,
+        icon: IconFileSearch,
+        run: () => openAtPage(h.path, h.page),
+      }));
+  }
+
   const results = $derived.by((): Item[] => {
     if (!palette.open) return [];
     const q = query.trim();
@@ -184,7 +219,8 @@
       return [...bookmarks, ...tabs(), ...notebooks(recentStore.store), ...commands()].slice(0, LIMIT);
     }
     const all = [...pages(), ...tabs(), ...notebooks(), ...commands()];
-    return rank(all, q, (i) => `${i.label} ${i.detail ?? ""}`).slice(0, LIMIT);
+    const local = rank(all, q, (i) => `${i.label} ${i.detail ?? ""}`).slice(0, LIMIT / 2);
+    return [...local, ...inNotes()].slice(0, LIMIT);
   });
 
   // Fresh each time: empty query, first row, focused field, an up-to-date index.

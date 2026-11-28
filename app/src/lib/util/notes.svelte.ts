@@ -2,6 +2,7 @@ import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
 import { tabManager } from "#lib/state/tabManager.svelte.ts";
 import { lassoManager } from "#lib/editor/state/lassoManager.svelte.ts";
+import { contentManager } from "#lib/state/contentManager.svelte.ts";
 import { commands, type OpenData } from "#lib/tauri/bindings.ts";
 
 export async function newNote() {
@@ -38,4 +39,12 @@ export function cycleTab(step: 1 | -1) {
 export async function reopenClosedTab() {
   const path = tabManager.recentlyClosed.pop();
   if (path) openNotes(await commands.openNotes([path]));
+}
+
+/** Opens the notebook at `path` (or its tab, if open) at page `page`. */
+export async function openAtPage(path: string, page?: number | null) {
+  const open = tabManager.tabs.findIndex((t) => t.path === path);
+  if (open !== -1) switchTab(open);
+  else openNotes(await commands.openNotes([path]));
+  if (page != null && tabManager.tab?.path === path) contentManager.currentPage = page;
 }

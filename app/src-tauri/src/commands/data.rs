@@ -152,3 +152,17 @@ mod tests {
         std::fs::remove_dir_all(root).unwrap();
     }
 }
+
+/// Notes and pages matching `query` (every word; case and accents ignored),
+/// by title, folder, tags, page and section names, typed text and imported
+/// PDF text. At most 50 hits; see `common::io::search`.
+#[tauri::command]
+#[specta::specta]
+pub async fn search_notes(app: tauri::AppHandle, query: String) -> Vec<common::io::search::SearchHit> {
+    let Some(dir) = notebooks_dir(&app) else {
+        return vec![];
+    };
+    tauri::async_runtime::spawn_blocking(move || app.state::<crate::search::SearchCache>().search(&dir, &query, 50))
+        .await
+        .unwrap_or_default()
+}

@@ -278,9 +278,14 @@ say why.
 - **Tab shortcuts** (done). Ctrl+Tab / Ctrl+Shift+Tab, Ctrl+1…9 (9 = last),
   Ctrl+W (asks about unsaved changes), Ctrl+Shift+T reopens the last closed
   notebook (`AppShell`, `util/notes.svelte.ts`).
-- **Search across notes** (M). Titles, tags, typed text and imported PDF text,
-  from an index the backend keeps up to date. Tags get a UI (they exist in
-  `Meta` but have none).
+- **Search across notes** (done; tags still have no UI). In the Ctrl+K
+  palette ("In notes"): titles, folders, tags, page and section names,
+  typed text and imported PDF text, every word, case and accents ignored.
+  Each save writes a small `text` entry (`common::io::search`), which the
+  backend reads per file and caches by modification time
+  (`src-tauri/src/search.rs`); older files are read from their data once.
+  PDF text is read at import (`Page.background_text`), so PDFs imported
+  before this are only found by their page names until re-imported.
 - **Searchable handwriting** (L). Recognise each page in the background and
   store the text in the file, so search works on every platform once a page
   has been recognised anywhere. The recogniser differs per platform, behind

@@ -81,7 +81,8 @@ NoteData { meta, content, state }
 ### File format: `.rnpf`
 
 A zip archive (`common/src/io/archive.rs`) containing `meta`, `data`, `state`,
-`version`, `assets/index` + `assets/<id>` (raw attachment bytes), and an
+`version`, `assets/index` + `assets/<id>` (raw attachment bytes), `text`
+(what search reads, written on every save; absent in older files), and an
 optional `preview` (PNG of the first page, rewritten on every save, read by the
 file browser; absent in older files, which show an icon). Current
 version is **6** (v5 added page ids and sections; v6 the paper patterns
@@ -270,7 +271,8 @@ is clipped to the sheet, and panning is clamped so the sheet cannot be lost.
       the current page is live, the others are images; see "Scroll mode"
       below. One endlessly growing page is still missing.
 - [x] Pen presets (saved colour + width, one-tap switch)
-- [ ] Search across notes (the index carries titles only; `tags` has no UI)
+- [x] Search across notes: Ctrl+K "In notes" (`common::io::search`, a `text`
+      entry per file, cached in `src-tauri/src/search.rs`); tags have no UI
 - [ ] Stroke eraser vs pixel eraser; erase-by-lasso
 - [x] Selection transforms: move, scale, rotate, move to another page
       (`movePage.ts`), copy/cut/paste also between notes (`blockClipboard`)

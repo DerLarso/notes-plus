@@ -11,6 +11,7 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter, result::ZipError, write::Sim
 
 use crate::{
     io::migrate::{CURRENT_VERSION, migrate_content, parse_version},
+    io::search::NoteText,
     structs::data::{Content, FromToBin, Meta, NoteData, State},
 };
 
@@ -62,6 +63,9 @@ pub struct Rnpf {
 
 const ASSET_INDEX: &str = "assets/index";
 const PREVIEW: &str = "preview";
+/// What search reads of a note (`io::search::NoteText`), so it never has to
+/// load the strokes. Absent in files saved before search existed.
+const TEXT: &str = "text";
 
 /// An attachment kept as a loose file (e.g. one not saved into a note yet).
 #[derive(Debug, Clone)]
@@ -135,6 +139,7 @@ impl Rnpf {
             Self::write_vec(&mut zip, "meta", &note_data.meta)?;
             Self::write_vec(&mut zip, "data", &note_data.content)?;
             Self::write_vec(&mut zip, "state", &note_data.state)?;
+            Self::write_vec(&mut zip, TEXT, &NoteText::from_content(&note_data.content))?;
             Self::write_assets(&mut zip, note_data, assets.files, source.as_mut())?;
             if let Some(url) = preview {
                 let (_, bytes) = decode_data_url(url)?;
@@ -222,6 +227,15 @@ impl Rnpf {
             Err(e) => return Err(e.into()),
         };
         Ok(Some(bytes))
+    }
+
+    /// What search sees of the note: the `text` entry, or for a file saved
+    /// before it existed, the same built from its data.
+    pub fn get_text(&self) -> Result<NoteText, RnpfError> {
+        match self.read_data(TEXT) {
+            Err(RnpfError::InvalidFile) => Ok(NoteText::from_content(&self.get_data()?)),
+            other => other,
+        }
     }
 
     pub fn get_meta(&self) -> Result<Meta, RnpfError> {
@@ -481,4 +495,29 @@ mod tests {
             .count();
         assert_eq!(leftovers, 0, "no temp file left behind");
     }
+
+    #[test]
+    fn stores_searchable_text() {
+        use crate::structs::data::TextBlock;
+        let dir = std::env::temp_dir().join(format!("rnpf-text-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("n.rnpf");
+        let mut note = NoteData::default();
+        note.content.pages[0].background_text = Some("PDF words".into());
+        note.content.pages[0].layers[0].blocks.push(Block::Text(TextBlock {
+            id: "t".into(),
+            x: 0.0,
+            y: 0.0,
+            width: 100.0,
+            text: "Typed words".into(),
+            font_size: 16.0,
+            color: "#000".into(),
+        }));
+        Rnpf::create_from_data(&path, &note, None, AssetSources::NONE).unwrap();
+        let text = Rnpf::new(&path).unwrap().get_text().unwrap();
+        assert_eq!(text.pages[0].text, "Typed words
+PDF words");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }
+

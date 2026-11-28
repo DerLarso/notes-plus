@@ -35,6 +35,8 @@ export interface PdfSource {
   thumbnail(n: number, maxPx: number): Promise<string>;
   /** Page `n`'s size as stored, in points (rotation applied). */
   pageSize(n: number): Promise<{ width: number; height: number }>;
+  /** Page `n`'s text, for search (empty for a scan without a text layer). */
+  pageText(n: number): Promise<string>;
   close(): Promise<void>;
   /** @internal */
   doc: PDFDocumentProxy;
@@ -69,6 +71,13 @@ export async function openPdf(file: File): Promise<PdfSource> {
     async pageSize(n) {
       const v = (await doc.getPage(n)).getViewport({ scale: 1 });
       return { width: v.width, height: v.height };
+    },
+    async pageText(n) {
+      const content = await (await doc.getPage(n)).getTextContent();
+      let text = "";
+      for (const item of content.items)
+        if ("str" in item) text += item.str + (item.hasEOL ? "\n" : " ");
+      return text.replace(/[ \t]+/g, " ").trim();
     },
     close: () => task.destroy(),
   };
@@ -141,7 +150,7 @@ export async function importPdfPages(
   // Render everything first, so the insert itself is one quick, atomic step.
   // Each page goes to the backend as soon as it is rendered, so the renders
   // don't pile up in memory.
-  const rendered: { n: number; asset: string; width: number; height: number }[] = [];
+  const rendered: { n: number; asset: string; width: number; height: number; text: string }[] = [];
   for (const [i, n] of pages.entries()) {
     onProgress?.(i, pages.length);
     const pt = await src.pageSize(n);
@@ -152,7 +161,9 @@ export async function importPdfPages(
     const { dataUrl, width, height } = await render(src.doc, n, scale, "image/jpeg", factor);
     const asset = await contentManager.addAsset(dataUrl, tab);
     if (!asset) return false;
-    rendered.push({ n, asset, width, height });
+    // Kept on the page so search finds it; a failure only costs that.
+    const text = await src.pageText(n).catch(() => "");
+    rendered.push({ n, asset, width, height, text });
   }
   onProgress?.(pages.length, pages.length);
 
@@ -177,6 +188,7 @@ export async function importPdfPages(
       pattern: null,
       background_color: "#ffffff",
       background_asset: r.asset,
+      background_text: r.text || null,
       regions: [],
       created_at: Date.now(),
       layers: [{ id: crypto.randomUUID(), name: "Layer 1", blocks: [], visible: true, locked: false }],
