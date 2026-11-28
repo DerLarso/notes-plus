@@ -96,6 +96,15 @@ export function canvasController(
   function touchDown(e: PointerEvent) {
     if (inkPointer !== undefined) return; // palm while writing
     activeTouch.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    // Keep this finger's events here even if the element it landed on goes
+    // away (scroll mode replaces the layer canvases when the page switches):
+    // a lost lift left a phantom finger, which turned every later drag into
+    // a pinch that zoomed out to the minimum and never panned.
+    try {
+      element.setPointerCapture(e.pointerId);
+    } catch {
+      // The pointer is already gone.
+    }
 
     if (!tap) tap = { start: e.timeStamp, fingers: 0, origin: new Map(), moved: false };
     tap.origin.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -318,6 +327,19 @@ export function canvasController(
   on("pointermove", onPointerMove);
   on("pointerup", onPointerUp);
   on("pointercancel", onPointerUp);
+
+  // And should a lift still miss this element, notice it anyway: a finger
+  // that is up must not stay in `activeTouch`. (touchUp ignores ids it does
+  // not know, so a lift seen twice is harmless.)
+  const touchLifted = (e: PointerEvent) => {
+    if (e.pointerType === "touch") touchUp(e);
+  };
+  window.addEventListener("pointerup", touchLifted, true);
+  window.addEventListener("pointercancel", touchLifted, true);
+  cleanups.push(() => {
+    window.removeEventListener("pointerup", touchLifted, true);
+    window.removeEventListener("pointercancel", touchLifted, true);
+  });
   on("wheel", onWheel, { passive: false });
 
   function on<K extends keyof HTMLElementEventMap>(

@@ -524,6 +524,9 @@ class CanvasManager {
     const z = tall
       ? Math.min(zoomW, MAX_FIT_ZOOM)
       : Math.min(zoomW, zoomH, isInfinite(page) ? 1 : MAX_FIT_ZOOM);
+    // A view narrower than its margins (mid-layout) has no sensible fit;
+    // the zoom limit would turn the negative result into 10 %.
+    if (!(z > 0)) return;
     contentManager.zoom = z;
 
     // Centre within the free area, which is off-centre when a bar takes one side.
