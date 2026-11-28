@@ -166,6 +166,10 @@
   });
 </script>
 
+{#snippet sep()}
+  <div class="w-px self-stretch my-1 bg-content-1/10 shrink-0"></div>
+{/snippet}
+
 {#if !lassoManager.isSelecting && !lassoManager.isDraggingSelection && !lassoManager.scaling && !lassoManager.gesture && canvasManager.tool === "lasso"}
   <div
     data-ui="true"
@@ -176,6 +180,40 @@
     style="top: {topOffset}px; left: {leftOffset}px"
     role="group"
   >
+    <!--
+      Grouped by what they do, most used first: copies of the selection,
+      then how it looks, where it sits, how gestures treat it, and Delete.
+    -->
+    <button
+      class="cursor-pointer p-2 rounded-lg hover:bg-overlay/30 active:scale-90 transition-all"
+      onpointerdown={(e) => e.stopPropagation()}
+      onclick={() => blockClipboard.cut()}
+      aria-label="Cut selection"
+      title="Cut (Ctrl+X)"
+    >
+      <IconScissors />
+    </button>
+    <button
+      class="cursor-pointer p-2 rounded-lg hover:bg-overlay/30 active:scale-90 transition-all"
+      onpointerdown={(e) => e.stopPropagation()}
+      onclick={() => blockClipboard.copy()}
+      aria-label="Copy selection"
+      title="Copy (Ctrl+C), also to paste into another notebook"
+    >
+      <IconClipboard />
+    </button>
+    <button
+      class="cursor-pointer p-2 rounded-lg hover:bg-overlay/30 active:scale-90 transition-all"
+      onpointerdown={(e) => {
+        e.stopPropagation();
+        lassoManager.duplicateSelection();
+      }}
+      aria-label="Duplicate selection"
+      title="Duplicate"
+    >
+      <IconCopy />
+    </button>
+    {@render sep()}
     <button
       class="cursor-pointer p-2 rounded-lg hover:bg-overlay/30 active:scale-90 transition-all"
       onpointerdown={(e) => {
@@ -202,6 +240,34 @@
         <IconLineHeight />
       </button>
     {/if}
+    {@render sep()}
+    <button
+      class={[
+        "cursor-pointer p-2 rounded-lg active:scale-90 transition-all",
+        arrangeOpen ? "bg-primary text-base-1" : "hover:bg-overlay/30",
+      ]}
+      onpointerdown={(e) => e.stopPropagation()}
+      onclick={openArrange}
+      aria-label="Arrange"
+      aria-expanded={arrangeOpen}
+      title="Arrange: bring to front or send to back within the layer"
+    >
+      <IconStack2 />
+    </button>
+    <button
+      class={[
+        "cursor-pointer p-2 rounded-lg active:scale-90 transition-all",
+        moveOpen ? "bg-primary text-base-1" : "hover:bg-overlay/30",
+      ]}
+      onpointerdown={(e) => e.stopPropagation()}
+      onclick={openMove}
+      aria-label="Move to page"
+      aria-expanded={moveOpen}
+      title="Move to another page, at the same position"
+    >
+      <IconFileArrowRight />
+    </button>
+    {@render sep()}
     <!-- What the corner handles do with line widths and font sizes. -->
     <button
       class={[
@@ -236,52 +302,10 @@
         {#if lassoManager.rotationLock}<IconLock />{:else}<IconRotate2 />{/if}
       </button>
     {/if}
+    <!-- Destructive, so last and apart from the rest. -->
+    {@render sep()}
     <button
-      class={[
-        "cursor-pointer p-2 rounded-lg active:scale-90 transition-all",
-        arrangeOpen ? "bg-primary text-base-1" : "hover:bg-overlay/30",
-      ]}
-      onpointerdown={(e) => e.stopPropagation()}
-      onclick={openArrange}
-      aria-label="Arrange"
-      aria-expanded={arrangeOpen}
-      title="Arrange: bring to front or send to back within the layer"
-    >
-      <IconStack2 />
-    </button>
-    <button
-      class={[
-        "cursor-pointer p-2 rounded-lg active:scale-90 transition-all",
-        moveOpen ? "bg-primary text-base-1" : "hover:bg-overlay/30",
-      ]}
-      onpointerdown={(e) => e.stopPropagation()}
-      onclick={openMove}
-      aria-label="Move to page"
-      aria-expanded={moveOpen}
-      title="Move to another page, at the same position"
-    >
-      <IconFileArrowRight />
-    </button>
-    <button
-      class="cursor-pointer p-2 rounded-lg hover:bg-overlay/30 active:scale-90 transition-all"
-      onpointerdown={(e) => e.stopPropagation()}
-      onclick={() => blockClipboard.copy()}
-      aria-label="Copy selection"
-      title="Copy (Ctrl+C), also to paste into another notebook"
-    >
-      <IconClipboard />
-    </button>
-    <button
-      class="cursor-pointer p-2 rounded-lg hover:bg-overlay/30 active:scale-90 transition-all"
-      onpointerdown={(e) => e.stopPropagation()}
-      onclick={() => blockClipboard.cut()}
-      aria-label="Cut selection"
-      title="Cut (Ctrl+X)"
-    >
-      <IconScissors />
-    </button>
-    <button
-      class="cursor-pointer p-2 rounded-lg hover:bg-overlay/30 active:scale-90 transition-all"
+      class="cursor-pointer p-2 rounded-lg hover:bg-destructive/15 hover:text-destructive active:scale-90 transition-all"
       onpointerdown={(e) => {
         e.stopPropagation();
         lassoManager.deleteSelection();
@@ -290,17 +314,6 @@
       title="Delete"
     >
       <IconTrash />
-    </button>
-    <button
-      class="cursor-pointer p-2 rounded-lg hover:bg-overlay/30 active:scale-90 transition-all"
-      onpointerdown={(e) => {
-        e.stopPropagation();
-        lassoManager.duplicateSelection();
-      }}
-      aria-label="Duplicate selection"
-      title="Duplicate"
-    >
-      <IconCopy />
     </button>
     {#if moveOpen}
       {@const row =
