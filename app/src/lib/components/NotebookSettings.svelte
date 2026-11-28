@@ -7,6 +7,9 @@
   import Input from "./Input.svelte";
   import Overlay from "./Overlay.svelte";
   import FolderPicker from "./FolderPicker.svelte";
+  import TagInput from "./TagInput.svelte";
+  import { allTags, normalizeTags } from "#lib/library/tags.ts";
+  import { fsStore } from "#lib/state/fsStore.svelte.ts";
 
   let visible = $derived(overlayManager.open === "notebook-settings");
 
@@ -50,6 +53,13 @@
   <FolderPicker
     id="folder-picker-notebook"
     bind:value={contentManager.folder}
+  />
+
+  <TagInput
+    id="notebook-settings-tags"
+    tags={contentManager.tags}
+    suggestions={allTags(fsStore.store.allFiles)}
+    onChange={(t) => (contentManager.tags = normalizeTags(t))}
   />
 
   <button

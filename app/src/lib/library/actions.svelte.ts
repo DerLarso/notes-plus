@@ -7,6 +7,7 @@ import type { Tab } from "#lib/state/tab.svelte.ts";
 import { tabManager } from "#lib/state/tabManager.svelte.ts";
 import { commands, type File } from "#lib/tauri/bindings.ts";
 import { rebaseFolder } from "#lib/util/fileSystem.svelte.ts";
+import { normalizeTags } from "./tags";
 
 /*
  * Notebook management from the dashboard. A notebook that is open in a tab
@@ -19,6 +20,7 @@ export const libraryDialog = $state<{
   current?:
     | { kind: "rename"; file: File }
     | { kind: "move"; file: File }
+    | { kind: "tags"; file: File }
     | { kind: "renameFolder"; folder: string };
 }>({});
 
@@ -68,6 +70,17 @@ export async function moveNotebook(file: File, folder: string | null) {
     });
     await loadNotebooks();
   }
+}
+
+/** Replaces a notebook's tags; an open one is changed in its tab. */
+export async function setNotebookTags(file: File, tags: string[]) {
+  const next = normalizeTags(tags);
+  if (next.length === file.tags.length && next.every((t, i) => t === file.tags[i])) return;
+  const tab = openTab(file.path);
+  const ok = tab
+    ? await viaTab(tab, () => (tab.note.meta.tags = next))
+    : await commands.setNoteTags(file.path, next);
+  if (ok) await loadNotebooks();
 }
 
 export async function duplicateNotebook(file: File) {

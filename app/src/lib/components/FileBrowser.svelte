@@ -6,6 +6,8 @@
   import { folderMenu } from "#lib/library/menus.ts";
   import { openNotebook } from "#lib/library/actions.svelte.ts";
   import { isFile, isFolder, type FolderEntry } from "#lib/util/fileSystem.svelte.ts";
+  import { allTags, hasTag } from "#lib/library/tags.ts";
+  import { IconTag } from "@tabler/icons-svelte";
 
   /*
    * Notebooks by folder. The breadcrumb shows where you are and every part of
@@ -18,6 +20,18 @@
   function goTo(depth: number) {
     fs.enterPath(crumbs.slice(0, depth).join("/"));
   }
+
+  /*
+   * Tags: a row of every tag in use. Picking one shows the notebooks with it
+   * from all folders, instead of the folder view; picking it again goes back.
+   */
+  const tags = $derived(allTags(fs.allFiles));
+  let tag = $state<string>();
+  const tagged = $derived(tag ? fs.allFiles.filter((f) => hasTag(f, tag!)) : []);
+  $effect(() => {
+    // A tag no notebook carries any more (renamed or removed) ends the filter.
+    if (tag && !tags.some((t) => t.toLowerCase() === tag!.toLowerCase())) tag = undefined;
+  });
 
   /** Notebooks in a folder, including its subfolders. */
   function count(folder: FolderEntry): number {
@@ -67,6 +81,32 @@
     </div>
   </nav>
 
+  {#if tags.length}
+    <div class="flex flex-row flex-wrap items-center gap-1.5" role="group" aria-label="Filter by tag">
+      <IconTag size={18} class="text-content-3 mr-1" />
+      {#each tags as t (t)}
+        {@const on = tag?.toLowerCase() === t.toLowerCase()}
+        <button
+          class={[
+            "h-8 px-3 rounded-lg text-sm font-semibold transition-all active:scale-95",
+            on ? "bg-primary text-base-1" : "bg-base-3 text-content-2 hover:text-content-1 hover:bg-overlay/30",
+          ]}
+          aria-pressed={on}
+          onclick={() => (tag = on ? undefined : t)}
+        >
+          #{t}
+        </button>
+      {/each}
+    </div>
+  {/if}
+
+  {#if tag}
+    <div class="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-3">
+      {#each tagged as file (file.path)}
+        <NoteCard {file} onclick={() => openNotebook(file)} />
+      {/each}
+    </div>
+  {:else}
   <div class="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-3">
     {#each fs.folders as folder (folder.name)}
       {@const path = fs.path ? `${fs.path}/${folder.name}` : folder.name}
@@ -94,5 +134,6 @@
     <p class="text-content-3 text-center py-6">
       {fs.isRoot ? "No notebooks yet. Create one with New Notebook." : "This folder is empty."}
     </p>
+  {/if}
   {/if}
 </div>

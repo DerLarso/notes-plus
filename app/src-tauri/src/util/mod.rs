@@ -30,6 +30,7 @@ pub(crate) fn get_builder() -> tauri_specta::Builder {
             add_asset,
             copy_assets,
             search_notes,
+            set_note_tags,
             close_asset_session,
             get_settings,
             set_settings,

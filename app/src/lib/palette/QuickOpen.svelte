@@ -63,6 +63,8 @@
     kind: string;
     label: string;
     detail?: string;
+    /** Matched too, but not shown (a notebook's tags). */
+    keywords?: string;
     icon: Icon;
     run: () => unknown;
   }
@@ -176,7 +178,8 @@
         key: `note-${f.path}`,
         kind: "Notebook",
         label: f.title,
-        detail: f.folder ?? undefined,
+        detail: [f.folder, ...f.tags.map((t) => `#${t}`)].filter(Boolean).join(" · ") || undefined,
+        keywords: f.tags.join(" "),
         icon: IconNotebook,
         run: () => openNotebook(f),
       }));
@@ -219,7 +222,7 @@
       return [...bookmarks, ...tabs(), ...notebooks(recentStore.store), ...commands()].slice(0, LIMIT);
     }
     const all = [...pages(), ...tabs(), ...notebooks(), ...commands()];
-    const local = rank(all, q, (i) => `${i.label} ${i.detail ?? ""}`).slice(0, LIMIT / 2);
+    const local = rank(all, q, (i) => `${i.label} ${i.detail ?? ""} ${i.keywords ?? ""}`).slice(0, LIMIT / 2);
     return [...local, ...inNotes()].slice(0, LIMIT);
   });
 

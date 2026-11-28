@@ -6,7 +6,11 @@
     moveNotebook,
     renameFolder,
     renameNotebook,
+    setNotebookTags,
   } from "#lib/library/actions.svelte.ts";
+  import { allTags } from "#lib/library/tags.ts";
+  import { fsStore } from "#lib/state/fsStore.svelte.ts";
+  import TagInput from "./TagInput.svelte";
   import FolderPicker from "./FolderPicker.svelte";
   import Overlay from "./Overlay.svelte";
 
@@ -18,6 +22,7 @@
 
   let text = $state("");
   let folder = $state<string | null>(null);
+  let tags = $state<string[]>([]);
   let input = $state<HTMLInputElement>();
   let busy = $state(false);
 
@@ -26,6 +31,7 @@
     if (!d) return;
     if (d.kind === "rename") text = d.file.title;
     else if (d.kind === "renameFolder") text = d.folder;
+    else if (d.kind === "tags") tags = [...d.file.tags];
     else folder = d.file.folder;
     tick().then(() => input?.select());
   });
@@ -38,6 +44,7 @@
     try {
       if (d.kind === "rename") await renameNotebook(d.file, text);
       else if (d.kind === "move") await moveNotebook(d.file, folder);
+      else if (d.kind === "tags") await setNotebookTags(d.file, tags);
       else {
         const to = text.split("/").map((s) => s.trim()).filter(Boolean).join("/");
         if (to && to !== d.folder) await renameFolder(d.folder, to);
@@ -51,6 +58,7 @@
   const titles = {
     rename: "Rename notebook",
     move: "Move to folder",
+    tags: "Tags",
     renameFolder: "Rename folder",
   } as const;
 </script>
@@ -69,6 +77,17 @@
           Where should <span class="font-semibold text-content-1">{d.file.title}</span> go?
         </p>
         <FolderPicker id="move-folder" bind:value={folder} />
+      {:else if d.kind === "tags"}
+        <p class="text-content-2">
+          Tags for <span class="font-semibold text-content-1">{d.file.title}</span>, to find and
+          filter it on the dashboard and in search (Ctrl+K).
+        </p>
+        <TagInput
+          id="notebook-tags"
+          {tags}
+          suggestions={allTags(fsStore.store.allFiles)}
+          onChange={(t) => (tags = t)}
+        />
       {:else}
         {#if d.kind === "renameFolder"}
           <p class="text-content-2">
@@ -94,11 +113,11 @@
         </button>
         <button
           type="submit"
-          disabled={busy || (d.kind !== "move" && !text.trim())}
+          disabled={busy || (d.kind !== "move" && d.kind !== "tags" && !text.trim())}
           class="h-11 px-4 flex flex-row gap-2 items-center rounded-xl border-2 border-success text-success hover:bg-success hover:text-success-content font-semibold active:scale-95 transition-all disabled:opacity-40 disabled:pointer-events-none"
         >
           <IconCheck size={20} />
-          {d.kind === "move" ? "Move" : "Rename"}
+          {d.kind === "move" ? "Move" : d.kind === "tags" ? "Save" : "Rename"}
         </button>
       </div>
     </form>

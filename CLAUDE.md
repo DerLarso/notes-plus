@@ -272,7 +272,8 @@ is clipped to the sheet, and panning is clamped so the sheet cannot be lost.
       below. One endlessly growing page is still missing.
 - [x] Pen presets (saved colour + width, one-tap switch)
 - [x] Search across notes: Ctrl+K "In notes" (`common::io::search`, a `text`
-      entry per file, cached in `src-tauri/src/search.rs`); tags have no UI
+      entry per file, cached in `src-tauri/src/search.rs`); tags: notebook
+      settings, "Tags…" in the menu, dashboard filter (`library/tags.ts`)
 - [ ] Stroke eraser vs pixel eraser; erase-by-lasso
 - [x] Selection transforms: move, scale, rotate, move to another page
       (`movePage.ts`), copy/cut/paste also between notes (`blockClipboard`)
@@ -368,7 +369,7 @@ dashboard's Problems page (sidebar badge + home banner) with "Show in folder"
 
 Notebooks have a context menu (`use:contextMenu` action: right-click, or a
 long press with pen/touch; plus a ⋯ button) with Open, Rename, Move to folder,
-Duplicate, Show in file manager and Move to trash; folders have Open and
+Tags, Duplicate, Show in file manager and Move to trash; folders have Open and
 Rename. Commands live in `commands/library.rs` and rewrite metadata with
 `Rnpf::update_meta`, after checking the path is a note in the notebooks
 folder. A notebook that is **open in a tab** is changed in the tab and saved

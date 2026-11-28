@@ -278,7 +278,9 @@ say why.
 - **Tab shortcuts** (done). Ctrl+Tab / Ctrl+Shift+Tab, Ctrl+1…9 (9 = last),
   Ctrl+W (asks about unsaved changes), Ctrl+Shift+T reopens the last closed
   notebook (`AppShell`, `util/notes.svelte.ts`).
-- **Search across notes** (done; tags still have no UI). In the Ctrl+K
+- **Search across notes** (done), and **tags** (done): set them in the
+  notebook settings or a notebook's "Tags…" menu (`TagInput.svelte`), shown
+  on the cards, filtered by chips on the dashboard, matched by Ctrl+K. In the Ctrl+K
   palette ("In notes"): titles, folders, tags, page and section names,
   typed text and imported PDF text, every word, case and accents ignored.
   Each save writes a small `text` entry (`common::io::search`), which the

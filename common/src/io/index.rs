@@ -38,6 +38,8 @@ pub struct File {
     pub edited_at: u64,
     /// First page as a PNG data URL, if the file carries one.
     pub preview: Option<String>,
+    /// The note's tags, for the dashboard's tag filter.
+    pub tags: Vec<String>,
 }
 
 pub type IndexErrorResult = Vec<(String, IndexError)>;
@@ -187,6 +189,7 @@ pub fn index_file(path: &Path) -> Result<File, IndexError> {
         created_at: meta.created_at,
         edited_at: meta.edited_at,
         preview: archive.get_preview(),
+        tags: meta.tags,
     })
 }
 

@@ -435,8 +435,10 @@ class ContentManager {
   get tags() {
     return this.#note.meta.tags;
   }
+  /** Saved with the note, like the title (see library/tags.ts for the rules). */
   set tags(t) {
     this.#note.meta.tags = t;
+    tabManager.setEdited();
   }
 }
 

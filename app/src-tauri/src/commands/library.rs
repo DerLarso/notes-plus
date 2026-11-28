@@ -54,6 +54,17 @@ pub async fn rename_note(app: tauri::AppHandle, path: String, title: String) -> 
     report(Rnpf::update_meta(&file, |m| m.title = title), "rename the note")
 }
 
+/// Replaces a note's tags (cleaned up by `normalize_tags`).
+#[tauri::command]
+#[specta::specta]
+pub async fn set_note_tags(app: tauri::AppHandle, path: String, tags: Vec<String>) -> bool {
+    let Some(file) = note(&app, &path) else {
+        return false;
+    };
+    let tags = common::structs::data::normalize_tags(tags);
+    report(Rnpf::update_meta(&file, |m| m.tags = tags), "change the tags")
+}
+
 /// `folder` like "Uni/Physics"; `None` or empty for the top level.
 #[tauri::command]
 #[specta::specta]

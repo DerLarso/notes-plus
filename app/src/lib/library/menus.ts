@@ -4,6 +4,7 @@ import {
   IconExternalLink,
   IconFolderOpen,
   IconFolderSymlink,
+  IconTag,
   IconTrash,
 } from "@tabler/icons-svelte";
 import type { MenuItem } from "#lib/state/contextMenu.svelte.ts";
@@ -32,6 +33,13 @@ export function notebookMenu(file: File) {
       icon: IconFolderSymlink,
       onSelect: () => {
         libraryDialog.current = { kind: "move", file };
+      },
+    },
+    {
+      label: "Tags…",
+      icon: IconTag,
+      onSelect: () => {
+        libraryDialog.current = { kind: "tags", file };
       },
     },
     { label: "Duplicate", icon: IconCopy, onSelect: () => duplicateNotebook(file) },

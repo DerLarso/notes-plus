@@ -54,6 +54,11 @@
       <span class="text-xs text-content-3 truncate">
         {dateFormat.format(new Date(Number(file.edited_at) * 1000))}
       </span>
+      {#if file.tags.length}
+        <span class="text-xs text-primary truncate" title={file.tags.join(", ")}>
+          {file.tags.map((t) => `#${t}`).join(" ")}
+        </span>
+      {/if}
     </div>
   </button>
   <!-- Visible on hover/focus with a mouse, always on touch screens. -->

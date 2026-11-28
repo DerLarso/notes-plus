@@ -59,3 +59,27 @@ fn duration_now() -> u64 {
 
     time.as_secs()
 }
+
+/// Tags as stored: trimmed, without a leading "#", no empty ones, and each
+/// only once (ignoring case; the first spelling wins), in the given order.
+pub fn normalize_tags(tags: Vec<String>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for t in tags {
+        let t = t.trim().trim_start_matches('#').trim().to_string();
+        if !t.is_empty() && !out.iter().any(|o| o.to_lowercase() == t.to_lowercase()) {
+            out.push(t);
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tag_tests {
+    use super::normalize_tags;
+
+    #[test]
+    fn cleans_up_tags() {
+        let tags = ["  Mathe ", "#exam", "", "mathe", "Exam", "Physik"].map(String::from).to_vec();
+        assert_eq!(normalize_tags(tags), ["Mathe", "exam", "Physik"]);
+    }
+}
