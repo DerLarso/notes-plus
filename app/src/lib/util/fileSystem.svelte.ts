@@ -62,6 +62,19 @@ export class FileSystemNavigator {
     return this.#allFolders;
   }
 
+  /** Every notebook in the tree, in all folders (for quick open). */
+  get allFiles(): File[] {
+    const out: File[] = [];
+    const walk = (content: EntryType[]) => {
+      for (const e of content) {
+        if (isFile(e)) out.push(e.File);
+        else walk(e.Folder.content);
+      }
+    };
+    walk(this.#root.content);
+    return out;
+  }
+
   get isRoot() {
     return this.#stack.length === 0;
   }

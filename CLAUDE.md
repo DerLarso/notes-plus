@@ -297,6 +297,17 @@ A page rail (`PageRail.svelte`) on the right edge (left when the toolbar is
 docked right) previews the page under the pointer and opens it on release;
 it works in both modes.
 
+### Quick open and tab shortcuts
+
+`lib/palette/`: `QuickOpen.svelte` (mounted in `AppShell`) lists the current
+note's pages and sections, open tabs, all notebooks (`FileSystemNavigator.
+allFiles`) and context commands, ranked by `fuzzy.ts` (tested). App-wide
+shortcuts (Ctrl+K/P, Ctrl+Tab, Ctrl+1-9, Ctrl+W, Ctrl+Shift+T) are one
+keydown listener in `AppShell`; editor shortcuts stay in
+`editor/shortcuts.svelte.ts`. Tab switching goes through `switchTab` /
+`cycleTab` in `util/notes.svelte.ts`; `tabManager.recentlyClosed` keeps the
+files of the last ten closed tabs.
+
 ### Presenter mode
 
 F5 or the tab-bar button opens an `audience` window (`routes/present`) full

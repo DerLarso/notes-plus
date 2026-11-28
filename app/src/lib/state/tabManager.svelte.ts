@@ -10,6 +10,8 @@ import { Tab } from "./tab.svelte";
 class TabManager {
   #tabs = $state<Tab[]>([]);
   #activeTab = $state(-1);
+  /** Files of recently closed tabs, newest last, for Ctrl+Shift+T. */
+  recentlyClosed: string[] = [];
 
   /** `assets` is the attachment session of a note opened from a file. */
   add(noteData: NoteData, setActive: boolean = false, path?: string, assets?: string) {
@@ -52,10 +54,16 @@ class TabManager {
 
     const [closed] = this.#tabs.splice(index, 1);
     if (closed) commands.closeAssetSession(closed.assets);
+    if (closed?.path) {
+      this.recentlyClosed = [...this.recentlyClosed.filter((p) => p !== closed.path), closed.path].slice(-10);
+    }
 
     if (wasActive) {
       const newIndex = Math.min(index, this.#tabs.length - 1);
       this.#activeTab = newIndex;
+      // Show the tab now active, or the address stays at the closed note's.
+      const next = this.#tabs[newIndex];
+      if (next) goto(resolve("/edit/[id]", { id: next.note.meta.id }));
     }
 
     if (this.#activeTab === -1) goto(resolve("/(dashboard)"));

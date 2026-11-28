@@ -19,7 +19,9 @@
     IconNotebookOff,
     IconSettings,
     IconX,
+    IconSearch,
   } from "@tabler/icons-svelte";
+  import { palette } from "#lib/palette/palette.svelte.ts";
 
   let tabs = $state<Record<string, HTMLDivElement>>({});
 
@@ -73,6 +75,14 @@
     aria-label="Home"
   >
     <IconHome />
+  </button>
+  <button
+    class="aspect-square h-full transition-all cursor-pointer flex items-center justify-center text-content-2 hover:text-content-1 rounded-xl sticky left-0 active:scale-90 border-2 bg-overlay/5 hover:bg-overlay/30 border-content-1/10"
+    onclick={() => palette.toggle()}
+    aria-label="Quick open"
+    title="Quick open: pages, notebooks, commands (Ctrl+K)"
+  >
+    <IconSearch />
   </button>
   <div
     id="tab-bar"

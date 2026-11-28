@@ -1,6 +1,7 @@
 import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
 import { tabManager } from "#lib/state/tabManager.svelte.ts";
+import { lassoManager } from "#lib/editor/state/lassoManager.svelte.ts";
 import { commands, type OpenData } from "#lib/tauri/bindings.ts";
 
 export async function newNote() {
@@ -14,4 +15,27 @@ export function openNotes(files?: OpenData[]) {
     tabManager.add(d, i === a.length - 1, path, assets);
     if (i === a.length - 1) goto(resolve("/edit/[id]", { id: d.meta.id }));
   });
+}
+
+/** Shows tab `i` (as clicking it in the tab bar does). */
+export function switchTab(i: number) {
+  const tab = tabManager.tabs[i];
+  if (!tab) return;
+  lassoManager.reset();
+  tabManager.activeTab = i;
+  goto(resolve("/edit/[id]", { id: tab.note.meta.id }));
+}
+
+/** The next (or previous) tab, wrapping around. */
+export function cycleTab(step: 1 | -1) {
+  const n = tabManager.tabs.length;
+  if (n === 0) return;
+  const from = tabManager.activeTab === -1 ? (step > 0 ? -1 : 0) : tabManager.activeTab;
+  switchTab((from + step + n) % n);
+}
+
+/** Opens the most recently closed notebook again, if it still opens. */
+export async function reopenClosedTab() {
+  const path = tabManager.recentlyClosed.pop();
+  if (path) openNotes(await commands.openNotes([path]));
 }

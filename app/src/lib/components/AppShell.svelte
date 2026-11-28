@@ -19,6 +19,9 @@
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { jotStore } from "#lib/state/jotStore.svelte.ts";
   import { handleDialog } from "#lib/util/dialog.ts";
+  import QuickOpen from "#lib/palette/QuickOpen.svelte";
+  import { palette } from "#lib/palette/palette.svelte.ts";
+  import { cycleTab, reopenClosedTab, switchTab } from "#lib/util/notes.svelte.ts";
   import DropOverlay from "#lib/components/DropOverlay.svelte";
   import { handleDroppedFiles } from "#lib/editor/import/drop.ts";
   import { useAutosave } from "#lib/editor/autosave.svelte.ts";
@@ -54,6 +57,28 @@
       window.removeEventListener("unhandledrejection", onRejection);
       window.removeEventListener("error", onError);
     };
+  });
+
+  /*
+   * App-wide shortcuts: quick open (Ctrl+K / Ctrl+P) and tabs (Ctrl+Tab,
+   * Ctrl+Shift+Tab, Ctrl+1-9 with 9 the last, Ctrl+W, Ctrl+Shift+T). The
+   * editor's own shortcuts live in editor/shortcuts.svelte.ts.
+   */
+  $effect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.ctrlKey || e.altKey || e.metaKey) return;
+      const key = e.key.toLowerCase();
+      const n = tabManager.tabs.length;
+      if (key === "k" || key === "p") palette.toggle();
+      else if (e.key === "Tab") cycleTab(e.shiftKey ? -1 : 1);
+      else if (/^[1-9]$/.test(e.key) && n) switchTab(e.key === "9" ? n - 1 : Number(e.key) - 1);
+      else if (key === "w" && !e.shiftKey && tabManager.activeTab !== -1) tabManager.remove(tabManager.activeTab);
+      else if (key === "t" && e.shiftKey) reopenClosedTab();
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   });
 
   // Text is measured with the note font; re-measure once it has loaded.
@@ -166,6 +191,7 @@
 
 <div class="h-screen bg-base-3 text-content-1">
   <DropOverlay />
+  <QuickOpen />
   <Modals />
   <NotebookDialogs />
   <ContextMenu />

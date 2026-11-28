@@ -1,0 +1,288 @@
+<script lang="ts">
+  import { goto } from "$app/navigation";
+  import { resolve } from "$app/paths";
+  import { page } from "$app/state";
+  import { tick, untrack } from "svelte";
+  import {
+    IconAppWindow,
+    IconBookmark,
+    IconDeviceFloppy,
+    IconFile,
+    IconFileExport,
+    IconFilePlus,
+    IconFileTypePdf,
+    IconHome,
+    IconLayoutGrid,
+    IconLayoutRows,
+    IconMoon,
+    IconNotebook,
+    IconPlus,
+    IconPresentation,
+    IconRuler2,
+    IconSearch,
+    IconSettings,
+    IconStar,
+  } from "@tabler/icons-svelte";
+  import { handleSave } from "#lib/editor/handleSave.svelte.ts";
+  import { pickFiles } from "#lib/editor/import/image.ts";
+  import { pdfImport } from "#lib/editor/import/pdfImport.svelte.ts";
+  import { groups } from "#lib/editor/sections.ts";
+  import { canvasManager } from "#lib/editor/state/canvasManager.svelte.ts";
+  import { rulerManager } from "#lib/editor/state/rulerManager.svelte.ts";
+  import { pageDateLabel } from "#lib/editor/pageDate.ts";
+  import { openNotebook } from "#lib/library/actions.svelte.ts";
+  import { presenter } from "#lib/present/presenter.svelte.ts";
+  import { contentManager } from "#lib/state/contentManager.svelte.ts";
+  import { fsStore, loadNotebooks, recentStore } from "#lib/state/fsStore.svelte.ts";
+  import { overlayManager } from "#lib/state/overlayManager.svelte.ts";
+  import { settingsStore, updateSettings } from "#lib/state/settingsStore.svelte.ts";
+  import { tabManager } from "#lib/state/tabManager.svelte.ts";
+  import { newNote, switchTab } from "#lib/util/notes.svelte.ts";
+  import { rank } from "./fuzzy";
+  import { palette } from "./palette.svelte";
+
+  /*
+   * Quick open (Ctrl+K or Ctrl+P, or the search button in the tab bar): one
+   * list over the current note's pages and sections, open tabs, every
+   * notebook, and commands. Typing narrows it down (fuzzy.ts); arrow keys
+   * and Enter, or a tap, pick. With nothing typed it offers the bookmarked
+   * pages, open tabs, recent notebooks and the commands.
+   */
+
+  /** Tabler icons are typed as classes, not as `Component`. */
+  type Icon = typeof IconSearch;
+
+  interface Item {
+    key: string;
+    kind: string;
+    label: string;
+    detail?: string;
+    icon: Icon;
+    run: () => unknown;
+  }
+
+  /** Rows shown at most. */
+  const LIMIT = 40;
+
+  let query = $state("");
+  let selected = $state(0);
+  let input = $state<HTMLInputElement>();
+  let list = $state<HTMLElement>();
+
+  const inEditor = $derived(!!page.route.id?.startsWith("/edit") && !!tabManager.tab);
+
+  function commands(): Item[] {
+    const c = (key: string, label: string, icon: Icon, run: () => unknown, detail?: string): Item => ({
+      key: `cmd-${key}`,
+      kind: "Command",
+      label,
+      detail,
+      icon,
+      run,
+    });
+    const always = [
+      c("new-note", "New notebook", IconPlus, newNote),
+      c("home", "Home", IconHome, () => goto(resolve("/(dashboard)"))),
+      c("settings", "Settings", IconSettings, () => goto(resolve("/(dashboard)/settings"))),
+    ];
+    if (!inEditor) return always;
+    const cur = contentManager.currentPage;
+    return [
+      c("new-page", "New page", IconFilePlus, () => contentManager.addPage()),
+      c("overview", "All pages", IconLayoutGrid, () => overlayManager.setOpen("pages"), "Ctrl+G"),
+      c("page-setup", "Page setup", IconSettings, () => overlayManager.setOpen(`pagesettings-${cur}`)),
+      c("bookmark", contentManager.page.bookmarked ? "Remove bookmark" : "Bookmark this page", IconStar, () =>
+        contentManager.toggleBookmark(cur),
+      ),
+      c(
+        "scroll",
+        contentManager.scroll ? "Show one page at a time" : "Scroll through pages",
+        IconLayoutRows,
+        () => canvasManager.setScroll(!contentManager.scroll),
+      ),
+      c("ruler", rulerManager.visible ? "Hide ruler" : "Show ruler", IconRuler2, () =>
+        rulerManager.toggle(canvasManager.translateToRelative(canvasManager.width / 2, canvasManager.height / 2)),
+      ),
+      c("dark", settingsStore.store.dark_pages ? "Show pages light" : "Show pages dark", IconMoon, () =>
+        updateSettings({ dark_pages: !settingsStore.store.dark_pages }),
+      ),
+      c("import-pdf", "Import PDF…", IconFileTypePdf, async () => {
+        const [file] = await pickFiles("application/pdf,.pdf");
+        if (file) await pdfImport.start(file);
+      }),
+      c("export", "Export…", IconFileExport, () => goto(resolve("/export/[id]", { id: contentManager.id })), "Ctrl+E"),
+      c("present", presenter.active ? "Stop presenting" : "Present", IconPresentation, () => presenter.toggle(), "F5"),
+      c("save", "Save", IconDeviceFloppy, () => handleSave(false), "Ctrl+S"),
+      ...always,
+    ];
+  }
+
+  function pages(): Item[] {
+    if (!inEditor) return [];
+    const ps = contentManager.pages;
+    const pageItems = ps.map((p, i) => ({
+      key: `page-${p.id}`,
+      kind: p.bookmarked ? "Bookmark" : "Page",
+      label: `${i + 1} · ${p.name}`,
+      detail: [p.section?.name, pageDateLabel(p)].filter(Boolean).join(" · ") || undefined,
+      icon: p.bookmarked ? IconStar : IconFile,
+      run: () => (contentManager.currentPage = i),
+    }));
+    const sections = groups(ps).flatMap((g) =>
+      g.section
+        ? [
+            {
+              key: `section-${g.section.id}`,
+              kind: "Section",
+              label: g.section.name,
+              detail: g.pages.length === 1 ? "1 page" : `${g.pages.length} pages`,
+              icon: IconBookmark,
+              run: () => (contentManager.currentPage = g.start),
+            },
+          ]
+        : [],
+    );
+    return [...sections, ...pageItems];
+  }
+
+  function tabs(): Item[] {
+    return tabManager.tabs.flatMap((t, i) =>
+      i === tabManager.activeTab
+        ? []
+        : [
+            {
+              key: `tab-${t.note.meta.id}`,
+              kind: "Open tab",
+              label: t.note.meta.title,
+              detail: `Ctrl+${i + 1}`,
+              icon: IconAppWindow,
+              run: () => switchTab(i),
+            },
+          ],
+    );
+  }
+
+  function notebooks(files = fsStore.store.allFiles): Item[] {
+    const open = new Set(tabManager.tabs.map((t) => t.path));
+    return files
+      .filter((f) => !open.has(f.path))
+      .map((f) => ({
+        key: `note-${f.path}`,
+        kind: "Notebook",
+        label: f.title,
+        detail: f.folder ?? undefined,
+        icon: IconNotebook,
+        run: () => openNotebook(f),
+      }));
+  }
+
+  const results = $derived.by((): Item[] => {
+    if (!palette.open) return [];
+    const q = query.trim();
+    if (!q) {
+      const bookmarks = pages().filter((p) => p.kind === "Bookmark");
+      return [...bookmarks, ...tabs(), ...notebooks(recentStore.store), ...commands()].slice(0, LIMIT);
+    }
+    const all = [...pages(), ...tabs(), ...notebooks(), ...commands()];
+    return rank(all, q, (i) => `${i.label} ${i.detail ?? ""}`).slice(0, LIMIT);
+  });
+
+  // Fresh each time: empty query, first row, focused field, an up-to-date index.
+  $effect(() => {
+    if (!palette.open) return;
+    untrack(() => {
+      query = "";
+      selected = 0;
+      tick().then(() => input?.focus());
+      loadNotebooks();
+    });
+  });
+  $effect(() => {
+    void query;
+    selected = 0;
+  });
+  // Keep the selected row in view while arrowing through a long list.
+  $effect(() => {
+    list?.querySelector(`[data-row="${selected}"]`)?.scrollIntoView({ block: "nearest" });
+  });
+
+  function pick(item: Item | undefined) {
+    if (!item) return;
+    palette.open = false;
+    item.run();
+  }
+
+  function keydown(e: KeyboardEvent) {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      selected = Math.min(selected + 1, results.length - 1);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      selected = Math.max(selected - 1, 0);
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      pick(results[selected]);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      palette.open = false;
+    }
+  }
+</script>
+
+{#if palette.open}
+  <!-- svelte-ignore a11y_click_events_have_key_events -->
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class="fixed inset-0 z-[60] bg-base-3/50 backdrop-blur-sm" onclick={() => (palette.open = false)}>
+    <div
+      class="mx-auto mt-[12vh] w-[min(40rem,calc(100%-2rem))] max-h-[70vh] flex flex-col rounded-2xl bg-base-1 shadow-lg border border-content-1/10 overflow-hidden"
+      onclick={(e) => e.stopPropagation()}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Quick open"
+      tabindex="-1"
+    >
+      <label class="flex flex-row items-center gap-3 px-4 h-14 border-b border-content-1/10 shrink-0">
+        <IconSearch class="text-content-3 shrink-0" />
+        <input
+          bind:this={input}
+          bind:value={query}
+          onkeydown={keydown}
+          class="flex-1 bg-transparent text-lg focus:outline-none"
+          placeholder={inEditor ? "Pages, notebooks, commands…" : "Notebooks, commands…"}
+          aria-label="Search"
+          aria-controls="quick-open-results"
+          aria-activedescendant={results.length ? `quick-open-${selected}` : undefined}
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <kbd class="text-xs text-content-3 shrink-0">Esc</kbd>
+      </label>
+      <ul bind:this={list} id="quick-open-results" class="flex-1 overflow-y-auto p-1.5" role="listbox">
+        {#each results as item, i (item.key)}
+          <li
+            id="quick-open-{i}"
+            data-row={i}
+            role="option"
+            aria-selected={i === selected}
+            class={[
+              "flex flex-row items-center gap-3 px-3 h-12 rounded-xl cursor-pointer",
+              i === selected ? "bg-primary/15 text-content-1" : "text-content-2",
+            ]}
+            onpointermove={() => (selected = i)}
+            onclick={() => pick(item)}
+          >
+            <item.icon size={20} class="shrink-0 opacity-80" />
+            <span class="flex-1 min-w-0 flex flex-col leading-tight">
+              <span class="truncate">{item.label}</span>
+              {#if item.detail}<span class="truncate text-xs text-content-3">{item.detail}</span>{/if}
+            </span>
+            <span class="shrink-0 text-xs text-content-3">{item.kind}</span>
+          </li>
+        {:else}
+          <li class="px-3 py-6 text-center text-content-3">Nothing matches “{query}”.</li>
+        {/each}
+      </ul>
+    </div>
+  </div>
+{/if}

@@ -272,10 +272,12 @@ say why.
 
 ## Phase 4 — Finding things
 
-- **Quick open: Ctrl+K** (M). A palette over notebooks, pages, sections and
-  commands ("New page", "Export…", "Present"). Ctrl+P could do the same.
-- **Tab shortcuts** (S). Ctrl+Tab / Ctrl+Shift+Tab, Ctrl+1…9, Ctrl+W,
-  Ctrl+Shift+T to reopen a closed tab.
+- **Quick open: Ctrl+K** (done). Ctrl+K / Ctrl+P or the search button in
+  the tab bar: one fuzzy-matched list over the current note's pages and
+  sections, open tabs, every notebook and commands (`lib/palette/`).
+- **Tab shortcuts** (done). Ctrl+Tab / Ctrl+Shift+Tab, Ctrl+1…9 (9 = last),
+  Ctrl+W (asks about unsaved changes), Ctrl+Shift+T reopens the last closed
+  notebook (`AppShell`, `util/notes.svelte.ts`).
 - **Search across notes** (M). Titles, tags, typed text and imported PDF text,
   from an index the backend keeps up to date. Tags get a UI (they exist in
   `Meta` but have none).
