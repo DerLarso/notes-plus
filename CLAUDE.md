@@ -203,7 +203,9 @@ Replace the `ondblclick`-to-edit interaction (bad with a stylus) with long-press
 or an explicit edit affordance. Add while in there: **thickness, eraser size,
 and undo/redo buttons**.
 
-Done: `Toolbar.svelte` + `ViewControls.svelte` (zoom, pages). The toolbar docks
+Done: `Toolbar.svelte` + `ViewControls.svelte` (zoom, pages). The toolbar is a
+main bar that never changes with the tool (so the tools do not jump) and a
+tool options bar beside it (colours, sizes, modes). The toolbar docks
 to any edge (`toolbar_dock` setting, drag the grip); it snaps rather than
 floating freely on purpose. The tab bar doubles as the window title bar
 (`decorations: false`, `data-tauri-drag-region`, `WindowControls.svelte`),

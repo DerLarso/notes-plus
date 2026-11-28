@@ -68,6 +68,8 @@ const MIN_SHAPE = 32;
 const FIT_MARGIN = 32;
 /** Room for a floating bar (toolbar, or the page/zoom controls at the bottom). */
 const BAR_MARGIN = 88;
+/** More room on the toolbar's side for the tool options bar beside it. */
+const OPTIONS_MARGIN = 64;
 /** Never zoom past this when fitting a page; huge zoom on a big screen is unpleasant. */
 const MAX_FIT_ZOOM = 1.6;
 /** Screen pixels of a fixed page that always stay on screen while panning. */
@@ -552,11 +554,11 @@ class CanvasManager {
   /** Screen space to keep free on each side: the docked toolbar and the view controls. */
   private insets() {
     const dock = settingsStore.store.toolbar_dock;
-    const side = (d: typeof dock) => (dock === d ? BAR_MARGIN : FIT_MARGIN);
+    const side = (d: typeof dock) => (dock === d ? BAR_MARGIN + OPTIONS_MARGIN : FIT_MARGIN);
     return {
       top: side("top"),
       // The zoom/page controls always sit at the bottom; a bottom toolbar sits above them.
-      bottom: dock === "bottom" ? BAR_MARGIN * 2 : BAR_MARGIN,
+      bottom: dock === "bottom" ? BAR_MARGIN * 2 + OPTIONS_MARGIN : BAR_MARGIN,
       left: side("left"),
       right: side("right"),
     };

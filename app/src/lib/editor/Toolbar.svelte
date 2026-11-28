@@ -14,6 +14,7 @@
     IconScribbleOff,
     IconPlus,
     IconRuler2,
+    IconChevronDown,
   } from "@tabler/icons-svelte";
   import { fade } from "svelte/transition";
   import ColorEditPopup from "#lib/components/ColorEditPopup.svelte";
@@ -32,11 +33,18 @@
   import type { PenPreset, ToolbarDock } from "#lib/tauri/bindings.ts";
   import { contextMenu, type MenuItem } from "#lib/state/contextMenu.svelte.ts";
   import { isCurrentPreset, MAX_PRESETS, presetDot, withoutPreset, withPreset } from "./presets";
+  import { FIGURE_LABELS, FIGURES, figureIcon, type Figure } from "./figures";
 
   /*
    * A horizontal bar at the top centre: away from the palm of a right-handed
    * writer, and with room for colour and size, which the old radial menu had
    * no space for.
+   *
+   * Two parts. The main bar (tools, undo, insert, paste, ruler, presets)
+   * shows the same buttons whatever tool is active, so it keeps its size and
+   * the tools stay where the hand expects them. What depends on the tool
+   * (colours, sizes, modes, the shape picker) is a second bar beside it, on
+   * the side away from the edge; only that one changes on a tool switch.
    */
 
   const LONG_PRESS_MS = 450;
@@ -59,6 +67,14 @@
     left: "left-3 top-1/2 -translate-y-1/2 max-h-[calc(100%-10rem)]",
     right: "right-3 top-1/2 -translate-y-1/2 max-h-[calc(100%-10rem)]",
   };
+  /** The tool's options bar, beside the main bar on the side away from the edge. */
+  const OPTIONS: Record<ToolbarDock, string> = {
+    top: "top-full mt-2 left-1/2 -translate-x-1/2",
+    bottom: "bottom-full mb-2 left-1/2 -translate-x-1/2",
+    left: "left-full ml-2 top-1/2 -translate-y-1/2",
+    right: "right-full mr-2 top-1/2 -translate-y-1/2",
+  };
+  /** Popovers (custom size, shape picker), beyond the options bar. */
   const POPOVER: Record<ToolbarDock, string> = {
     top: "right-0 top-full mt-2",
     bottom: "right-0 bottom-full mb-2",
@@ -97,7 +113,7 @@
     if (!area) return;
     const r = root.getBoundingClientRect();
     moving = { x: e.clientX, y: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, target: dock, area };
-    sizeOpen = false;
+    sizeOpen = figureOpen = false;
   }
 
   function gripMove(e: PointerEvent) {
@@ -181,10 +197,13 @@
   /** Index of the swatch open in the edit popup, or null when closed. */
   let editingIndex = $state<number | null>(null);
   let sizeOpen = $state(false);
+  let figureOpen = $state(false);
+  /** The active tool has something to set (the laser has nothing). */
+  const hasOptions = $derived(!!palette || !!def.size || canvasManager.tool === "lasso");
 
   function selectTool(t: Tool) {
     canvasManager.tool = t;
-    sizeOpen = false;
+    sizeOpen = figureOpen = false;
     // The palette changes with the tool, so an open swatch editor would
     // point at the wrong list.
     if (editingIndex !== null) closeEditor();
@@ -300,12 +319,33 @@
     else await insertImageFile(file);
   }
 
+  function selectFigure(f: Figure) {
+    canvasManager.figure = f;
+    figureOpen = false;
+  }
+
   /** Dot size for a size preset, scaled into the 6–22 px range. */
   function dot(v: number) {
     const s = def.size!;
     return 6 + ((v - s.min) / (s.max - s.min)) * 16;
   }
 </script>
+
+{#snippet figureGlyph(f: Figure)}
+  <svg
+    width="24"
+    height="24"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    aria-hidden="true"
+  >
+    {#each figureIcon(f) as d, i (i)}<path {d} />{/each}
+  </svg>
+{/snippet}
 
 {#snippet sep()}
   <div
@@ -420,16 +460,18 @@
     >
       <IconPhotoPlus />
     </button>
-    {#if blockClipboard.blocks.length}
-      <button
-        class={btn}
-        onclick={() => blockClipboard.paste()}
-        aria-label="Paste"
-        title="Paste {blockClipboard.blocks.length === 1 ? 'the copied element' : `${blockClipboard.blocks.length} copied elements`} (Ctrl+V)"
-      >
-        <IconClipboard />
-      </button>
-    {/if}
+    <!-- Always there (disabled when empty), so copying does not shift the bar. -->
+    <button
+      class={btn}
+      disabled={!blockClipboard.blocks.length}
+      onclick={() => blockClipboard.paste()}
+      aria-label="Paste"
+      title={blockClipboard.blocks.length
+        ? `Paste ${blockClipboard.blocks.length === 1 ? "the copied element" : `${blockClipboard.blocks.length} copied elements`} (Ctrl+V)`
+        : "Paste (copy something with the lasso first)"}
+    >
+      <IconClipboard />
+    </button>
     <button
       class={btnOn(rulerManager.visible)}
       onclick={() =>
@@ -441,8 +483,9 @@
       <IconRuler2 />
     </button>
 
-    <!-- Pen presets: one tap switches tool, colour and width together. -->
-    {#if presets.length || canSavePreset}
+    <!-- Pen presets: one tap switches tool, colour and width together, from any tool.
+         Saving one is in the pen's options, so this part only changes when a preset does. -->
+    {#if presets.length}
       {@render sep()}
       {#each presets as p, i (`${i}-${p.tool}-${p.color}-${p.size}`)}
         {@const active = current && isCurrentPreset(p, current)}
@@ -460,147 +503,214 @@
           ></span>
         </button>
       {/each}
-      {#if canSavePreset}
-        <button
-          class={btn}
-          onclick={savePreset}
-          aria-label="Save this pen as a preset"
-          title="Save this pen as a preset"
-        >
-          <IconBookmarkPlus />
-        </button>
-      {/if}
-    {/if}
-
-    {#if palette}
-      {@render sep()}
-      <div
-        bind:this={strip}
-        class={[
-          "flex items-center gap-1 shrink-0 hide-scrollbars",
-          vertical ? "flex-col max-h-72 overflow-y-auto scroll-fade-y" : "flex-row max-w-72 overflow-x-auto scroll-fade-x",
-        ]}
-        onscroll={updateFade}
-        role="group"
-        aria-label="Colours"
-      >
-      {#each colors as color, i (`${i}-${color}`)}
-        {@const active = color === canvasManager.color}
-        <button
-          class="w-11 h-11 shrink-0 grid place-items-center rounded-xl active:scale-90 transition-all"
-          onpointerdown={() => swatchDown(i)}
-          onpointerup={swatchUp}
-          onpointerleave={swatchUp}
-          onclick={() => swatchClick(i, color)}
-          aria-label="Colour {color}{active ? ', tap again to edit' : ''}"
-          aria-pressed={active}
-          title={active ? "Tap again to edit" : color}
-        >
-          <span
-            class={[
-              "rounded-full transition-all border border-content-1/30",
-              active ? "w-7 h-7 ring-2 ring-primary ring-offset-2 ring-offset-base-1" : "w-6 h-6",
-            ]}
-            style="background-color: {color};"
-          ></span>
-        </button>
-      {/each}
-      </div>
-      <button
-        class={btn}
-        onclick={addColor}
-        aria-label="Add colour"
-        title="Add colour"
-      >
-        <IconPlus />
-      </button>
-    {/if}
-
-    {#if canvasManager.tool === "lasso"}
-      {@render sep()}
-      {#each [["touch", "Select what the loop touches", IconLassoPolygon], ["contain", "Select only what is entirely inside the loop", IconSquareDashed]] as const as [mode, label, Icon] (mode)}
-        {@const active = lassoManager.lassoMode === mode}
-        <button
-          class={btnOn(active)}
-          onclick={() => (lassoManager.lassoMode = mode)}
-          aria-label={label}
-          aria-pressed={active}
-          title={label}
-        >
-          <Icon />
-        </button>
-      {/each}
-    {/if}
-
-    {#if canvasManager.tool === "eraser"}
-      {@render sep()}
-      {#each [["partial", "Erase what you touch", IconScissors], ["stroke", "Erase whole strokes", IconScribbleOff]] as const as [mode, label, Icon] (mode)}
-        {@const active = canvasManager.eraserMode === mode}
-        <button
-          class={btnOn(active)}
-          onclick={() => (canvasManager.eraserMode = mode)}
-          aria-label={label}
-          aria-pressed={active}
-          title={label}
-        >
-          <Icon />
-        </button>
-      {/each}
-    {/if}
-
-    {#if def.size}
-      {@const spec = def.size}
-      {@render sep()}
-      {#each spec.presets as v (v)}
-        {@const active = canvasManager.size === v}
-        <button
-          class={btnOn(active)}
-          onclick={() => setSize(v)}
-          aria-label="{spec.label} {v}"
-          aria-pressed={active}
-          title="{spec.label}: {v}"
-        >
-          <span
-            class="rounded-full bg-current"
-            style="width: {dot(v)}px; height: {dot(v)}px;"
-          ></span>
-        </button>
-      {/each}
-      <button
-        class={[
-          "h-11 min-w-11 px-2 shrink-0 rounded-xl text-sm font-semibold tabular-nums transition-all active:scale-95",
-          sizeOpen || !spec.presets.includes(canvasManager.size)
-            ? "bg-primary text-base-1"
-            : "hover:bg-overlay/30 text-content-2",
-        ]}
-        onclick={() => (sizeOpen = !sizeOpen)}
-        aria-label="Custom {spec.label.toLowerCase()}"
-        aria-expanded={sizeOpen}
-        title="Custom {spec.label.toLowerCase()}"
-      >
-        {formatSize(canvasManager.size)}
-      </button>
     {/if}
   </div>
 
-  {#if sizeOpen && def.size}
-    {@const spec = def.size}
-    <div
-      transition:fade={{ duration: 100 }}
-      class="absolute {POPOVER[dock]} p-3 w-64 rounded-xl bg-base-1/85 backdrop-blur-md shadow-lg border border-content-1/10 flex flex-col gap-2"
-    >
-      <div class="flex flex-row justify-between text-sm text-content-2">
-        <span>{spec.label}</span>
-        <span class="tabular-nums">{formatSize(canvasManager.size)}</span>
+  {#if hasOptions && !moving}
+    <div class="absolute {OPTIONS[dock]}">
+      <div
+        class={[
+          "flex items-center gap-1 p-1.5 rounded-2xl bg-base-1/80 backdrop-blur-md shadow-lg border border-content-1/10 hide-scrollbars",
+          vertical
+            ? "flex-col overflow-y-auto max-h-[calc(100vh-10rem)]"
+            : "flex-row overflow-x-auto max-w-[calc(100vw-1.5rem)]",
+        ]}
+        role="group"
+        aria-label="{def.label} options"
+      >
+        {#if canvasManager.tool === "shape"}
+          {@const f = canvasManager.figure}
+          <button
+            class={[
+              "h-11 shrink-0 flex items-center justify-center gap-0.5 rounded-xl transition-all active:scale-90",
+              vertical ? "w-11" : "px-2",
+              figureOpen ? "bg-primary text-base-1" : btnIdle,
+            ]}
+            onclick={() => {
+              figureOpen = !figureOpen;
+              sizeOpen = false;
+            }}
+            aria-label="Shape: {FIGURE_LABELS[f]}"
+            aria-expanded={figureOpen}
+            title="Shape: {FIGURE_LABELS[f]}"
+          >
+            {@render figureGlyph(f)}
+            {#if !vertical}<IconChevronDown size={14} />{/if}
+          </button>
+          {@render sep()}
+        {/if}
+
+        {#if canvasManager.tool === "lasso"}
+          {#each [["touch", "Select what the loop touches", IconLassoPolygon], ["contain", "Select only what is entirely inside the loop", IconSquareDashed]] as const as [mode, label, Icon] (mode)}
+            {@const active = lassoManager.lassoMode === mode}
+            <button
+              class={btnOn(active)}
+              onclick={() => (lassoManager.lassoMode = mode)}
+              aria-label={label}
+              aria-pressed={active}
+              title={label}
+            >
+              <Icon />
+            </button>
+          {/each}
+        {/if}
+
+        {#if canvasManager.tool === "eraser"}
+          {#each [["partial", "Erase what you touch", IconScissors], ["stroke", "Erase whole strokes", IconScribbleOff]] as const as [mode, label, Icon] (mode)}
+            {@const active = canvasManager.eraserMode === mode}
+            <button
+              class={btnOn(active)}
+              onclick={() => (canvasManager.eraserMode = mode)}
+              aria-label={label}
+              aria-pressed={active}
+              title={label}
+            >
+              <Icon />
+            </button>
+          {/each}
+          {@render sep()}
+        {/if}
+
+        {#if palette}
+          <div
+            bind:this={strip}
+            class={[
+              "flex items-center gap-1 shrink-0 hide-scrollbars",
+              vertical ? "flex-col max-h-72 overflow-y-auto scroll-fade-y" : "flex-row max-w-72 overflow-x-auto scroll-fade-x",
+            ]}
+            onscroll={updateFade}
+            role="group"
+            aria-label="Colours"
+          >
+            {#each colors as color, i (`${i}-${color}`)}
+              {@const active = color === canvasManager.color}
+              <button
+                class="w-11 h-11 shrink-0 grid place-items-center rounded-xl active:scale-90 transition-all"
+                onpointerdown={() => swatchDown(i)}
+                onpointerup={swatchUp}
+                onpointerleave={swatchUp}
+                onclick={() => swatchClick(i, color)}
+                aria-label="Colour {color}{active ? ', tap again to edit' : ''}"
+                aria-pressed={active}
+                title={active ? "Tap again to edit" : color}
+              >
+                <span
+                  class={[
+                    "rounded-full transition-all border border-content-1/30",
+                    active ? "w-7 h-7 ring-2 ring-primary ring-offset-2 ring-offset-base-1" : "w-6 h-6",
+                  ]}
+                  style="background-color: {color};"
+                ></span>
+              </button>
+            {/each}
+          </div>
+          <button
+            class={btn}
+            onclick={addColor}
+            aria-label="Add colour"
+            title="Add colour"
+          >
+            <IconPlus />
+          </button>
+          {#if def.size}{@render sep()}{/if}
+        {/if}
+
+        {#if def.size}
+          {@const spec = def.size}
+          {#each spec.presets as v (v)}
+            {@const active = canvasManager.size === v}
+            <button
+              class={btnOn(active)}
+              onclick={() => setSize(v)}
+              aria-label="{spec.label} {v}"
+              aria-pressed={active}
+              title="{spec.label}: {v}"
+            >
+              <span
+                class="rounded-full bg-current"
+                style="width: {dot(v)}px; height: {dot(v)}px;"
+              ></span>
+            </button>
+          {/each}
+          <button
+            class={[
+              "h-11 min-w-11 px-2 shrink-0 rounded-xl text-sm font-semibold tabular-nums transition-all active:scale-95",
+              sizeOpen || !spec.presets.includes(canvasManager.size)
+                ? "bg-primary text-base-1"
+                : "hover:bg-overlay/30 text-content-2",
+            ]}
+            onclick={() => {
+              sizeOpen = !sizeOpen;
+              figureOpen = false;
+            }}
+            aria-label="Custom {spec.label.toLowerCase()}"
+            aria-expanded={sizeOpen}
+            title="Custom {spec.label.toLowerCase()}"
+          >
+            {formatSize(canvasManager.size)}
+          </button>
+        {/if}
+
+        {#if current}
+          {@render sep()}
+          <button
+            class={btn}
+            disabled={!canSavePreset}
+            onclick={savePreset}
+            aria-label="Save this pen as a preset"
+            title={canSavePreset
+              ? "Save this pen as a preset"
+              : presets.length >= MAX_PRESETS
+                ? `At most ${MAX_PRESETS} presets (hold one to remove it)`
+                : "This pen is already a preset"}
+          >
+            <IconBookmarkPlus />
+          </button>
+        {/if}
       </div>
-      <Slider
-        label={spec.label}
-        min={spec.min}
-        max={spec.max}
-        step={spec.step ?? 1}
-        value={canvasManager.size}
-        onchange={setSize}
-      />
+
+      {#if sizeOpen && def.size}
+        {@const spec = def.size}
+        <div
+          transition:fade={{ duration: 100 }}
+          class="absolute {POPOVER[dock]} p-3 w-64 rounded-xl bg-base-1/85 backdrop-blur-md shadow-lg border border-content-1/10 flex flex-col gap-2"
+        >
+          <div class="flex flex-row justify-between text-sm text-content-2">
+            <span>{spec.label}</span>
+            <span class="tabular-nums">{formatSize(canvasManager.size)}</span>
+          </div>
+          <Slider
+            label={spec.label}
+            min={spec.min}
+            max={spec.max}
+            step={spec.step ?? 1}
+            value={canvasManager.size}
+            onchange={setSize}
+          />
+        </div>
+      {/if}
+
+      {#if figureOpen && canvasManager.tool === "shape"}
+        <div
+          transition:fade={{ duration: 100 }}
+          class="absolute {POPOVER[dock]} p-1.5 rounded-xl bg-base-1/85 backdrop-blur-md shadow-lg border border-content-1/10 grid grid-cols-3 gap-1"
+          role="group"
+          aria-label="Shapes"
+        >
+          {#each FIGURES as f (f)}
+            {@const active = canvasManager.figure === f}
+            <button
+              class={btnOn(active)}
+              onclick={() => selectFigure(f)}
+              aria-label={FIGURE_LABELS[f]}
+              aria-pressed={active}
+              title={FIGURE_LABELS[f]}
+            >
+              {@render figureGlyph(f)}
+            </button>
+          {/each}
+        </div>
+      {/if}
     </div>
   {/if}
 </div>
