@@ -7,13 +7,15 @@
  */
 export function parsePageRanges(text: string, max: number): number[] | null {
   const pages = new Set<number>();
-  const parts = text.split(/[,;\s]+/).filter(Boolean);
+  // Keep spaces around `-` inside one range token ("1 - 3" -> "1-3").
+  const parts = text.replace(/\s*-\s*/g, "-").split(/[,;\s]+/).filter(Boolean);
   if (parts.length === 0) return null;
 
   for (const part of parts) {
-    const m = /^(\d*)\s*-\s*(\d*)$/.exec(part) ?? /^(\d+)()$/.exec(part);
+    const m = /^(\d*)-(\d*)$/.exec(part) ?? /^(\d+)()$/.exec(part);
     if (!m) return null;
     const isRange = part.includes("-");
+    if (isRange && !m[1] && !m[2]) return null;
     const from = m[1] ? Number(m[1]) : 1;
     const to = isRange ? (m[2] ? Number(m[2]) : max) : from;
     if (from < 1 || to > max || from > to) return null;

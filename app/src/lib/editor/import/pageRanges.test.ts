@@ -4,6 +4,7 @@ import { formatPageRanges, parsePageRanges } from "./pageRanges";
 describe("page ranges", () => {
   test("parses single pages and ranges, sorted and unique", () => {
     expect(parsePageRanges("1-3, 7", 10)).toEqual([1, 2, 3, 7]);
+    expect(parsePageRanges("1 - 3, 7", 10)).toEqual([1, 2, 3, 7]);
     expect(parsePageRanges("7 2 2", 10)).toEqual([2, 7]);
   });
 
@@ -14,6 +15,7 @@ describe("page ranges", () => {
 
   test("rejects what it can't understand or what is out of range", () => {
     expect(parsePageRanges("", 10)).toBeNull();
+    expect(parsePageRanges("-", 10)).toBeNull();
     expect(parsePageRanges("abc", 10)).toBeNull();
     expect(parsePageRanges("0", 10)).toBeNull();
     expect(parsePageRanges("11", 10)).toBeNull();

@@ -80,11 +80,14 @@ export function mergePages(pages: Page[], indices: number[], newId: () => string
   const [first, ...rest] = order;
   const target = pages[first];
   const layers = target.layers.map((l) => ({ ...l, blocks: l.blocks.slice() }));
+  const backgrounds: Block[] = [];
+  const bgTexts: string[] = [];
+  if (target.background_text) bgTexts.push(target.background_text);
 
   for (const i of rest) {
     const p = pages[i];
     if (p.background_asset && p.width > 0 && p.height > 0)
-      layers[0].blocks.unshift({
+      backgrounds.push({
         type: "Image",
         id: newId(),
         asset: p.background_asset,
@@ -93,9 +96,14 @@ export function mergePages(pages: Page[], indices: number[], newId: () => string
         width: p.width,
         height: p.height,
       });
+    if (p.background_text) bgTexts.push(p.background_text);
     p.layers.forEach((l, li) => layers[Math.min(li, layers.length - 1)].blocks.push(...l.blocks));
   }
+  if (backgrounds.length) layers[0].blocks.unshift(...backgrounds);
 
+  const background_text = bgTexts.length ? bgTexts.join("\n") : target.background_text;
   const gone = new Set(rest);
-  return pages.flatMap((p, i) => (i === first ? [{ ...target, layers }] : gone.has(i) ? [] : [p]));
+  return pages.flatMap((p, i) =>
+    i === first ? [{ ...target, layers, background_text }] : gone.has(i) ? [] : [p],
+  );
 }

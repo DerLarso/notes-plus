@@ -25,6 +25,8 @@ import { detectScan, PT_TO_UNITS, sizeFactor, type PdfSizing } from "./pdfScale"
 
 /** Render at twice the page's size so slides stay sharp when zoomed in. */
 const RENDER_SCALE = 2;
+/** Cap longest rendered edge in pixels so oversized non-scan PDFs cannot OOM the webview. */
+const MAX_RENDER_PX = 4096;
 const JPEG_QUALITY = 0.88;
 
 export interface PdfSource {
@@ -96,7 +98,9 @@ async function render(
 ) {
   const page = await doc.getPage(n);
   const size = page.getViewport({ scale: PT_TO_UNITS * factor });
-  const viewport = page.getViewport({ scale });
+  const base = page.getViewport({ scale: 1 });
+  const cappedScale = Math.min(scale, MAX_RENDER_PX / Math.max(1, base.width, base.height));
+  const viewport = page.getViewport({ scale: cappedScale });
 
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.ceil(viewport.width));
@@ -225,6 +229,10 @@ export async function importPdfPages(
 
   tabManager.transact(label, () => {
     const layer = contentManager.layers[contentManager.activeLayer];
+    if (!layer || layer.locked || !layer.visible) {
+      popupManager.add({ type: "warning", message: "The active layer is locked or hidden." });
+      return;
+    }
     layer.blocks = [...layer.blocks, ...blocks];
     // Select them, so they can be moved right away.
     canvasManager.tool = "lasso";

@@ -35,16 +35,27 @@ async function decode(src: string) {
 async function normalize(file: File): Promise<{ src: string; w: number; h: number }> {
   const src = await readAsDataUrl(file);
   const img = await decode(src);
-  const w = img.naturalWidth;
-  const h = img.naturalHeight;
+  const w = img.naturalWidth || img.width;
+  const h = img.naturalHeight || img.height;
+  if (!(w > 0 && h > 0)) throw new Error("Image has no dimensions");
   const scale = Math.min(1, MAX_PIXELS / Math.max(w, h));
   if (scale === 1) return { src, w, h };
 
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(w * scale);
   canvas.height = Math.round(h * scale);
-  canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
-  const type = file.type === "image/png" ? "image/png" : "image/jpeg";
+  const ctx = canvas.getContext("2d")!;
+  const keepAlpha =
+    file.type === "image/png" ||
+    file.type === "image/webp" ||
+    file.type === "image/gif" ||
+    file.type === "image/svg+xml";
+  const type = keepAlpha ? "image/png" : "image/jpeg";
+  if (type === "image/jpeg") {
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
   return { src: await encodeCanvas(canvas, type, 0.9), w: canvas.width, h: canvas.height };
 }
 
@@ -85,8 +96,13 @@ export async function insertImageFile(file: File, at?: Point2D) {
 
   const id = newId();
   tabManager.transact("Insert image", () => {
-    layer.blocks = [
-      ...layer.blocks,
+    const active = contentManager.layers[contentManager.activeLayer];
+    if (!active || active.locked || !active.visible) {
+      popupManager.add({ type: "warning", message: "The active layer is locked or hidden." });
+      return;
+    }
+    active.blocks = [
+      ...active.blocks,
       { type: "Image", id, asset, x: cx - width / 2, y: cy - height / 2, width, height },
     ];
     canvasManager.tool = "lasso";

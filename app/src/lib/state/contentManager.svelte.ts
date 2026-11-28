@@ -45,8 +45,11 @@ class ContentManager {
     return {
       ...$state.snapshot(base),
       id: crypto.randomUUID(),
-      // An imported PDF background and export regions belong to their page only.
+      // An imported PDF background, its searchable text, bookmarks and export
+      // regions belong to their page only.
       background_asset: null,
+      background_text: null,
+      bookmarked: null,
       regions: [],
       layers: [{ ...$state.snapshot(defaultsStore.store.layer), id: crypto.randomUUID(), blocks: [] }],
       name,

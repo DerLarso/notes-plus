@@ -21,8 +21,8 @@ export function resizePage(page: Page, k: number): Page {
     ...page,
     width: fixed ? page.width * k : page.width,
     height: fixed ? page.height * k : page.height,
-    // Whole units in the file format (u16).
-    pattern_scale: Math.max(1, Math.round(page.pattern_scale * k)),
+    // Whole units in the file format (u16, 1..65535).
+    pattern_scale: Math.min(65535, Math.max(1, Math.round(page.pattern_scale * k))),
     layers: page.layers.map((l) => ({ ...l, blocks: l.blocks.map((b) => scaleBlock(b, k, ORIGIN)) })),
     // A scaled region no longer has its paper format's size.
     regions: page.regions.map((r) => ({

@@ -53,6 +53,7 @@ describe("resizePage", () => {
     expect(r.height).toBeCloseTo(1166, 0);
     expect(r.pattern_scale).toBe(Math.round(100 * k)); // a whole number in the file
     expect(resizePage({ ...scan, pattern_scale: 2 }, 0.1).pattern_scale).toBe(1);
+    expect(resizePage({ ...scan, pattern_scale: 1000 }, 100).pattern_scale).toBe(65535);
     expect(r.background_asset).toBe("scan");
     const [s, t] = r.layers[0].blocks as [Extract<Block, { type: "Stroke" }>, Extract<Block, { type: "Text" }>];
     expect(s.thickness).toBeCloseTo(50 * k); // about 14
