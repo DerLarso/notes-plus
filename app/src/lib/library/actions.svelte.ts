@@ -130,9 +130,14 @@ export async function renameFolder(from: string, to: string) {
   const skip: string[] = [];
   for (const tab of tabManager.tabs) {
     const next = tab.note.meta.folder && rebaseFolder(tab.note.meta.folder, from, to);
-    if (!next || !tab.path) continue;
-    skip.push(tab.path);
-    await viaTab(tab, () => (tab.note.meta.folder = next));
+    if (!next) continue;
+    if (tab.path) {
+      skip.push(tab.path);
+      await viaTab(tab, () => (tab.note.meta.folder = next));
+    } else {
+      tab.note.meta.folder = next;
+      tab.markEdited();
+    }
   }
 
   const moved = (await commands.renameFolder(from, to, skip)) + skip.length;

@@ -20,6 +20,7 @@
   };
 
   async function submit(text: string) {
+    await jotStore.load();
     jotStore.store.push(text);
     await jotStore.save();
     note = "";

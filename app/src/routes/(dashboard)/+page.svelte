@@ -1,9 +1,8 @@
 <script lang="ts">
   import FileBrowser from "#lib/components/FileBrowser.svelte";
   import NoteCard from "#lib/components/NoteCard.svelte";
-  import { loadNotebooks, problemsStore, recentStore } from "#lib/state/fsStore.svelte.ts";
+  import { problemsStore, recentStore } from "#lib/state/fsStore.svelte.ts";
   import { jotStore } from "#lib/state/jotStore.svelte.ts";
-  import { commands } from "#lib/tauri/bindings.ts";
   import { openNotebook } from "#lib/library/actions.svelte.ts";
   import { overlayManager } from "#lib/state/overlayManager.svelte.ts";
   import { goto } from "$app/navigation";
@@ -21,16 +20,10 @@
   let jotNoteInputs = $state<HTMLInputElement[]>([]);
 
   $effect(() => {
-    (async () => {
-      jotStore.store = await commands.listJotNotes();
-
-      await loadNotebooks();
-    })();
+    jotStore.load();
 
     return () => {
-      (async () => {
-        await jotStore.save();
-      })();
+      jotStore.save();
     };
   });
 </script>
@@ -83,9 +76,9 @@
               class="focus:outline-none flex-1"
               onkeydown={async (e) => {
                 if (e.key === "Enter") {
-                  jotStore.store.push("");
+                  jotStore.store.splice(i + 1, 0, "");
                   setTimeout(() => {
-                    jotNoteInputs[i + 1].focus();
+                    jotNoteInputs[i + 1]?.focus();
                   }, 0);
                 } else if (
                   e.key === "Backspace" &&
