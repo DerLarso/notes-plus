@@ -9,10 +9,10 @@
 </script>
 
 <JotDown />
+<Unsaved />
+<UnsavedClose />
 {#if tabManager.activeTab !== -1}
-  <Unsaved />
   <PageOverview />
   <PageSettings />
-  <UnsavedClose />
   <NotebookSettings />
 {/if}

@@ -16,8 +16,12 @@ export function useAutosave() {
   $effect(() => {
     if (!settingsStore.store.autosave) return;
 
-    // Track every tab's version; any change restarts the timer.
-    const pending = tabManager.tabs.filter((t) => t.unsaved && t.version);
+    // Track every tab's version and `saving` state; an edit made while a save
+    // was in flight schedules a new timer as soon as that save finishes.
+    const pending = tabManager.tabs.filter((t) => {
+      const busy = t.saving;
+      return !busy && t.unsaved && t.version;
+    });
     if (pending.length === 0) return;
 
     const timer = setTimeout(() => {

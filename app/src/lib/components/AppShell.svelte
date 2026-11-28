@@ -28,6 +28,7 @@
   import { saveTab } from "#lib/editor/handleSave.svelte.ts";
   import { clearTextLayouts } from "#lib/editor/text.ts";
   import { clearTextBounds } from "#lib/editor/blocks.ts";
+  import { textEditor } from "#lib/editor/state/textEditor.svelte.ts";
   import { requestRedraw } from "#lib/editor/render/scheduler.ts";
   import { enablePenWindowDrag } from "#lib/util/penWindowDrag.ts";
 
@@ -109,6 +110,7 @@
       titleBar.init();
       await commands.ready();
       defaultsStore.store = await commands.getDefaults();
+      await jotStore.load();
     })();
 
     return listeners.stop;
@@ -127,17 +129,20 @@
       }
 
       if (!e.ctrlKey) return;
-      if (e.key === "q") {
+      const key = e.key.toLowerCase();
+      if (key === "q") {
+        e.preventDefault();
         await quit();
-      } else if (e.key === "j") {
+      } else if (key === "j") {
         e.preventDefault();
         overlayManager.setOpen("jotDown");
-      } else if (e.key === "o") {
+      } else if (key === "o") {
         e.preventDefault();
         const data = await commands.openNotesDialog();
 
         openNotes(data);
-      } else if (e.key === "n") {
+      } else if (key === "n") {
+        e.preventDefault();
         await newNote();
       }
     };
@@ -169,7 +174,11 @@
   });
 
   async function quit() {
+    textEditor.commit();
     await jotStore.save();
+
+    // Wait for any saves already in flight so we don't drop them or exit mid-write.
+    await Promise.all(tabManager.tabs.map((t) => t.savePromise).filter(Boolean));
 
     if (settingsStore.store.autosave)
       await Promise.all(

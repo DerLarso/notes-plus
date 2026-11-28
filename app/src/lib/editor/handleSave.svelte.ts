@@ -1,4 +1,3 @@
-import { contentManager } from "#lib/state/contentManager.svelte.ts";
 import { popupManager } from "#lib/state/popupManager.svelte.ts";
 import type { Tab } from "#lib/state/tab.svelte.ts";
 import { tabManager } from "#lib/state/tabManager.svelte.ts";
@@ -26,29 +25,35 @@ export async function saveTab(tab: Tab, { silent = false } = {}): Promise<boolea
   if (tab.saving) return false;
   tab.saving = true;
 
-  try {
-    const token = tab.saveToken();
-    const note = $state.snapshot(tab.note);
-    const image = await preview(tab, note);
+  const work = (async () => {
+    try {
+      const token = tab.saveToken();
+      const note = $state.snapshot(tab.note);
+      const image = await preview(tab, note);
 
-    let ok: boolean;
-    if (tab.path) {
-      ok = await commands.saveNote(tab.assets, note, tab.path, image);
-    } else {
-      const path = await commands.saveNoteToStorage(tab.assets, note, image);
-      if (path) tab.path = path;
-      ok = !!path;
-    }
+      let ok: boolean;
+      if (tab.path) {
+        ok = await commands.saveNote(tab.assets, note, tab.path, image);
+      } else {
+        const path = await commands.saveNoteToStorage(tab.assets, note, image);
+        if (path) tab.path = path;
+        ok = !!path;
+      }
 
-    if (ok) {
-      tab.markSaved(token);
-      if (!silent)
-        popupManager.add({ message: "Note saved successfully!", type: "success" });
+      if (ok) {
+        tab.markSaved(token);
+        if (!silent)
+          popupManager.add({ message: "Note saved successfully!", type: "success" });
+      }
+      return ok;
+    } finally {
+      tab.saving = false;
+      tab.savePromise = undefined;
     }
-    return ok;
-  } finally {
-    tab.saving = false;
-  }
+  })();
+
+  tab.savePromise = work;
+  return work;
 }
 
 export async function handleSave(saveAs: boolean) {
@@ -64,24 +69,31 @@ export async function handleSave(saveAs: boolean) {
   // an autosave could land after Save As, in the old file.
   if (tab.saving) return;
   tab.saving = true;
-  try {
-    const lastId = $state.snapshot(contentManager.id);
-    // Save As: the new file is a new note and needs its own id.
-    const id = tab.path ? crypto.randomUUID() : lastId;
-    contentManager.id = id;
+  const work = (async () => {
+    try {
+      const lastId = $state.snapshot(tab.note.meta.id);
+      // Save As: the new file is a new note and needs its own id.
+      const id = tab.path ? crypto.randomUUID() : lastId;
+      tab.note.meta.id = id;
 
-    const token = tab.saveToken();
-    const note = $state.snapshot(tab.note);
-    const path = await commands.saveNoteDialog(tab.assets, note, await preview(tab, note));
+      const token = tab.saveToken();
+      const note = $state.snapshot(tab.note);
+      const path = await commands.saveNoteDialog(tab.assets, note, await preview(tab, note));
 
-    if (path) {
-      tab.path = path;
-      tab.markSaved(token);
-    } else {
-      // Revert ID, no saving since error occurred
-      contentManager.id = lastId;
+      if (path) {
+        tab.path = path;
+        tab.markSaved(token);
+        return true;
+      } else {
+        // Revert ID, no saving since cancelled or error occurred
+        tab.note.meta.id = lastId;
+        return false;
+      }
+    } finally {
+      tab.saving = false;
+      tab.savePromise = undefined;
     }
-  } finally {
-    tab.saving = false;
-  }
+  })();
+  tab.savePromise = work;
+  await work;
 }

@@ -12,7 +12,9 @@ export class Tab {
   path = $state<string>();
   history = new HistoryManager();
   /** True while a save of this tab is in flight. */
-  saving = false;
+  saving = $state(false);
+  /** The currently running save promise, if any, so quit can await it. */
+  savePromise?: Promise<boolean>;
   /**
    * The note's attachment session in the backend (see `assets.rs`): its
    * images are served at URLs containing it, and saves name it. A new note

@@ -4,6 +4,7 @@
   import { resolve } from "$app/paths";
   import { handleSave } from "#lib/editor/handleSave.svelte.ts";
   import { lassoManager } from "#lib/editor/state/lassoManager.svelte.ts";
+  import { textEditor } from "#lib/editor/state/textEditor.svelte.ts";
   import { editorComponents } from "#lib/state/editorComponents.svelte.ts";
   import { overlayManager } from "#lib/state/overlayManager.svelte.ts";
   import { tabManager } from "#lib/state/tabManager.svelte.ts";
@@ -27,6 +28,24 @@
 
   function assignTab(element: HTMLDivElement, id: string) {
     tabs[id] = element;
+    return {
+      destroy() {
+        if (tabs[id] === element) delete tabs[id];
+      },
+    };
+  }
+
+  function horizontalWheel(node: HTMLElement) {
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      node.scrollLeft += e.deltaY + e.deltaX;
+    };
+    node.addEventListener("wheel", onWheel, { passive: false });
+    return {
+      destroy() {
+        node.removeEventListener("wheel", onWheel);
+      },
+    };
   }
 
   $effect(() => {
@@ -38,8 +57,10 @@
   /** Tabs share the bar with the window controls unless the OS draws them. */
   const merged = $derived(!titleBar.system);
   const hasTabs = $derived(tabManager.tabs.length > 0);
+  const hasActiveTab = $derived(tabManager.activeTab !== -1);
 
   function updateTab(index: number) {
+    textEditor.commit();
     lassoManager.reset();
     tabManager.activeTab = index;
   }
@@ -88,13 +109,7 @@
     id="tab-bar"
     data-tauri-drag-region={merged ? true : undefined}
     class="flex gap-2 flex-row flex-1 min-w-0 h-full bg-base-2 overflow-y-hidden transition-all overflow-x-auto relative"
-    onwheel={(e) => {
-      const tabBarElement = e.currentTarget;
-      if (!tabBarElement) return;
-      e.preventDefault();
-
-      tabBarElement.scrollLeft += e.deltaY + e.deltaX;
-    }}
+    use:horizontalWheel
   >
     {#each tabManager.tabs as tab, i (`tabs-${tab.note.meta.id}`)}
       {@const active = tabManager.activeTab === i}
@@ -153,6 +168,7 @@
       </div>
     {/each}
   </div>
+  {#if hasActiveTab}
   <button
     class="aspect-square h-full transition-all cursor-pointer flex items-center justify-center text-content-2 hover:text-content-1 rounded-xl sticky left-0 bg-overlay/5 hover:bg-overlay/30 active:scale-90 border-2 border-content-1/10"
     onclick={() => {
@@ -205,6 +221,7 @@
   >
     <IconSettings />
   </button>
+  {/if}
   {/if}
   {#if merged}
     <!-- Always-free strip to grab the window, even when tabs fill the bar. -->

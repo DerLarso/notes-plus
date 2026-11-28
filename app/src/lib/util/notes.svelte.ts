@@ -2,6 +2,7 @@ import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
 import { tabManager } from "#lib/state/tabManager.svelte.ts";
 import { lassoManager } from "#lib/editor/state/lassoManager.svelte.ts";
+import { textEditor } from "#lib/editor/state/textEditor.svelte.ts";
 import { contentManager } from "#lib/state/contentManager.svelte.ts";
 import { commands, type OpenData } from "#lib/tauri/bindings.ts";
 
@@ -22,6 +23,7 @@ export function openNotes(files?: OpenData[]) {
 export function switchTab(i: number) {
   const tab = tabManager.tabs[i];
   if (!tab) return;
+  textEditor.commit();
   lassoManager.reset();
   tabManager.activeTab = i;
   goto(resolve("/edit/[id]", { id: tab.note.meta.id }));
