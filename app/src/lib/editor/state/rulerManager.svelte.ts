@@ -1,4 +1,5 @@
 import { contentManager } from "#lib/state/contentManager.svelte.ts";
+import { settingsStore } from "#lib/state/settingsStore.svelte.ts";
 import type { Point2D } from "#lib/util/canvasBounds.ts";
 import type { Similarity } from "../blocks";
 import {
@@ -9,9 +10,14 @@ import {
   RULER_LENGTH,
   RULER_WIDTH,
   rulerEdge,
+  gridStep,
+  snapToGrid,
   type EdgeLine,
   type RulerPose,
 } from "../ruler";
+
+/** How close (screen px) a ruler edge must come to a grid line to snap onto it. */
+const GRID_SNAP = 10;
 
 /** The ruler's visibility and position (view state, see `ruler.ts`). */
 class RulerManager {
@@ -29,9 +35,23 @@ class RulerManager {
     return RULER_LENGTH / 2 / contentManager.zoom;
   }
 
+  /**
+   * The grid spacing the ruler follows (`ruler_grid` setting, on grid or
+   * dot paper), or undefined: then it measures in millimetres.
+   */
+  get grid(): number | undefined {
+    return settingsStore.store.ruler_grid ? gridStep(contentManager.page) : undefined;
+  }
+
+  /** On grid paper, a level or upright ruler snaps onto the grid when close. */
+  #snap(pose: RulerPose): RulerPose {
+    const step = this.grid;
+    return step ? snapToGrid(pose, step, this.halfWidth, GRID_SNAP / contentManager.zoom) : pose;
+  }
+
   /** Shows the ruler level across `center` (the middle of the view), or hides it. */
   toggle(center: Point2D) {
-    if (!this.visible) this.pose = { center, angle: 0 };
+    if (!this.visible) this.pose = this.#snap({ center, angle: 0 });
     this.visible = !this.visible;
   }
 
@@ -47,6 +67,7 @@ class RulerManager {
       halfLength: this.halfLength,
       margin: EDGE_MARGIN / contentManager.zoom,
       thickness,
+      onEdge: this.grid !== undefined,
     });
   }
 
@@ -56,7 +77,7 @@ class RulerManager {
   }
 
   move(g: Similarity | undefined) {
-    if (this.#start && g) this.pose = moveRuler(this.#start, g);
+    if (this.#start && g) this.pose = this.#snap(moveRuler(this.#start, g));
   }
 
   end() {

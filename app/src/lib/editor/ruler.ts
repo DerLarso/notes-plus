@@ -1,3 +1,4 @@
+import type { BackgroundPattern, Page } from "#lib/tauri/bindings.ts";
 import type { Point2D } from "#lib/util/canvasBounds.ts";
 import type { Similarity } from "./blocks";
 
@@ -54,12 +55,20 @@ export function hitRuler(pose: RulerPose, p: Point2D, halfWidth: number, halfLen
 export function rulerEdge(
   pose: RulerPose,
   p: Point2D,
-  { halfWidth, halfLength, margin, thickness }: { halfWidth: number; halfLength: number; margin: number; thickness: number },
+  {
+    halfWidth,
+    halfLength,
+    margin,
+    thickness,
+    onEdge = false,
+  }: { halfWidth: number; halfLength: number; margin: number; thickness: number; onEdge?: boolean },
 ): EdgeLine | undefined {
   const { u, v } = toRuler(pose, p);
   if (Math.abs(u) > halfLength || Math.abs(v) > halfWidth + margin) return;
   const side = v < 0 ? -1 : 1;
-  const offset = side * (halfWidth + thickness / 2);
+  // `onEdge` (on grid paper): the ink is centred on the edge, which sits on
+  // a grid line, so the line drawn is that grid line.
+  const offset = side * (halfWidth + (onEdge ? 0 : thickness / 2));
   const c = Math.cos(pose.angle);
   const s = Math.sin(pose.angle);
   return {
@@ -121,4 +130,36 @@ function turnAbout(p: Point2D, pivot: Point2D, a: number): Point2D {
 export function rulerDegrees(angle: number): number {
   const d = Math.round((angle * 180) / Math.PI);
   return ((d % 180) + 180) % 180;
+}
+
+// ------------------------------------------------------------ grid paper
+
+/** Patterns whose boxes the ruler counts in (the `ruler_grid` setting). */
+const GRIDS: BackgroundPattern[] = ["Squares", "Dots"];
+
+/** The page's grid spacing if it has a square grid, else undefined. */
+export function gridStep(page: Pick<Page, "pattern" | "pattern_scale">): number | undefined {
+  return page.pattern && GRIDS.includes(page.pattern) && page.pattern_scale > 0 ? page.pattern_scale : undefined;
+}
+
+/**
+ * Snaps a level or upright ruler onto the grid: the edge nearer a grid line
+ * onto that line, and its zero mark onto a grid line along it, each only
+ * when within `tolerance`. A slanted ruler is left as it is.
+ */
+export function snapToGrid(pose: RulerPose, step: number, halfWidth: number, tolerance: number): RulerPose {
+  const quarter = Math.round(pose.angle / (Math.PI / 2));
+  if (Math.abs(pose.angle - quarter * (Math.PI / 2)) > 1e-6) return pose;
+  const upright = quarter % 2 !== 0;
+  // Across the ruler: x for an upright one, y for a level one.
+  const across = upright ? pose.center.x : pose.center.y;
+  const along = upright ? pose.center.y : pose.center.x;
+  const nearest = (v: number) => Math.round(v / step) * step - v;
+  const dLow = nearest(across - halfWidth);
+  const dHigh = nearest(across + halfWidth);
+  const d = Math.abs(dLow) <= Math.abs(dHigh) ? dLow : dHigh;
+  const a = Math.abs(d) <= tolerance ? across + d : across;
+  const dz = nearest(along);
+  const b = Math.abs(dz) <= tolerance ? along + dz : along;
+  return { angle: pose.angle, center: upright ? { x: a, y: b } : { x: b, y: a } };
 }

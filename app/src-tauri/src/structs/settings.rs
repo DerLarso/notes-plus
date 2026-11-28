@@ -94,6 +94,9 @@ pub struct Settings {
     pub page_dates: bool,
     /// The Pages panel lists pages without thumbnails, for a quicker glance.
     pub compact_page_list: bool,
+    /// On grid and dot paper, the ruler counts grid boxes and snaps onto the
+    /// grid lines, so lines drawn along it lie on the grid.
+    pub ruler_grid: bool,
 }
 
 impl Default for Settings {
@@ -119,6 +122,7 @@ impl Default for Settings {
             dark_pages: false,
             page_dates: false,
             compact_page_list: false,
+            ruler_grid: true,
         }
     }
 }

@@ -22,6 +22,7 @@ export const settingsStore = new Store<Settings>({
   dark_pages: false,
   page_dates: false,
   compact_page_list: false,
+  ruler_grid: true,
 });
 
 /**

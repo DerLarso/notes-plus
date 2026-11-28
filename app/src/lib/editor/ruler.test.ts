@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { along, hitRuler, moveRuler, pointOn, rulerDegrees, rulerEdge, snapAngle, type RulerPose } from "./ruler";
+import { along, gridStep, hitRuler, moveRuler, pointOn, rulerDegrees, rulerEdge, snapAngle, snapToGrid, type RulerPose } from "./ruler";
 
 const level: RulerPose = { center: { x: 100, y: 100 }, angle: 0 };
 const opts = { halfWidth: 10, halfLength: 200, margin: 5, thickness: 2 };
@@ -59,4 +59,33 @@ describe("rulerDegrees", () => {
 it("hitRuler", () => {
   expect(hitRuler(level, { x: 290, y: 109 }, 10, 200)).toBe(true);
   expect(hitRuler(level, { x: 290, y: 112 }, 10, 200)).toBe(false);
+});
+
+describe("grid paper", () => {
+  it("knows a square grid's spacing", () => {
+    expect(gridStep({ pattern: "Squares", pattern_scale: 19 })).toBe(19);
+    expect(gridStep({ pattern: "Dots", pattern_scale: 24 })).toBe(24);
+    expect(gridStep({ pattern: "Lines", pattern_scale: 24 })).toBeUndefined();
+    expect(gridStep({ pattern: null, pattern_scale: 24 })).toBeUndefined();
+  });
+
+  it("snaps a level ruler's nearer edge and zero mark onto grid lines", () => {
+    const p = snapToGrid({ center: { x: 103, y: 59 }, angle: 0 }, 20, 15, 5);
+    // Edges at 44 and 74: 44 is 4 from 40, 74 is 6 from 80, so the top edge goes to 40.
+    expect(p.center).toEqual({ x: 100, y: 55 });
+  });
+
+  it("works upright, and leaves far-off or slanted rulers alone", () => {
+    const up = snapToGrid({ center: { x: 59, y: 103 }, angle: Math.PI / 2 }, 20, 15, 5);
+    expect(up.center).toEqual({ x: 55, y: 100 });
+    const far = { center: { x: 110, y: 50 }, angle: 0 };
+    expect(snapToGrid(far, 20, 15, 2).center).toEqual({ x: 110, y: 50 });
+    const slanted = { center: { x: 103, y: 59 }, angle: 0.3 };
+    expect(snapToGrid(slanted, 20, 15, 5)).toBe(slanted);
+  });
+
+  it("draws on the edge itself on grid paper", () => {
+    const opts = { halfWidth: 10, halfLength: 200, margin: 5, thickness: 2 };
+    expect(rulerEdge(level, { x: 120, y: 107 }, { ...opts, onEdge: true })?.origin.y).toBeCloseTo(110);
+  });
 });

@@ -102,6 +102,13 @@
         onChange={(v) => updateSettings({ shape_snap: v })}
       />
       <Switch
+        id="ruler-grid"
+        label="Ruler follows the grid"
+        description="On grid and dot paper, the ruler counts grid boxes instead of centimetres and snaps onto the grid lines when level or upright, so lines drawn along it lie on the grid. On other paper it measures in centimetres."
+        checked={settingsStore.store.ruler_grid}
+        onChange={(v) => updateSettings({ ruler_grid: v })}
+      />
+      <Switch
         id="page-dates"
         label="Show the date on pages"
         description="Writes the day and time each page was added in its top right margin, to date your lectures. Also in exports and thumbnails. Pages from before this was recorded have no date."
