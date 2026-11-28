@@ -4,7 +4,7 @@
   import type { Page } from "#lib/tauri/bindings.ts";
   import type { Attachment } from "svelte/attachments";
   import { displayPaper } from "./inkColor";
-  import { cachedImage, imageKey, imageScale, renderImage } from "./render/pageImages";
+  import { cachedImage, imageKey, imageScale, pageDeps, renderImage, sameDeps } from "./render/pageImages";
   import { offsetFrom } from "./scrollLayout";
   import { canvasManager } from "./state/canvasManager.svelte";
 
@@ -37,22 +37,23 @@
   });
 
   /** Shows the page's image in the element, rendering it (again) when needed. */
-  function pageImage(page: Page, scale: number, darkPages: boolean, dates: boolean): Attachment<HTMLElement> {
+  function pageImage(page: Page, scale: number, darkPages: boolean, dates: boolean, deps: unknown[]): Attachment<HTMLElement> {
     return (node) => {
       const paper = displayPaper(page.background_color, page.pattern_color, darkPages);
       const key = imageKey(scale, `${paper.background}|${paper.pattern}|${paper.inverted}|${dates}`);
       const cached = cachedImage(page);
+      const fresh = !!cached && cached.key === key && sameDeps(cached.deps, deps);
       if (cached) node.replaceChildren(cached.canvas);
-      if (cached?.key === key) return;
+      if (fresh) return;
 
       let cancelled = false;
       const timer = setTimeout(
         async () => {
           const shown = { ...page, background_color: paper.background, pattern_color: paper.pattern };
-          const image = await renderImage(page, shown, contentManager.assets, scale, key, paper.inverted);
+          const image = await renderImage(page, shown, contentManager.assets, scale, key, deps, paper.inverted);
           if (!cancelled && image) node.replaceChildren(image.canvas);
         },
-        cached ? SETTLE_MS : 0,
+        cached && sameDeps(cached.deps, deps) ? SETTLE_MS : 0,
       );
       return () => {
         cancelled = true;
@@ -71,6 +72,7 @@
       imageScale(v.page, zoom, canvasManager.dpr),
       settingsStore.store.dark_pages,
       settingsStore.store.page_dates,
+      pageDeps(v.page),
     )}
   ></div>
 {/each}

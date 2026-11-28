@@ -1,5 +1,6 @@
 import type { Point } from "#lib/tauri/bindings.ts";
 import type { LaserStroke } from "#lib/present/protocol.ts";
+import { inputToPath } from "../svg";
 
 /** How long a laser stroke stays fully visible after the pen lifts. */
 const HOLD_MS = 600;
@@ -18,26 +19,26 @@ class LaserManager {
   strokes = $state<LaserStroke[]>([]);
   /** When the last stroke ended; the whole trail fades from then. */
   #lastEnd?: number;
-  #current?: string;
+  #current?: LaserStroke;
   #frame = 0;
+  #pathCache = new Map<string, { len: number; width: number; d: string }>();
 
   begin(p: Point) {
     cancelAnimationFrame(this.#frame);
     const id = crypto.randomUUID();
-    this.#current = id;
     this.#lastEnd = undefined;
-    this.strokes = [
-      ...this.strokes.map((s) => (s.opacity === 1 ? s : { ...s, opacity: 1 })),
-      { id, points: [p], opacity: 1 },
-    ];
+    const stroke: LaserStroke = { id, points: [p], opacity: 1 };
+    for (const s of this.strokes) {
+      if (s.opacity !== 1) s.opacity = 1;
+    }
+    this.strokes.push(stroke);
+    // Keep the reactive proxy reference from `this.strokes`, not the raw object.
+    this.#current = this.strokes[this.strokes.length - 1];
   }
 
   add(p: Point) {
-    const id = this.#current;
-    if (!id) return;
-    this.strokes = this.strokes.map((s) =>
-      s.id === id ? { ...s, points: [...s.points, p] } : s,
-    );
+    if (!this.#current) return;
+    this.#current.points.push(p);
   }
 
   end() {
@@ -45,6 +46,15 @@ class LaserManager {
     this.#lastEnd = performance.now();
     this.#current = undefined;
     this.#tick();
+  }
+
+  /** Cached SVG path for a laser stroke so fading at 60 fps doesn't re-outline it. */
+  pathFor(s: LaserStroke, width: number): string {
+    const cached = this.#pathCache.get(s.id);
+    if (cached && cached.len === s.points.length && cached.width === width) return cached.d;
+    const d = inputToPath($state.snapshot(s.points), width, false);
+    this.#pathCache.set(s.id, { len: s.points.length, width, d });
+    return d;
   }
 
   /** Fades the trail, one animation frame at a time, until it is gone. */
@@ -55,12 +65,13 @@ class LaserManager {
     const age = performance.now() - this.#lastEnd - HOLD_MS;
     if (age >= FADE_MS) {
       this.strokes = [];
+      this.#pathCache.clear();
       this.#lastEnd = undefined;
       return;
     }
     if (age > 0) {
       const opacity = 1 - age / FADE_MS;
-      this.strokes = this.strokes.map((s) => ({ ...s, opacity }));
+      for (const s of this.strokes) s.opacity = opacity;
     }
     this.#frame = requestAnimationFrame(this.#tick);
   };

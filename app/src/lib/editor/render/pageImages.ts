@@ -22,9 +22,19 @@ export interface PageImage {
   canvas: HTMLCanvasElement;
   /** What it was rendered for, see `imageKey`. */
   key: string;
+  /** Layer block/visibility identities at render time, so edits invalidate it. */
+  deps: unknown[];
 }
 
 const cache = new Map<Page, PageImage>();
+
+export function pageDeps(page: Page): unknown[] {
+  return page.layers.flatMap((l) => [l.blocks, l.visible]);
+}
+
+export function sameDeps(a: unknown[], b: unknown[]): boolean {
+  return a.length === b.length && a.every((x, i) => x === b[i]);
+}
 
 /** The render scale (pixels per unit) for showing `page` at `zoom` on a `dpr` screen. */
 export function imageScale(page: Pick<Page, "width" | "height">, zoom: number, dpr: number): number {
@@ -54,6 +64,7 @@ export async function renderImage(
   assets: Assets,
   scale: number,
   key: string,
+  deps: unknown[],
   invertBackground: boolean,
 ): Promise<PageImage | undefined> {
   const canvas = await renderPage(shown, assets, { scale, invertBackground });
@@ -61,7 +72,7 @@ export async function renderImage(
   canvas.style.width = "100%";
   canvas.style.height = "100%";
   canvas.style.display = "block";
-  const image = { canvas, key };
+  const image = { canvas, key, deps };
   cache.delete(source);
   cache.set(source, image);
   while (cache.size > KEEP) cache.delete(cache.keys().next().value!);

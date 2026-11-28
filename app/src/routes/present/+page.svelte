@@ -138,7 +138,7 @@
         // The editor's scheduler doesn't run here, so repaint once the
         // page's images are decoded.
         const ids = [...usedAssets([msg.page])];
-        if (ids.length) Promise.all(ids.map((id) => loadImage(id, urls(id)))).then(redraw);
+        if (ids.length) Promise.all(ids.map((id) => loadImage(urls(id)))).then(redraw);
         break;
       }
       case "view":

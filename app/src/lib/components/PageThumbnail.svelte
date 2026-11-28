@@ -66,16 +66,22 @@
       return;
     }
 
+    let cancelled = false;
     const snapshot = page;
     const timer = setTimeout(
       async () => {
         const canvas = await renderPage(snapshot, contentManager.assets, { maxSize });
-        src = canvas ? await encodeCanvas(canvas) : undefined;
-        cache.set(snapshot, { deps: d, src });
+        const next = canvas ? await encodeCanvas(canvas) : undefined;
+        if (cancelled) return;
+        src = next;
+        cache.set(snapshot, { deps: d, src: next });
       },
       src ? 400 : 0,
     );
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   });
 </script>
 

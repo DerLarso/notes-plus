@@ -46,7 +46,7 @@ export function drawBlock(
       return;
     }
     case "Image": {
-      const img = getImage(b.asset, assets(b.asset));
+      const img = getImage(assets(b.asset));
       if (img) ctx.drawImage(img, b.x, b.y, b.width, b.height);
       return;
     }
@@ -92,7 +92,7 @@ export function drawPaper(
   ctx.fillRect(area.min.x, area.min.y, area.width, area.height);
 
   if (page.background_asset && page.width > 0) {
-    const img = getImage(page.background_asset, assets(page.background_asset));
+    const img = getImage(assets(page.background_asset));
     if (img) {
       if (invertBackground) ctx.filter = "invert(0.86) hue-rotate(180deg)";
       ctx.drawImage(img, 0, 0, page.width, page.height);

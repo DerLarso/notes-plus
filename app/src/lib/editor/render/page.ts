@@ -29,7 +29,7 @@ async function preload(page: Page, assets: Assets) {
   if (page.background_asset) ids.add(page.background_asset);
   for (const l of page.layers)
     for (const b of l.blocks) if (b.type === "Image") ids.add(b.asset);
-  await Promise.all([...ids].map((id) => loadImage(id, assets(id))));
+  await Promise.all([...ids].map((id) => loadImage(assets(id))));
 }
 
 export interface RenderOptions {

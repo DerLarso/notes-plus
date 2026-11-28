@@ -15,6 +15,8 @@ import { presenter } from "./presenter.svelte";
  */
 export function usePresenterSync() {
   $effect(() => {
+    void presenter.resync;
+    if (!presenter.active) return;
     presenter.send({ kind: "state", mode: presenter.mode, blank: presenter.blank });
   });
 

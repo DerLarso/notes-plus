@@ -204,7 +204,7 @@
     <LassoSelection />
     {#each laserManager.strokes as s (s.id)}
       <path
-        d={inputToPath(s.points, 6 / contentManager.zoom, false)}
+        d={laserManager.pathFor(s, 6 / contentManager.zoom)}
         class="fill-destructive"
         style="opacity: {s.opacity}; filter: drop-shadow(0 0 4px var(--destructive));"
       />
