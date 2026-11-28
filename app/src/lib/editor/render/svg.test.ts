@@ -68,4 +68,23 @@ describe("areaToSvg", () => {
     const closes = (svg.match(/<\/(svg|g|text|defs|pattern|clipPath)>/g) ?? []).length;
     expect(opens).toBe(closes);
   });
+
+  test("honors explicit size, escapes image href, and draws dateLabel", () => {
+    const withImg: Page = {
+      ...page,
+      layers: [
+        {
+          ...page.layers[0],
+          blocks: [{ type: "Image", id: "i", x: 0, y: 0, width: 10, height: 10, asset: "a" }],
+        },
+      ],
+    };
+    const svg = areaToSvg(withImg, () => 'data:image/png;x="y"&z', area, {
+      size: { width: 50, height: 100 },
+      dateLabel: "28 Nov",
+    });
+    expect(svg).toContain('width="50" height="100" viewBox="0 0 100 200"');
+    expect(svg).toContain('href="data:image/png;x=&quot;y&quot;&amp;z"');
+    expect(svg).toContain(">28 Nov</text>");
+  });
 });

@@ -29,15 +29,20 @@
     const w = Math.max(1, Math.round(pixelWidth));
     const opts = { paper, only };
 
+    let cancelled = false;
     const timer = setTimeout(async () => {
       const canvas = await renderArea(page, contentManager.assets, area, {
         width: w,
         height: (w * a.h) / a.w,
         ...opts,
       });
-      src = canvas ? await encodeCanvas(canvas) : undefined;
+      const next = canvas ? await encodeCanvas(canvas) : undefined;
+      if (!cancelled) src = next;
     }, 120);
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   });
 </script>
 

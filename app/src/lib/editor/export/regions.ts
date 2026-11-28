@@ -1,7 +1,6 @@
 import type { ExportRegion, Orientation } from "#lib/tauri/bindings.ts";
 import {
   boundsFromRect,
-  boundsIntersect,
   type ContentBounds,
 } from "#lib/util/canvasBounds.ts";
 import { formatSize, PAGE_FORMATS, type PageFormat } from "../pageFormats";
@@ -144,23 +143,33 @@ export function coverContent(
   const x0 = content.min.x - (cols * width - content.width) / 2;
   const y0 = content.min.y - (rows * height - content.height) / 2;
 
-  const out: ExportRegion[] = [];
-  for (let row = 0; row < rows; row++)
-    for (let col = 0; col < cols; col++) {
-      const tile = boundsFromRect(x0 + col * width, y0 + row * height, width, height);
-      if (!blocks.some((b) => boundsIntersect(b, tile))) continue;
-      out.push({
-        id: crypto.randomUUID(),
-        name: `Region ${firstNumber + out.length}`,
-        format: fmt,
-        orientation,
-        x: tile.min.x,
-        y: tile.min.y,
-        width,
-        height,
-      });
-    }
-  return out;
+  // Find occupied (row, col) tiles directly from block bounds instead of
+  // scanning every empty cell across a sparse infinite canvas.
+  const occupied = new Set<number>();
+  for (const b of blocks) {
+    const c0 = Math.max(0, Math.floor((b.min.x - x0) / width));
+    const c1 = Math.min(cols - 1, Math.floor((b.max.x - x0) / width));
+    const r0 = Math.max(0, Math.floor((b.min.y - y0) / height));
+    const r1 = Math.min(rows - 1, Math.floor((b.max.y - y0) / height));
+    for (let r = r0; r <= r1; r++)
+      for (let c = c0; c <= c1; c++) occupied.add(r * cols + c);
+  }
+
+  const ordered = [...occupied].sort((a, b) => a - b);
+  return ordered.map((cell, i) => {
+    const row = Math.floor(cell / cols);
+    const col = cell % cols;
+    return {
+      id: crypto.randomUUID(),
+      name: `Region ${firstNumber + i}`,
+      format: fmt,
+      orientation,
+      x: x0 + col * width,
+      y: y0 + row * height,
+      width,
+      height,
+    };
+  });
 }
 
 /** Moves the item at `from` to `to` (clamped), returning a new array. */

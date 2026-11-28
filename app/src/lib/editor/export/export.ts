@@ -1,10 +1,12 @@
 import { lassoManager } from "#lib/editor/state/lassoManager.svelte.ts";
 import { contentManager } from "#lib/state/contentManager.svelte.ts";
 import { popupManager } from "#lib/state/popupManager.svelte.ts";
+import { settingsStore } from "#lib/state/settingsStore.svelte.ts";
 import { commands, type Page } from "#lib/tauri/bindings.ts";
 import { boundsFromRect, type ContentBounds } from "#lib/util/canvasBounds.ts";
 import { assetDataUrl, type Assets } from "../assets";
 import { usedAssets } from "../blocks";
+import { pageDateLabel } from "../pageDate";
 import { pageArea, renderArea } from "../render/page";
 import { areaToSvg } from "../render/svg";
 import { buildPdf, type PdfPage } from "./pdfWriter";
@@ -123,10 +125,21 @@ async function embeddedAssets(page: Page): Promise<Assets> {
   return (id) => data.get(id);
 }
 
+/** Maximum pixel dimension for raster export so huge infinite pages don't fail canvas allocation. */
+const MAX_RASTER_PX = 8192;
+
 async function raster(job: ExportJob, o: ExportOptions, opaque: boolean) {
+  let width = job.size.width * o.scale;
+  let height = job.size.height * o.scale;
+  const maxDim = Math.max(width, height);
+  if (maxDim > MAX_RASTER_PX) {
+    const k = MAX_RASTER_PX / maxDim;
+    width *= k;
+    height *= k;
+  }
   return renderArea(job.page, contentManager.assets, job.area, {
-    width: job.size.width * o.scale,
-    height: job.size.height * o.scale,
+    width,
+    height,
     paper: o.paper,
     // JPEG and PDF have no transparency: without paper, use white.
     fill: opaque ? "#ffffff" : undefined,
@@ -170,7 +183,13 @@ export async function runExport(o: ExportOptions): Promise<boolean> {
     let bytes: Uint8Array;
     if (ext === "svg") {
       const assets = await embeddedAssets(job.page);
-      const svg = areaToSvg(job.page, assets, job.area, { paper: o.paper, only: job.only });
+      const dateLabel = settingsStore.store.page_dates ? pageDateLabel(job.page) : undefined;
+      const svg = areaToSvg(job.page, assets, job.area, {
+        paper: o.paper,
+        only: job.only,
+        size: job.size,
+        dateLabel,
+      });
       bytes = new TextEncoder().encode(svg);
     } else {
       const canvas = await raster(job, o, ext === "jpg");

@@ -1,6 +1,7 @@
 import type { Block, Page } from "#lib/tauri/bindings.ts";
-import type { ContentBounds } from "#lib/util/canvasBounds.ts";
+import { boundsFromRect, type ContentBounds } from "#lib/util/canvasBounds.ts";
 import { assertNever } from "../blocks";
+import { PAGE_DATE } from "../pageDate";
 import { pageRect } from "../pageFormats";
 import { dotCopies, lineCopies, paperGuides, paperTile } from "../paper";
 import { strokeToPath } from "../svg";
@@ -19,6 +20,10 @@ export interface SvgOptions {
   paper?: boolean;
   /** Only include blocks with these ids. */
   only?: Set<string>;
+  /** Output dimensions in CSS pixels (defaults to `area`'s width/height). */
+  size?: { width: number; height: number };
+  /** Page date label for the top-right margin, when `page_dates` is enabled. */
+  dateLabel?: string;
 }
 
 const esc = (s: string) =>
@@ -50,21 +55,34 @@ function blockSvg(b: Block, assets: Assets, ink: InkColor): string {
     case "Image": {
       const src = assets(b.asset);
       if (!src) return "";
-      return `<image href="${src}" x="${n(b.x)}" y="${n(b.y)}" width="${n(b.width)}" height="${n(b.height)}" preserveAspectRatio="none"/>`;
+      return `<image href="${esc(src)}" x="${n(b.x)}" y="${n(b.y)}" width="${n(b.width)}" height="${n(b.height)}" preserveAspectRatio="none"/>`;
     }
     default:
       return assertNever(b);
   }
 }
 
-function paperSvg(page: Page, area: ContentBounds, assets: Assets): string {
+function intersect(a: ContentBounds, b: ContentBounds): ContentBounds | null {
+  const x0 = Math.max(a.min.x, b.min.x);
+  const y0 = Math.max(a.min.y, b.min.y);
+  const x1 = Math.min(a.max.x, b.max.x);
+  const y1 = Math.min(a.max.y, b.max.y);
+  return x1 > x0 && y1 > y0 ? boundsFromRect(x0, y0, x1 - x0, y1 - y0) : null;
+}
+
+function paperSvg(page: Page, area: ContentBounds, assets: Assets, dateLabel?: string): string {
   const parts = [
     `<rect x="${n(area.min.x)}" y="${n(area.min.y)}" width="${n(area.width)}" height="${n(area.height)}" fill="${esc(page.background_color)}"/>`,
   ];
 
   const bg = page.background_asset && assets(page.background_asset);
   if (bg && page.width > 0)
-    parts.push(`<image href="${bg}" x="0" y="0" width="${page.width}" height="${page.height}" preserveAspectRatio="none"/>`);
+    parts.push(`<image href="${esc(bg)}" x="0" y="0" width="${page.width}" height="${page.height}" preserveAspectRatio="none"/>`);
+
+  if (dateLabel && page.width > 0)
+    parts.push(
+      `<text x="${n(page.width - PAGE_DATE.right)}" y="${n(PAGE_DATE.top)}" text-anchor="end" font-size="${PAGE_DATE.size}" font-family="sans-serif" fill="${esc(PAGE_DATE.color)}">${esc(dateLabel)}</text>`,
+    );
 
   const c = esc(page.pattern_color);
   const t = paperTile(page.pattern, page.pattern_scale);
@@ -95,11 +113,12 @@ export function areaToSvg(
   page: Page,
   assets: Assets,
   area: ContentBounds,
-  { paper = true, only }: SvgOptions = {},
+  { paper = true, only, size, dateLabel }: SvgOptions = {},
 ): string {
   const sheet = pageRect(page);
+  const paperArea = sheet ? intersect(area, sheet) : area;
   const clip = sheet
-    ? `<clipPath id="sheet"><rect x="0" y="0" width="${sheet.width}" height="${sheet.height}"/></clipPath>`
+    ? `<defs><clipPath id="sheet"><rect x="0" y="0" width="${sheet.width}" height="${sheet.height}"/></clipPath></defs>`
     : "";
 
   const blocks = page.layers
@@ -109,10 +128,13 @@ export function areaToSvg(
     .map((b) => blockSvg(b, assets, (c) => adaptInk(c, page.background_color)))
     .join("");
 
+  const outW = size?.width ?? area.width;
+  const outH = size?.height ?? area.height;
+
   return (
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${n(area.width)}" height="${n(area.height)}" ` +
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${n(outW)}" height="${n(outH)}" ` +
     `viewBox="${n(area.min.x)} ${n(area.min.y)} ${n(area.width)} ${n(area.height)}">` +
-    (paper ? paperSvg(page, area, assets) : "") +
+    (paper && paperArea ? paperSvg(page, paperArea, assets, dateLabel) : "") +
     clip +
     `<g${sheet ? ' clip-path="url(#sheet)"' : ""}>${blocks}</g></svg>`
   );
