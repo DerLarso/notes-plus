@@ -21,6 +21,7 @@ export const settingsStore = new Store<Settings>({
   shape_snap: true,
   dark_pages: false,
   page_dates: false,
+  compact_page_list: false,
 });
 
 /**

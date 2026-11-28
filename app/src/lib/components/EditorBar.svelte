@@ -19,7 +19,11 @@
     IconStar,
     IconStarFilled,
     IconTrash,
+    IconLayoutList,
+    IconPhoto,
   } from "@tabler/icons-svelte";
+  import { settingsStore, updateSettings } from "#lib/state/settingsStore.svelte.ts";
+  import { pageDateLabel } from "#lib/editor/pageDate.ts";
   import PageThumbnail from "./PageThumbnail.svelte";
   import { groups, stepPage } from "#lib/editor/sections.ts";
   import { pickFiles } from "#lib/editor/import/image.ts";
@@ -29,6 +33,9 @@
     "w-10 h-10 shrink-0 grid place-items-center rounded-lg text-content-3 hover:text-content-1 hover:bg-overlay/30 active:scale-90 transition-all disabled:opacity-30 disabled:pointer-events-none";
 
   let renaming = $state<number | null>(null);
+
+  /** Pages as a list without thumbnails (a setting, so it stays as chosen). */
+  const compact = $derived(settingsStore.store.compact_page_list);
 
   async function insertPdf() {
     const [file] = await pickFiles("application/pdf,.pdf");
@@ -67,13 +74,24 @@
 
   <div class="flex-1 overflow-y-auto min-h-0">
     {#if editorComponents.rightBarOption === "pages"}
-      <button
-        class="w-full mb-3 p-2 rounded-xl flex flex-row gap-2 items-center justify-center text-content-2 hover:text-content-1 hover:bg-overlay/30 border-2 border-content-1/15 transition-all active:scale-95"
-        onclick={() => overlayManager.setOpen("pages")}
-        title="All pages (Ctrl+G)"
-      >
-        <IconLayoutGrid size={20} /> All pages
-      </button>
+      <div class="mb-3 flex flex-row gap-2">
+        <button
+          class="flex-1 p-2 rounded-xl flex flex-row gap-2 items-center justify-center text-content-2 hover:text-content-1 hover:bg-overlay/30 border-2 border-content-1/15 transition-all active:scale-95"
+          onclick={() => overlayManager.setOpen("pages")}
+          title="All pages (Ctrl+G)"
+        >
+          <IconLayoutGrid size={20} /> All pages
+        </button>
+        <button
+          class="w-11 shrink-0 grid place-items-center rounded-xl text-content-2 hover:text-content-1 hover:bg-overlay/30 border-2 border-content-1/15 transition-all active:scale-95"
+          onclick={() => updateSettings({ compact_page_list: !compact })}
+          aria-label={compact ? "Show thumbnails" : "Show as a list"}
+          aria-pressed={compact}
+          title={compact ? "Show page thumbnails" : "List pages without thumbnails"}
+        >
+          {#if compact}<IconPhoto size={20} />{:else}<IconLayoutList size={20} />{/if}
+        </button>
+      </div>
       {#if contentManager.bookmarks.length}
         <section class="mb-3 p-1 rounded-xl bg-base-2" aria-label="Bookmarks">
           <h3 class="px-2 pt-1 pb-1 text-xs font-semibold uppercase tracking-wide text-content-3">Bookmarks</h3>
@@ -98,7 +116,7 @@
           </ul>
         </section>
       {/if}
-      <ol class="flex flex-col gap-3 pb-2">
+      <ol class={["flex flex-col pb-2", compact ? "gap-1" : "gap-3"]}>
         {#each groups(contentManager.pages) as g (g.section?.id ?? `none-${g.start}`)}
           {@const collapsed = !!g.section && contentManager.isCollapsed(g.section.id)}
           {#if g.section}
@@ -125,17 +143,34 @@
                   active ? "border-primary bg-primary/10" : "border-transparent hover:bg-overlay/20",
                 ]}
               >
-                <button
-                  class="w-full p-2 pb-0 active:scale-[0.98] transition-all"
-                  onclick={() => (contentManager.currentPage = i)}
-                  aria-current={active ? "page" : undefined}
-                  aria-label="Open {page.name}"
-                >
-                  <PageThumbnail {page} />
-                </button>
-                <div class="flex flex-row items-center gap-1 px-2 py-1">
+                {#if !compact}
+                  <button
+                    class="w-full p-2 pb-0 active:scale-[0.98] transition-all"
+                    onclick={() => (contentManager.currentPage = i)}
+                    aria-current={active ? "page" : undefined}
+                    aria-label="Open {page.name}"
+                  >
+                    <PageThumbnail {page} />
+                  </button>
+                {/if}
+                <div class={["flex flex-row items-center gap-1 px-2", compact ? "py-0.5" : "py-1"]}>
                   <span class="text-sm text-content-3 tabular-nums w-5">{i + 1}</span>
-                  <span class="flex-1 truncate text-left text-sm font-medium">{page.name}</span>
+                  {#if compact}
+                    <!-- Without a thumbnail, the name opens the page. -->
+                    <button
+                      class="flex-1 min-w-0 flex flex-col items-start text-left active:scale-[0.98] transition-all"
+                      onclick={() => (contentManager.currentPage = i)}
+                      aria-current={active ? "page" : undefined}
+                      aria-label="Open {page.name}"
+                    >
+                      <span class="w-full truncate text-sm font-medium">{page.name}</span>
+                      {#if page.created_at}
+                        <span class="w-full truncate text-xs text-content-3">{pageDateLabel(page)}</span>
+                      {/if}
+                    </button>
+                  {:else}
+                    <span class="flex-1 truncate text-left text-sm font-medium">{page.name}</span>
+                  {/if}
                   <button
                     class={[iconBtn, page.bookmarked && "text-warning hover:text-warning"]}
                     onclick={() => contentManager.toggleBookmark(i)}

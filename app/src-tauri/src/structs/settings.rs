@@ -92,6 +92,8 @@ pub struct Settings {
     /// Show the date and time a page was added in its top margin (also in
     /// exports, thumbnails and the presenter view).
     pub page_dates: bool,
+    /// The Pages panel lists pages without thumbnails, for a quicker glance.
+    pub compact_page_list: bool,
 }
 
 impl Default for Settings {
@@ -116,6 +118,7 @@ impl Default for Settings {
             shape_snap: true,
             dark_pages: false,
             page_dates: false,
+            compact_page_list: false,
         }
     }
 }
