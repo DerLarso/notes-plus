@@ -14,6 +14,7 @@
   import ViewControls from "#lib/editor/ViewControls.svelte";
   import Paper from "#lib/editor/Paper.svelte";
   import ScrollPages from "#lib/editor/ScrollPages.svelte";
+  import PageRail from "#lib/editor/PageRail.svelte";
   import TextEditorOverlay from "#lib/editor/TextEditorOverlay.svelte";
   import { pageRect } from "#lib/editor/pageFormats.ts";
   import { tabManager } from "#lib/state/tabManager.svelte.ts";
@@ -212,3 +213,4 @@
 <PresenterBar />
 <PdfImportDialog />
 <ViewControls />
+<PageRail />

@@ -289,7 +289,13 @@ reaches the middle of the view, `switchToPage` makes it current and shifts
 the pan by its offset, so the view does not move; `scrolledTo` tells the
 editor's page-change effect not to refit. A pen landing on another page
 switches first (`canvasController`). A note with an infinite page cannot
-scroll.
+scroll. Touches are captured by the editor element and lifts are also
+noticed window-wide: a page switch replaces the layer canvases, and a lift
+lost with one left a phantom finger that turned drags into pinches.
+
+A page rail (`PageRail.svelte`) on the right edge (left when the toolbar is
+docked right) previews the page under the pointer and opens it on release;
+it works in both modes.
 
 ### Presenter mode
 
