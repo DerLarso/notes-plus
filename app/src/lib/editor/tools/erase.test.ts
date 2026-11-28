@@ -46,4 +46,10 @@ describe("erase", () => {
     const line = [p(-100, 0), p(100, 0)];
     expect(untouched(line, erase(line, { x: 0, y: 50 }, 10))).toBe(true);
   });
+
+  it("does not split a stroke on a tangent graze and handles empty input", () => {
+    const line = [p(-100, 10), p(100, 10)];
+    expect(untouched(line, erase(line, { x: 0, y: 0 }, 10))).toBe(true);
+    expect(erase([], { x: 0, y: 0 }, 10)).toEqual([]);
+  });
 });

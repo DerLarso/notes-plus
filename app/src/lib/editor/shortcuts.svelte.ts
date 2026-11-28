@@ -34,15 +34,16 @@ export function useShortcuts() {
       const key = e.key.toLowerCase();
 
       if (e.ctrlKey) {
-        // Copy/cut a lasso selection; in a text field these stay the field's own.
-        if ((key === "c" || key === "x") && !isTyping(e) && lassoManager.selection) {
-          e.preventDefault();
-          await (key === "c" ? blockClipboard.copy() : blockClipboard.cut());
-          return;
-        }
         if (key === "s") {
           e.preventDefault();
           await handleSave(e.shiftKey);
+          return;
+        }
+        if (isTyping(e)) return;
+        // Copy/cut a lasso selection; in a text field these stay the field's own.
+        if ((key === "c" || key === "x") && lassoManager.selection) {
+          e.preventDefault();
+          await (key === "c" ? blockClipboard.copy() : blockClipboard.cut());
         } else if (key === "z") {
           e.preventDefault();
           tabManager[e.shiftKey ? "redo" : "undo"]();

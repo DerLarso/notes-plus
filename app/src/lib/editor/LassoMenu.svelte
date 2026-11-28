@@ -27,7 +27,6 @@
   import { canvasManager } from "./state/canvasManager.svelte";
   import { lassoManager } from "./state/lassoManager.svelte";
   import { fade } from "svelte/transition";
-  import { onMount } from "svelte";
   import ColorSwatch from "#lib/components/ColorSwatch.svelte";
   import { blockClipboard } from "#lib/state/blockClipboard.svelte.ts";
 
@@ -49,7 +48,7 @@
       : "top",
   );
   let additionalOffset = $derived(
-    position == "bottom" ? (lassoManager.boundingBox?.height ?? 0) + height : 0,
+    position == "bottom" ? (lassoManager.boundingBox?.height ?? 0) * contentManager.zoom + height : 0,
   );
   let topOffset = $derived(
     lassoManager.boundingBox

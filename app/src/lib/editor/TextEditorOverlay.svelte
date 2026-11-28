@@ -78,6 +78,7 @@
       onpointerdown={resizeStart}
       onpointermove={resizeMove}
       onpointerup={() => (resizing = undefined)}
+      onpointercancel={() => (resizing = undefined)}
     >
       <span class="w-1.5 h-6 rounded-full bg-primary/80"></span>
     </button>

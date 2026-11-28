@@ -225,7 +225,15 @@ export function canvasController(
       });
       if (o?.mode === "sticky") canvasManager.switchTemporarily(o.tool);
       else if (o?.mode === "hold") held = o.tool;
-      // A pen landing cancels any pan/pinch the palm may have started.
+      // A pen landing cancels any pan/pinch or touch gesture the palm may have started.
+      if (gestureTarget === "selection") {
+        lassoManager.gesture = undefined;
+        lassoManager.endGestures();
+      } else if (gestureTarget === "ruler") {
+        rulerManager.end();
+      }
+      gestureTarget = undefined;
+      baseline = undefined;
       activeTouch.clear();
       tap = undefined;
     }

@@ -242,33 +242,29 @@ export class LassoManager {
     const ids = new Set(this.selectedIds);
     const from = contentManager.currentPage;
     const target = to === "new" ? from + 1 : to;
-    let moved: string[] = [];
     let failed: string | undefined;
 
-    contentManager.restructure("Move to page", (pages) => {
-      let next = pages;
+    tabManager.transact("Move to page", () => {
+      let next = contentManager.pages;
       if (to === "new") {
-        next = pages.slice();
+        next = next.slice();
         next.splice(target, 0, contentManager.newPageAfter(from));
       }
       const r = moveBlocksToPage(next, from, target, ids);
       if (!r.ok) {
         failed = r.reason;
-        return pages;
+        return;
       }
-      moved = r.ids;
-      return r.pages;
+      contentManager.pages = r.pages;
+      contentManager.currentPage = target;
+      this.reset();
+      this.selection = selectionFromIds(r.ids) ?? undefined;
+      this.isSelecting = !this.selection;
     });
 
     if (failed === "no-layer") {
       popupManager.add({ type: "warning", message: `Every layer of page ${target + 1} is locked or hidden.` });
-      return;
     }
-    if (failed) return;
-    contentManager.currentPage = target;
-    this.reset();
-    this.selection = selectionFromIds(moved) ?? undefined;
-    this.isSelecting = !this.selection;
   }
 
   colorSelection(color: string) {

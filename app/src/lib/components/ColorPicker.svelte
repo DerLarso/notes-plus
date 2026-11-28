@@ -107,6 +107,7 @@
     onpointerdown={onSvDown}
     onpointermove={onSvMove}
     onpointerup={onSvUp}
+    onpointercancel={onSvUp}
     role="slider"
     tabindex="0"
     aria-label="Saturation and brightness"

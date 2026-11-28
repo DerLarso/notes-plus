@@ -582,12 +582,13 @@
             role="group"
             aria-label="Colours"
           >
-            {#each colors as color, i (`${i}-${color}`)}
+            {#each colors as color, i (i)}
               {@const active = color === canvasManager.color}
               <button
                 class="w-11 h-11 shrink-0 grid place-items-center rounded-xl active:scale-90 transition-all"
                 onpointerdown={() => swatchDown(i)}
                 onpointerup={swatchUp}
+                onpointercancel={swatchUp}
                 onpointerleave={swatchUp}
                 onclick={() => swatchClick(i, color)}
                 aria-label="Colour {color}{active ? ', tap again to edit' : ''}"

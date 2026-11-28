@@ -704,9 +704,15 @@ class CanvasManager {
   #snapToShape() {
     if (!this.drawing || this.shapes) return;
     const pts = $state.snapshot(this.points);
-    const xs = pts.map((q) => q.x);
-    const ys = pts.map((q) => q.y);
-    const size = Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+    if (pts.length === 0) return;
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const q of pts) {
+      if (q.x < minX) minX = q.x;
+      if (q.x > maxX) maxX = q.x;
+      if (q.y < minY) minY = q.y;
+      if (q.y > maxY) maxY = q.y;
+    }
+    const size = Math.hypot(maxX - minX, maxY - minY);
     if (size * contentManager.zoom < MIN_SHAPE) return;
     const shape = recognizeShape(pts);
     if (!shape) return;
@@ -736,9 +742,12 @@ class CanvasManager {
     const dx = to.x - from.x;
     const dy = to.y - from.y;
 
-    const steps = Math.max(
-      1,
-      Math.ceil(Math.hypot(dx, dy) / (this.eraserRadius / 2)),
+    const steps = Math.min(
+      128,
+      Math.max(
+        1,
+        Math.ceil(Math.hypot(dx, dy) / Math.max(1, this.eraserRadius / 2)),
+      ),
     );
 
     for (let i = 1; i <= steps; i++) {

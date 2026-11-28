@@ -12,9 +12,13 @@ export function runSelection(lassoPoints: Point[], mode: LassoMode = "touch"): L
 
   // Blocks whose bounds miss the loop's bounds cannot be inside it; skipping
   // them saves testing every point of every stroke on the page.
-  const xs = lassoPoints.map((p) => p.x);
-  const ys = lassoPoints.map((p) => p.y);
-  const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const p of lassoPoints) {
+    if (p.x < minX) minX = p.x;
+    if (p.x > maxX) maxX = p.x;
+    if (p.y < minY) minY = p.y;
+    if (p.y > maxY) maxY = p.y;
+  }
   const nearLoop = (b: Block) => {
     const r = blockBounds(b);
     return !r || (r.max.x >= minX && r.min.x <= maxX && r.max.y >= minY && r.min.y <= maxY);

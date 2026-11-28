@@ -5,6 +5,7 @@ export function erase(
   eraserCenter: Omit<Point, "pressure">,
   eraserRadius: number,
 ) {
+  if (points.length === 0) return [];
   if (points.length === 1) {
     if (checkInEraser(points[0], eraserCenter, eraserRadius)) {
       return [];
@@ -47,12 +48,22 @@ export function erase(
         }
         break;
       case 2:
-        //
-        currentChunk.push(c);
-        currentChunk.push(intersections[0]);
-        resultingStrokes.push(currentChunk);
-        currentChunk = [];
-        currentChunk.push(intersections[1]);
+        if (nInEraser) {
+          // Segment enters the circle and ends on its boundary: cut at entry, don't start a new chunk at n.
+          currentChunk.push(c);
+          currentChunk.push(intersections[0]);
+          resultingStrokes.push(currentChunk);
+          currentChunk = [];
+        } else if (cInEraser) {
+          // Segment starts on the boundary and exits later.
+          currentChunk.push(intersections[1]);
+        } else {
+          currentChunk.push(c);
+          currentChunk.push(intersections[0]);
+          resultingStrokes.push(currentChunk);
+          currentChunk = [];
+          currentChunk.push(intersections[1]);
+        }
         break;
     }
   }
@@ -98,6 +109,7 @@ export function getIntersections(
   const fy = p1.y - eraserCenter.y;
 
   const a = dx ** 2 + dy ** 2;
+  if (a === 0) return [];
   const b = 2 * (fx * dx + fy * dy);
   const c = fx ** 2 + fy ** 2 - eraserRadius ** 2;
 
@@ -110,16 +122,18 @@ export function getIntersections(
   const t1 = (-b - discriminant) / (2 * a);
   const t2 = (-b + discriminant) / (2 * a);
 
-  const hits = [];
+  const hits: number[] = [];
 
   if (t1 >= 0 && t1 <= 1) hits.push(t1);
-  if (t2 >= 0 && t2 <= 1) hits.push(t2);
+  if (discriminant > 0 && t2 >= 0 && t2 <= 1) hits.push(t2);
 
+  const p1p = p1.pressure ?? 0.5;
+  const p2p = p2.pressure ?? 0.5;
   return hits.map((t) => {
     return {
       x: p1.x + t * dx,
       y: p1.y + t * dy,
-      pressure: p1.pressure + t * ((p2.pressure ?? 0.5) - (p1.pressure ?? 0.5)),
+      pressure: p1p + t * (p2p - p1p),
     };
   });
 }

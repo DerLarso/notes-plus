@@ -93,7 +93,9 @@ class TextEditor {
       d.original.text === text &&
       d.original.width === d.width &&
       d.original.x === d.x &&
-      d.original.y === d.y;
+      d.original.y === d.y &&
+      d.original.font_size === d.fontSize &&
+      d.original.color === d.color;
 
     if (unchanged || (!d.original && text === "")) {
       requestRedraw();

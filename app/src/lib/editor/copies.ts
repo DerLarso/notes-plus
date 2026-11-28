@@ -38,16 +38,36 @@ export function shapeKey(b: Block): string {
   }
 }
 
+/** Cheap pre-filter key so blocks with no possible match never serialize all points. */
+function coarseKey(b: Block): string {
+  switch (b.type) {
+    case "Stroke":
+      return `S|${b.color}|${b.points.length}`;
+    case "Text":
+      return `T|${b.color}|${b.text.length}`;
+    case "Image":
+      return `I|${b.asset}`;
+    default:
+      return assertNever(b);
+  }
+}
+
 /**
  * Drops the entries that have an identical, overlapping copy above them
  * (a higher `index` in the same layer). Order is kept.
  */
 export function withoutCoveredCopies<T extends { index: number; block: Block }>(entries: T[]): T[] {
   if (entries.length < 2) return entries;
+  const counts = new Map<string, number>();
+  for (const e of entries) {
+    const k = coarseKey(e.block);
+    counts.set(k, (counts.get(k) ?? 0) + 1);
+  }
   const above = new Map<string, Block[]>();
   const covered = new Set<T>();
   // From the top down: each block is checked against the copies above it.
   for (const e of [...entries].sort((a, b) => b.index - a.index)) {
+    if ((counts.get(coarseKey(e.block)) ?? 0) < 2) continue;
     const key = shapeKey(e.block);
     const b = blockBounds(e.block);
     const bounds = b && padBounds(b, NEAR);

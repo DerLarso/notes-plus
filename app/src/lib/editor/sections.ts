@@ -108,7 +108,7 @@ export function movePages(
   const picked = pages.filter((_, i) => moving.has(i)).map((p) => withSection(p, section));
   const rest = pages.filter((_, i) => !moving.has(i));
   // `to` counted in the original array; shift it past the removed pages.
-  const at = to - indices.filter((i) => i < to).length;
+  const at = to - [...moving].filter((i) => i < to).length;
   rest.splice(at, 0, ...picked);
   return splitRepeats(rest);
 }
