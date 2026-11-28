@@ -22,6 +22,7 @@
         return canvasManager.eraserRadius * 2 * contentManager.zoom;
       case "pen":
       case "highlighter":
+      case "shape":
         return Math.max(3, canvasManager.thickness * contentManager.zoom);
       default:
         return 8;
@@ -42,7 +43,7 @@
       tool === "eraser" ? "border-2 border-destructive bg-white/40" : "opacity-60",
     ]}
     style="width: {cursorWidth}px; top: {y - cursorWidth / 2}px; left: {x -
-      cursorWidth / 2}px; {tool === 'pen' || tool === 'highlighter'
+      cursorWidth / 2}px; {tool === 'pen' || tool === 'highlighter' || tool === 'shape'
       ? `background-color: ${canvasManager.color};`
       : tool === 'lasso'
         ? 'background-color: #99ccff;'

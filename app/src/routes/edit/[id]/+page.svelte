@@ -51,15 +51,18 @@
   });
   const clip = $derived(pageRect(contentManager.page));
 
+  // The stroke being drawn; a shape (an arrow, axes) may be several.
   const preview = $derived(
-    canvasManager.shape
-      ? smoothedToPath(canvasManager.points, canvasManager.thickness)
-      : inputToPath(
-          canvasManager.points,
-          canvasManager.thickness,
-          canvasManager.drawing,
-          canvasManager.thinning,
-        ),
+    canvasManager.shapes
+      ? canvasManager.liveStrokes().map((s) => smoothedToPath(s, canvasManager.thickness))
+      : [
+          inputToPath(
+            canvasManager.points,
+            canvasManager.thickness,
+            canvasManager.drawing,
+            canvasManager.thinning,
+          ),
+        ],
   );
 
   // Without an open tab there is nothing to edit (e.g. after a reload).
@@ -188,12 +191,15 @@
         <rect x={clip.min.x} y={clip.min.y} width={clip.width} height={clip.height} />
       </clipPath>
     {/if}
-    <path
-      d={preview}
+    <g
       fill={canvasManager.inkShown(canvasManager.inkColor)}
       fill-opacity={canvasManager.opacity}
       clip-path={clip ? "url(#page-clip)" : undefined}
-    />
+    >
+      {#each preview as d, i (i)}
+        <path {d} />
+      {/each}
+    </g>
     <Ruler />
     <LassoSelection />
     {#each laserManager.strokes as s (s.id)}

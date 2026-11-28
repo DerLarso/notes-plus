@@ -31,6 +31,7 @@ describe("workspace", () => {
       scaleWidths: false,
       lassoMode: "contain" as const,
       rotationLock: true,
+      figure: "axes-3d" as const,
     };
     saveWorkspace(w);
     expect(loadWorkspace()).toEqual(w);
@@ -48,6 +49,7 @@ describe("workspace", () => {
         scaleWidths: 1,
         lassoMode: "around",
         rotationLock: "no",
+        figure: "hexagon",
       }),
     );
     expect(loadWorkspace()).toEqual({

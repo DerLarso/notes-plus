@@ -34,7 +34,7 @@
   let assets: Assets = () => undefined;
   let view = { zoom: 1, panX: 0, panY: 0, width: 1, height: 1 };
   let ink:
-    | { points: Point[]; color: string; thickness: number; opacity: number; thinning: number; shape: boolean }
+    | { strokes: Point[][]; color: string; thickness: number; opacity: number; thinning: number; shape: boolean }
     | undefined;
   let laser: LaserStroke[] = [];
   let mode: ViewMode = "fit";
@@ -101,16 +101,18 @@
     const adapt = (c: string) => adaptInk(c, paper);
     for (const l of page.layers) if (l.visible) drawBlocks(ctx, l.blocks, assets, undefined, undefined, adapt);
 
-    if (ink && ink.points.length) {
+    if (ink) {
       ctx.globalAlpha = ink.opacity;
       ctx.fillStyle = adapt(ink.color);
-      ctx.fill(
-        new Path2D(
-          ink.shape
-            ? smoothedToPath(ink.points, ink.thickness)
-            : inputToPath(ink.points, ink.thickness, true, ink.thinning),
-        ),
-      );
+      for (const points of ink.strokes)
+        if (points.length)
+          ctx.fill(
+            new Path2D(
+              ink.shape
+                ? smoothedToPath(points, ink.thickness)
+                : inputToPath(points, ink.thickness, true, ink.thinning),
+            ),
+          );
       ctx.globalAlpha = 1;
     }
     ctx.restore();

@@ -251,8 +251,11 @@ is clipped to the sheet, and panning is clamped so the sheet cannot be lost.
 
 ### Tier 2 — competitive
 
-- [ ] Shapes and straightedge: hold-to-snap shapes (`shapes.ts`) and the
-      ruler (`ruler.ts`) done; arrows still missing
+- [x] Shapes and straightedge: hold-to-snap shapes (`shapes.ts`; keep
+      the pen down after the snap to resize and turn it, `dragTransform`), the ruler
+      (`ruler.ts`), and a shape tool (`figures.ts`: lines, arrows,
+      rectangles, ellipses, triangles, 2D/3D coordinate axes), each shape
+      saved as plain strokes
 - [x] Layer panel
 - [x] Page navigator with real thumbnails, reorder, duplicate
 - [x] Page overview (`PageOverview.svelte`, Ctrl+G or the page counter):

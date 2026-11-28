@@ -27,15 +27,16 @@ export type PresentMessage =
   | { kind: "page"; page: Page; assets: string }
   /** The editor's visible area, for "follow" mode. */
   | { kind: "view"; zoom: number; panX: number; panY: number; width: number; height: number }
-  /** The stroke being drawn right now (empty points when none). */
+  /** The stroke being drawn right now (no strokes when none). */
   | {
       kind: "ink";
-      points: Point[];
+      /** One stroke, or a shape's strokes (an arrow, axes). */
+      strokes: Point[][];
       color: string;
       thickness: number;
       opacity: number;
       thinning: number;
-      /** Snapped to a shape: the points are its outline, drawn as they are. */
+      /** A shape: the points are its outline, drawn as they are. */
       shape: boolean;
     }
   | { kind: "laser"; strokes: LaserStroke[] }

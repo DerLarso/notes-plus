@@ -24,7 +24,8 @@ import {
 import { erase, untouched } from "../tools/erase";
 import { centerLine } from "../svg";
 import { adaptInk, displayPaper, type PaperColors } from "../inkColor";
-import { recognizeShape, shapePoints, snapLineEnd, type Shape } from "../shapes";
+import { dragTransform, recognizeShape, shapePoints, snapLineEnd, type Shape } from "../shapes";
+import { figureShapes, type Figure } from "../figures";
 import { along, pointOn, type EdgeLine } from "../ruler";
 import { rulerManager } from "./rulerManager.svelte";
 import { PRESSURE_THINNING } from "../pressure";
@@ -93,11 +94,19 @@ class CanvasManager {
   drawing = $state(false);
   points = $state<Point[]>([]);
   /**
-   * The shape the stroke being drawn snapped to when the pen rested
-   * (`shape_snap` setting); `points` then hold its outline. A line's end
-   * keeps following the pen until it lifts.
+   * What is being drawn when it is not free ink: the shape the stroke
+   * snapped to when the pen rested (`shape_snap` setting), a line along the
+   * ruler, or the shape tool's figure. Each becomes one stroke. A snapped
+   * line's end keeps following the pen until it lifts; a snapped closed
+   * shape is resized and turned by it (`dragTransform`).
    */
-  shape = $state<Shape>();
+  shapes = $state<Shape[]>();
+  /** The figure the shape tool draws. */
+  figure = $state<Figure>("rectangle");
+  /** A snapped closed shape as recognised, and where the pen was then. */
+  #snap: { base: Shape; anchor: Point2D; moved: boolean } | undefined;
+  /** Where the shape tool's drag began. */
+  #figureFrom: Point2D | undefined;
   /** The ruler edge the stroke being drawn follows, and how far along it it reaches. */
   #edge: { line: EdgeLine; min: number; max: number } | undefined;
   #holdAnchor: Point2D | undefined;
@@ -134,6 +143,7 @@ class CanvasManager {
     if (w.scaleWidths !== undefined) lassoManager.scaleWidths = w.scaleWidths;
     if (w.lassoMode) lassoManager.lassoMode = w.lassoMode;
     if (w.rotationLock !== undefined) lassoManager.rotationLock = w.rotationLock;
+    if (w.figure) this.figure = w.figure;
 
     $effect.root(() => {
       $effect(() => {
@@ -147,6 +157,7 @@ class CanvasManager {
           scaleWidths: lassoManager.scaleWidths,
           lassoMode: lassoManager.lassoMode,
           rotationLock: lassoManager.rotationLock,
+          figure: this.figure,
         };
         // Sliders change sizes many times a second; write once they settle.
         const timer = setTimeout(() => saveWorkspace(next), 500);
@@ -656,15 +667,21 @@ class CanvasManager {
       const t = along(e.line, p);
       e.min = Math.min(e.min, t);
       e.max = Math.max(e.max, t);
-      this.shape = { kind: "line", from: pointOn(e.line, e.min), to: pointOn(e.line, e.max) };
-      this.points = shapePoints(this.shape);
+      this.shapes = [{ kind: "line", from: pointOn(e.line, e.min), to: pointOn(e.line, e.max) }];
       return;
     }
-    if (this.shape) {
-      if (this.shape.kind === "line") {
-        this.shape = { ...this.shape, to: snapLineEnd(this.shape.from, p) };
-        this.points = shapePoints(this.shape);
+    const snap = this.#snap;
+    if (snap) {
+      const base = snap.base;
+      if (base.kind === "line") {
+        this.shapes = [{ ...base, to: snapLineEnd(base.from, p) }];
+        return;
       }
+      // Pen wobble at the moment of snapping should not resize the shape.
+      const a = snap.anchor;
+      if (!snap.moved && Math.hypot(p.x - a.x, p.y - a.y) * contentManager.zoom <= HOLD_RADIUS) return;
+      snap.moved = true;
+      this.shapes = [dragTransform(base, a, p)];
       return;
     }
     const last = this.points[this.points.length - 1];
@@ -683,7 +700,7 @@ class CanvasManager {
   }
 
   #snapToShape() {
-    if (!this.drawing || this.shape) return;
+    if (!this.drawing || this.shapes) return;
     const pts = $state.snapshot(this.points);
     const xs = pts.map((q) => q.x);
     const ys = pts.map((q) => q.y);
@@ -691,8 +708,26 @@ class CanvasManager {
     if (size * contentManager.zoom < MIN_SHAPE) return;
     const shape = recognizeShape(pts);
     if (!shape) return;
-    this.shape = shape;
-    this.points = shapePoints(shape);
+    const last = pts[pts.length - 1];
+    this.#snap = { base: shape, anchor: { x: last.x, y: last.y }, moved: false };
+    this.shapes = [shape];
+  }
+
+  /** The strokes being drawn, as points: the free stroke, or each shape's outline. */
+  liveStrokes(): Point[][] {
+    return this.shapes ? this.shapes.map((s) => shapePoints(s)) : [$state.snapshot(this.points)];
+  }
+
+  /** The shape tool goes down: the figure's box starts here. */
+  startFigure(p: Point2D) {
+    this.drawing = true;
+    this.#figureFrom = { x: p.x, y: p.y };
+    this.shapes = [];
+  }
+
+  dragFigure(p: Point2D) {
+    const from = this.#figureFrom;
+    if (from) this.shapes = figureShapes(this.figure, from, p, this.thickness);
   }
 
   eraseAlong(from: Point2D, to: Point2D) {
@@ -782,13 +817,17 @@ class CanvasManager {
 
   finishStroke() {
     const points = $state.snapshot(this.points);
-    const shape = this.shape;
+    const shapes = $state.snapshot(this.shapes);
     this.points = [];
-    this.shape = undefined;
+    this.shapes = undefined;
+    this.#snap = undefined;
+    this.#figureFrom = undefined;
     this.#edge = undefined;
     clearTimeout(this.#holdTimer);
     this.#holdAnchor = undefined;
-    if (points.length === 0) return;
+    // Each shape is its own clean outline, drawn as it is, at an even width.
+    const strokes = shapes ? shapes.map((s) => shapePoints(s)) : [points];
+    if (!strokes.some((s) => s.length)) return;
 
     const layer = contentManager.layers[contentManager.activeLayer];
     if (!layer) return;
@@ -800,20 +839,22 @@ class CanvasManager {
       return;
     }
 
+    const base = { color: this.inkColor, thickness: this.thickness, opacity: this.opacity };
     layer.blocks = [
       ...layer.blocks,
-      {
-        type: "Stroke",
-        id: newId(),
-        color: this.inkColor,
-        thickness: this.thickness,
-        opacity: this.opacity,
-        points,
-        // A shape is its own clean outline, drawn as it is, at an even width.
-        ...(shape ? { smoothed: true } : {}),
-        // Stored with the stroke, so a later change of the setting keeps it.
-        ...(this.thinning && !shape ? { thinning: this.thinning } : {}),
-      },
+      ...strokes
+        .filter((s) => s.length)
+        .map(
+          (points): Block => ({
+            type: "Stroke",
+            id: newId(),
+            ...base,
+            points,
+            ...(shapes ? { smoothed: true } : {}),
+            // Stored with the stroke, so a later change of the setting keeps it.
+            ...(this.thinning && !shapes ? { thinning: this.thinning } : {}),
+          }),
+        ),
     ];
   }
 }

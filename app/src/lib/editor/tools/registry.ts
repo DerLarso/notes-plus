@@ -4,11 +4,13 @@ import {
   IconLasso,
   IconPencil,
   IconPointer,
+  IconTriangleSquareCircle,
   IconTypography,
 } from "@tabler/icons-svelte";
 import { eraser } from "./eraser";
 import { lasso } from "./lassoHandlers";
 import { highlighter, pen } from "./pen";
+import { shape } from "./shapeHandlers";
 import { text } from "./textHandlers";
 import { laser } from "./laserHandlers";
 import type { ToolHandlers } from "./types";
@@ -69,6 +71,16 @@ export const TOOLS = {
     defaultColor: "#ffe600",
     opacity: 0.35,
     size: { label: "Thickness", min: 6, max: 80, default: 20, presets: [12, 20, 32] },
+  },
+  shape: {
+    label: "Shapes",
+    action: "Draw shape",
+    icon: IconTriangleSquareCircle,
+    handlers: shape,
+    palette: "colors",
+    defaultColor: "#000000",
+    opacity: 1,
+    size: { label: "Thickness", min: 0.5, max: 40, default: 3, presets: [2, 3, 6], step: 0.5 },
   },
   eraser: {
     label: "Eraser",

@@ -18,7 +18,9 @@ export type Shape =
   /** A triangle, rectangle or other quadrilateral, corners in drawing order. */
   | { kind: "polygon"; corners: Point2D[] }
   /** `angle` turns the x radius away from the x axis (radians). */
-  | { kind: "ellipse"; center: Point2D; rx: number; ry: number; angle: number };
+  | { kind: "ellipse"; center: Point2D; rx: number; ry: number; angle: number }
+  /** An open polyline with sharp corners (an arrowhead, an axis). */
+  | { kind: "path"; points: Point2D[] };
 
 /** Lines and edges this close to a multiple of 45° (or 90° for shapes) snap to it. */
 const SNAP_ANGLE = (5 * Math.PI) / 180;
@@ -88,18 +90,10 @@ export function shapePoints(shape: Shape, pressure = 0.5): Point[] {
   switch (shape.kind) {
     case "line":
       return [at(shape.from), at(shape.to)];
-    case "polygon": {
-      // Points along each edge, crowded at the corners: with a point only at
-      // each corner the outline (which curves between its points) bulges the
-      // edges, and perfect-freehand treats a 90° turn as a smooth one.
-      const c = [...shape.corners, shape.corners[0]];
-      const out: Point[] = [];
-      for (let i = 0; i < c.length - 1; i++)
-        for (const t of EDGE_STEPS)
-          out.push(at({ x: c[i].x + (c[i + 1].x - c[i].x) * t, y: c[i].y + (c[i + 1].y - c[i].y) * t }));
-      out.push(at(c[c.length - 1]));
-      return out;
-    }
+    case "polygon":
+      return edgePoints([...shape.corners, shape.corners[0]]).map(at);
+    case "path":
+      return edgePoints(shape.points).map(at);
     case "ellipse": {
       const { center, rx, ry, angle } = shape;
       const cos = Math.cos(angle);
@@ -112,6 +106,70 @@ export function shapePoints(shape: Shape, pressure = 0.5): Point[] {
       });
     }
   }
+}
+
+/**
+ * Points along each edge of a polyline, crowded at the corners: with a
+ * point only at each corner the outline (which curves between its points)
+ * bulges the edges, and perfect-freehand treats a 90° turn as a smooth one.
+ */
+function edgePoints(c: Point2D[]): Point2D[] {
+  if (c.length < 2) return c;
+  const out: Point2D[] = [];
+  for (let i = 0; i < c.length - 1; i++)
+    for (const t of EDGE_STEPS)
+      out.push({ x: c[i].x + (c[i + 1].x - c[i].x) * t, y: c[i].y + (c[i + 1].y - c[i].y) * t });
+  out.push(c[c.length - 1]);
+  return out;
+}
+
+// ------------------------------------------------- drag to scale and rotate
+
+/** A drag never shrinks a snapped shape below this fraction of its size. */
+const MIN_SCALE = 0.1;
+
+/**
+ * `base` moved with the pen from `anchor` (where it was when the shape
+ * snapped) to `p`, about the shape's centre, as if the pen held the shape:
+ * scaled, keeping its proportions, by how much further from (or nearer to)
+ * the centre the pen is, and turned by the angle the pen went round it. A
+ * turn close to a multiple of 45° snaps to it, so a plain resize keeps an
+ * upright shape upright. The stroke width stays as it is. Lines and paths
+ * are returned unchanged.
+ */
+export function dragTransform(base: Shape, anchor: Point2D, p: Point2D): Shape {
+  if (base.kind === "line" || base.kind === "path") return base;
+  const c = base.kind === "ellipse" ? base.center : boxCenter(base.corners);
+  const reach = dist(anchor, c);
+  if (reach === 0) return base;
+  const k = Math.max(MIN_SCALE, dist(p, c) / reach);
+  const turn = snapAngle(
+    Math.atan2(p.y - c.y, p.x - c.x) - Math.atan2(anchor.y - c.y, anchor.x - c.x),
+    Math.PI / 4,
+  );
+  if (base.kind === "ellipse") return { ...base, rx: base.rx * k, ry: base.ry * k, angle: base.angle + turn };
+  const cos = Math.cos(turn) * k;
+  const sin = Math.sin(turn) * k;
+  return {
+    kind: "polygon",
+    corners: base.corners.map((q) => {
+      const dx = q.x - c.x;
+      const dy = q.y - c.y;
+      return { x: c.x + dx * cos - dy * sin, y: c.y + dx * sin + dy * cos };
+    }),
+  };
+}
+
+/** `a` snapped to the nearest multiple of `step` when within `SNAP_ANGLE` of it. */
+function snapAngle(a: number, step: number): number {
+  const snapped = Math.round(a / step) * step;
+  return Math.abs(a - snapped) <= SNAP_ANGLE ? snapped : a;
+}
+
+function boxCenter(pts: Point2D[]): Point2D {
+  const xs = pts.map((q) => q.x);
+  const ys = pts.map((q) => q.y);
+  return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
 }
 
 // ----------------------------------------------------------------- fitting

@@ -54,12 +54,12 @@ export function usePresenterSync() {
     const drawing = canvasManager.drawing;
     presenter.send({
       kind: "ink",
-      points: drawing ? $state.snapshot(canvasManager.points) : [],
+      strokes: drawing ? canvasManager.liveStrokes() : [],
       color: canvasManager.inkColor,
       thickness: canvasManager.thickness,
       opacity: canvasManager.opacity,
       thinning: canvasManager.thinning,
-      shape: !!canvasManager.shape,
+      shape: !!canvasManager.shapes,
     });
   });
 

@@ -17,6 +17,7 @@ const TOOL_KEYS: Record<string, Tool> = {
   e: "eraser",
   s: "lasso",
   t: "text",
+  g: "shape",
 };
 
 function isTyping(e: KeyboardEvent) {
