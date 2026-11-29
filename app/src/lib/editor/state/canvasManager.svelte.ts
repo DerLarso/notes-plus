@@ -658,8 +658,11 @@ class CanvasManager {
   // ------------------------------------------------------------------ input
 
   addPoint(p: Point) {
-    // A stroke starting on or next to the ruler runs along its edge.
-    if (!this.points.length) {
+    // A stroke starting on or next to the ruler runs along its edge. A ruler
+    // line keeps no points, only `shapes`, so both say whether this is the
+    // stroke's first point; testing `points` alone found the edge again on
+    // every move and shrank the line to a dot.
+    if (!this.points.length && !this.shapes) {
       const line = rulerManager.edgeAt(p, this.thickness);
       const t = line && along(line, p);
       this.#edge = line && { line, min: t!, max: t! };
