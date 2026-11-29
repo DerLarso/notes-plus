@@ -35,7 +35,7 @@
   ></div>
 
   <div
-    class="absolute left-1/2 top-20 flex w-72 -translate-x-1/2 flex-col gap-3 rounded-2xl bg-base-1 p-4 drop-shadow-lg"
+    class="absolute left-1/2 top-20 flex w-72 -translate-x-1/2 flex-col gap-3 rounded-2xl bg-base-1/85 backdrop-blur-md p-4 shadow-lg border border-content-1/10"
     transition:scale={{ duration: 180, start: 0.95, easing: quintOut }}
   >
     <div class="flex flex-row items-center">

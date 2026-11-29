@@ -7,7 +7,7 @@
   let currentPopup = $derived(popupManager.currentPopup);
 </script>
 
-<div class="pointer-events-none top-4 left-4 absolute">
+<div class="pointer-events-none top-4 left-4 absolute z-70">
   {#if currentPopup}
     <div
       data-ui="true"
@@ -25,13 +25,13 @@
       }}
       class={[
         {
-          "bg-destructive text-destructive-content":
+          "bg-destructive/85 text-destructive-content":
             currentPopup.type === "destructive",
-          "bg-info text-info-content": currentPopup.type === "info",
-          "bg-success text-success-content": currentPopup.type === "success",
-          "bg-warning text-warning-content": currentPopup.type === "warning",
+          "bg-info/85 text-info-content": currentPopup.type === "info",
+          "bg-success/85 text-success-content": currentPopup.type === "success",
+          "bg-warning/85 text-warning-content": currentPopup.type === "warning",
         },
-        "p-2 rounded-xl flex flex-col gap-1 pointer-events-auto w-max h-max",
+        "px-3 py-2 rounded-xl backdrop-blur-md shadow-lg border border-content-1/10 flex flex-col gap-1 pointer-events-auto w-max max-w-[calc(100vw-2rem)] h-max",
       ]}
     >
       {#if currentPopup.title}

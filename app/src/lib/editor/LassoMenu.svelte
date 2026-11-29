@@ -170,15 +170,23 @@
 {/snippet}
 
 {#if !lassoManager.isSelecting && !lassoManager.isDraggingSelection && !lassoManager.scaling && !lassoManager.gesture && canvasManager.tool === "lasso"}
+  <!--
+    The bar and its popovers are siblings inside an unblurred wrapper: a
+    backdrop-filter on a parent creates a backdrop root that prevents child
+    popovers from blurring the canvas behind them.
+  -->
   <div
     data-ui="true"
     transition:fade={{ duration: 100 }}
-    bind:clientHeight={height}
-    bind:clientWidth={width}
-    class="absolute p-2 rounded-xl bg-base-1/80 backdrop-blur-md shadow-lg pointer-events-auto flex flex-row gap-1 items-center z-10"
+    class="absolute z-10 pointer-events-none"
     style="top: {topOffset}px; left: {leftOffset}px"
-    role="group"
   >
+    <div
+      bind:clientHeight={height}
+      bind:clientWidth={width}
+      class="p-2 rounded-xl bg-base-1/80 backdrop-blur-md shadow-lg border border-content-1/10 pointer-events-auto flex flex-row gap-1 items-center"
+      role="group"
+    >
     <!--
       Grouped by what they do, most used first: copies of the selection,
       then how it looks, where it sits, how gestures treat it, and Delete.
@@ -314,11 +322,12 @@
     >
       <IconTrash />
     </button>
+    </div>
     {#if moveOpen}
       {@const row =
         "flex flex-row items-center gap-3 px-3 h-11 rounded-lg text-left hover:bg-overlay/30 active:scale-95 transition-all disabled:opacity-30 disabled:pointer-events-none"}
       <div
-        class="absolute left-1/2 -translate-x-1/2 w-64 p-1 rounded-xl bg-base-1/90 backdrop-blur-md shadow-lg border border-content-1/10 flex flex-col"
+        class="absolute left-1/2 -translate-x-1/2 w-64 p-1 rounded-xl bg-base-1/85 backdrop-blur-md shadow-lg border border-content-1/10 pointer-events-auto flex flex-col"
         style:top="{popoverTop}px"
         bind:clientHeight={popoverHeight}
         role="group"
@@ -355,7 +364,7 @@
     {/if}
     {#if arrangeOpen}
       <div
-        class="absolute left-1/2 -translate-x-1/2 w-56 p-1 rounded-xl bg-base-1/90 backdrop-blur-md shadow-lg border border-content-1/10 flex flex-col"
+        class="absolute left-1/2 -translate-x-1/2 w-56 p-1 rounded-xl bg-base-1/85 backdrop-blur-md shadow-lg border border-content-1/10 pointer-events-auto flex flex-col"
         style:top="{popoverTop}px"
         bind:clientHeight={popoverHeight}
         role="group"
@@ -375,7 +384,7 @@
     {/if}
     {#if widthOpen && hasInk}
       <div
-        class="absolute left-1/2 -translate-x-1/2 w-64 p-3 rounded-xl bg-base-1/90 backdrop-blur-md shadow-lg border border-content-1/10 flex flex-col gap-1"
+        class="absolute left-1/2 -translate-x-1/2 w-64 p-3 rounded-xl bg-base-1/85 backdrop-blur-md shadow-lg border border-content-1/10 pointer-events-auto flex flex-col gap-1"
         style:top="{popoverTop}px"
         bind:clientHeight={popoverHeight}
         role="group"

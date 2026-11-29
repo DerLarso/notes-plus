@@ -206,13 +206,15 @@
   <ContextMenu />
   <div class="flex flex-col h-full">
     <Tabs />
-    <div class="flex-1 relative h-full overflow-y-auto">
-      <svelte:boundary onerror={(e) => console.error(e)}>
-        {@render children()}
-        {#snippet failed(error, reset)}
-          <ErrorPanel {error} {reset} where="this page" />
-        {/snippet}
-      </svelte:boundary>
+    <div class="flex-1 relative min-h-0">
+      <div class="h-full overflow-y-auto">
+        <svelte:boundary onerror={(e) => console.error(e)}>
+          {@render children()}
+          {#snippet failed(error, reset)}
+            <ErrorPanel {error} {reset} where="this page" />
+          {/snippet}
+        </svelte:boundary>
+      </div>
       <Popups />
     </div>
   </div>
