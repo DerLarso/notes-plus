@@ -38,7 +38,7 @@ describe("isOversized", () => {
 describe("sizeFactor", () => {
   it("brings a scan back to its paper size", () => {
     const k = sizeFactor({ kind: "real" }, 2480, 3508);
-    expect(2480 * k * PT_TO_UNITS).toBeCloseTo(793.7, 0); // A4 width in units
+    expect(2480 * k * PT_TO_UNITS).toBeCloseTo(1587.4, 0); // A4 width in units
     expect(sizeFactor({ kind: "real" }, 595, 842)).toBe(1);
   });
 

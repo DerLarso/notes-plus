@@ -28,7 +28,7 @@
   function fitExtent(): ContentBounds {
     let ext = page ? pageArea(page) : null;
     for (const r of regions) ext = ext ? unionBounds(ext, regionBounds(r)) : regionBounds(r);
-    ext ??= { min: { x: 0, y: 0 }, max: { x: 794, y: 1123 }, width: 794, height: 1123 };
+    ext ??= { min: { x: 0, y: 0 }, max: { x: 1587, y: 2245 }, width: 1587, height: 2245 };
     return padBounds(ext, Math.max(ext.width, ext.height) * 0.04);
   }
 

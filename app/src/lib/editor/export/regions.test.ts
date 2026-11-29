@@ -6,7 +6,7 @@ describe("export regions", () => {
   test("first region starts at the anchor at 100% A4", () => {
     const r = nextRegion([], boundsFromRect(10, 20, 5, 5), 1);
     expect([r.x, r.y]).toEqual([10, 20]);
-    expect([r.width, r.height]).toEqual([794, 1123]);
+    expect([r.width, r.height]).toEqual([1587, 2245]);
     expect(r.name).toBe("Region 1");
   });
 
@@ -18,11 +18,11 @@ describe("export regions", () => {
   });
 
   test("reshape between fixed formats keeps centre and scale", () => {
-    const a = { ...nextRegion([], null, 1), width: 794 * 2, height: 1123 * 2 };
+    const a = { ...nextRegion([], null, 1), width: 1587 * 2, height: 2245 * 2 };
     const l = reshape(a, "a4", "landscape");
-    expect(l.width).toBeCloseTo(1123 * 2);
+    expect(l.width).toBeCloseTo(2245 * 2);
     expect(l.x + l.width / 2).toBeCloseTo(a.x + a.width / 2);
-    expect(nominalSize(l).width).toBe(1123);
+    expect(nominalSize(l).width).toBe(2245);
   });
 
   test("free regions keep their shape and export at their own size", () => {
@@ -35,12 +35,12 @@ describe("export regions", () => {
     // Back to A4: keeps the width, takes A4's ratio.
     const a4 = reshape(free, "a4", "portrait");
     expect(a4.width).toBeCloseTo(300);
-    expect(a4.height).toBeCloseTo((300 * 1123) / 794);
+    expect(a4.height).toBeCloseTo((300 * 2245) / 1587);
   });
 
   test("cover content skips empty tiles, in reading order", () => {
-    const content = boundsFromRect(0, 0, 1500, 1000);
-    const ink = [boundsFromRect(1400, 500, 50, 50)];
+    const content = boundsFromRect(0, 0, 3000, 2000);
+    const ink = [boundsFromRect(2800, 1000, 100, 100)];
     const regions = coverContent(content, ink, "a4", "portrait");
     expect(regions).toHaveLength(1);
     expect(regions[0].x).toBeGreaterThan(0);

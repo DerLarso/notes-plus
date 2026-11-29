@@ -62,7 +62,8 @@ NoteData { meta, content, state }
              background_asset (imported PDF page),
              regions: Vec<ExportRegion> (export order; format id or "free"),
              created_at (optional, ms; shown with the `page_dates` setting)
-             default is A4 (794 x 1123 units, 96 units per inch);
+             default is A4 (1587 x 2245 units, 192 units per inch,
+             `UNITS_PER_INCH` in `pageFormats.ts`; before Nov 2026 it was 96);
              width/height of -1.0 means INFINITE
     Layer -> id, blocks, visible, locked, name
     Block -> #[serde(tag = "type")] enum { Stroke, Text, Image }

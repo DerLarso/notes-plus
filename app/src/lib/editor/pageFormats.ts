@@ -3,8 +3,11 @@ import { boundsFromRect, unionBounds, type ContentBounds } from "#lib/util/canva
 import { blockBounds } from "./blocks";
 
 /*
- * Page sizes in content units. One unit is one CSS pixel at 100% zoom, i.e.
- * 96 units per inch, so paper sizes are mm / 25.4 * 96.
+ * Page sizes in content units: `UNITS_PER_INCH` per inch, so paper sizes are
+ * mm / 25.4 * UNITS_PER_INCH. That is twice CSS pixels (96 per inch): at
+ * the same zoom a page is twice as big, so ink is written finer relative to
+ * the paper. Pages from before this change are half the size and show as
+ * "Custom"; "Scale page and content" at 200% brings them up.
  *
  * Only width/height are stored in the file; the format is recognised from the
  * dimensions. That keeps the file format free of a list that will grow, and a
@@ -22,15 +25,20 @@ export interface PageFormat {
   prefers: Orientation;
 }
 
-const mm = (v: number) => Math.round((v / 25.4) * 96);
+export const UNITS_PER_INCH = 192;
+/** CSS pixels (96 per inch) per content unit: export at "1×", SVG size. */
+export const CSS_PX_PER_UNIT = 96 / UNITS_PER_INCH;
+
+const mm = (v: number) => Math.round((v / 25.4) * UNITS_PER_INCH);
+const inch = (v: number) => Math.round(v * UNITS_PER_INCH);
 
 export const PAGE_FORMATS: PageFormat[] = [
   { id: "a4", label: "A4", hint: "210 × 297 mm", size: { width: mm(210), height: mm(297) }, prefers: "portrait" },
   { id: "a5", label: "A5", hint: "148 × 210 mm", size: { width: mm(148), height: mm(210) }, prefers: "portrait" },
-  { id: "letter", label: "Letter", hint: "8.5 × 11 in", size: { width: 816, height: 1056 }, prefers: "portrait" },
-  { id: "16:9", label: "16:9", hint: "Slides", size: { width: 1080, height: 1920 }, prefers: "landscape" },
-  { id: "4:3", label: "4:3", hint: "Slides", size: { width: 1050, height: 1400 }, prefers: "landscape" },
-  { id: "square", label: "Square", hint: "1 : 1", size: { width: 1000, height: 1000 }, prefers: "portrait" },
+  { id: "letter", label: "Letter", hint: "8.5 × 11 in", size: { width: inch(8.5), height: inch(11) }, prefers: "portrait" },
+  { id: "16:9", label: "16:9", hint: "Slides", size: { width: 2160, height: 3840 }, prefers: "landscape" },
+  { id: "4:3", label: "4:3", hint: "Slides", size: { width: 2100, height: 2800 }, prefers: "landscape" },
+  { id: "square", label: "Square", hint: "1 : 1", size: { width: 2000, height: 2000 }, prefers: "portrait" },
   { id: "infinite", label: "Infinite", hint: "Endless canvas", size: null, prefers: "portrait" },
 ];
 

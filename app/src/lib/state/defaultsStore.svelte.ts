@@ -15,11 +15,11 @@ const defaultPage: Page = {
   name: "Page 1",
   background_color: "#ffffff",
   pattern_color: "#dddddd",
-  pattern_scale: 24,
+  pattern_scale: 48,
   pattern: null,
-  // A4 at 96 units per inch; mirrors `Page::default()` in Rust.
-  width: 794,
-  height: 1123,
+  // A4 at 192 units per inch; mirrors `Page::default()` in Rust.
+  width: 1587,
+  height: 2245,
   background_asset: null,
   regions: [],
   layers: [defaultLayer],

@@ -195,8 +195,9 @@ pub struct PageSection {
 }
 
 /// A4 at 96 CSS pixels per inch (210 x 297 mm).
-pub const A4_WIDTH: f32 = 794.0;
-pub const A4_HEIGHT: f32 = 1123.0;
+// 192 units per inch (see `pageFormats.ts`).
+pub const A4_WIDTH: f32 = 1587.0;
+pub const A4_HEIGHT: f32 = 2245.0;
 
 impl Page {
     pub fn new(
@@ -242,7 +243,7 @@ impl Default for Page {
             width: A4_WIDTH,
             height: A4_HEIGHT,
             pattern: None,
-            pattern_scale: 24,
+            pattern_scale: 48,
             pattern_color: String::from("#dddddd"),
             background_color: String::from("#ffffff"),
             background_asset: None,

@@ -108,7 +108,7 @@ function paperSvg(page: Page, area: ContentBounds, assets: Assets, dateLabel?: s
   return parts.join("");
 }
 
-/** A standalone SVG document of `area`, sized in CSS pixels (96 per inch). */
+/** A standalone SVG document of `area`, `size` CSS pixels big (default: one per content unit). */
 export function areaToSvg(
   page: Page,
   assets: Assets,

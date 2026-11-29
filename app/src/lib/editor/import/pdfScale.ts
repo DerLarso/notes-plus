@@ -16,6 +16,8 @@
  * 300 dpi, then 200) and the first that fits wins.
  */
 
+import { UNITS_PER_INCH } from "../pageFormats";
+
 const mmToPt = (mm: number) => (mm / 25.4) * 72;
 
 /** Portrait paper sizes in points, most likely first. */
@@ -75,8 +77,8 @@ export type PdfSizing =
   | { kind: "match"; width: number }
   | { kind: "custom"; percent: number };
 
-/** PDF points are 1/72 inch; content units are 1/96 inch. */
-export const PT_TO_UNITS = 96 / 72;
+/** PDF points are 1/72 inch; content units are 1/`UNITS_PER_INCH` inch. */
+export const PT_TO_UNITS = UNITS_PER_INCH / 72;
 
 /** Factor applied to a page's stored size (in points) on import. */
 export function sizeFactor(sizing: PdfSizing, widthPt: number, heightPt: number): number {

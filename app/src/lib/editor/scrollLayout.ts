@@ -13,7 +13,7 @@ import type { Point2D } from "#lib/util/canvasBounds.ts";
  */
 
 /** Space between pages in the column, in content units. */
-export const PAGE_GAP = 32;
+export const PAGE_GAP = 64;
 
 /** A page's place in the column: its top-left corner and size. */
 export interface Slot {

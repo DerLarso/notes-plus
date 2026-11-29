@@ -102,7 +102,7 @@ export const TOOLS = {
     handlers: text,
     palette: "colors",
     defaultColor: "#000000",
-    size: { label: "Font size", min: 8, max: 96, default: 18, presets: [14, 18, 28] },
+    size: { label: "Font size", min: 16, max: 192, default: 36, presets: [28, 36, 56] },
   },
   laser: {
     label: "Laser pointer",

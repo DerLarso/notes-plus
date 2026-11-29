@@ -1,10 +1,11 @@
 <script lang="ts">
   import { contentManager } from "#lib/state/contentManager.svelte.ts";
   import { rulerDegrees } from "./ruler";
+  import { UNITS_PER_INCH } from "./pageFormats";
   import { rulerManager } from "./state/rulerManager.svelte";
 
-  /** Page units per millimetre (96 units per inch). */
-  const MM = 96 / 25.4;
+  /** Page units per millimetre. */
+  const MM = UNITS_PER_INCH / 25.4;
 
   const zoom = $derived(contentManager.zoom);
   const hw = $derived(rulerManager.halfWidth);

@@ -24,6 +24,7 @@
   import ColorInput from "./ColorInput.svelte";
   import Slider from "./Slider.svelte";
   import { factorFor } from "#lib/editor/resizePage.ts";
+  import { UNITS_PER_INCH } from "#lib/editor/pageFormats.ts";
   import { canvasManager } from "#lib/editor/state/canvasManager.svelte.ts";
 
   /*
@@ -113,7 +114,7 @@
   /** The exact factor behind a paper button; the field shows it rounded. */
   let exactScale = $state<number>();
   let scaleAllAlike = $state(true);
-  const mm = (u: number) => Math.round((u * 25.4) / 96);
+  const mm = (u: number) => Math.round((u * 25.4) / UNITS_PER_INCH);
   /** Pages with exactly this page's size (e.g. every page of one imported PDF). */
   const alike = $derived(
     page ? contentManager.pages.flatMap((p, i) => (p.width === page.width && p.height === page.height ? [i] : [])) : [],
@@ -345,9 +346,9 @@
           <!-- Shown while dragging, applied (one undo step) on release. -->
           <Slider
             label="Line spacing"
-            min={12}
-            max={64}
-            step={2}
+            min={24}
+            max={128}
+            step={4}
             value={scaleDraft ?? page.pattern_scale}
             onchange={(v) => (scaleDraft = v)}
             oncommit={(v) => {

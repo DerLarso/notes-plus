@@ -11,6 +11,7 @@ import { pageArea, renderArea } from "../render/page";
 import { areaToSvg } from "../render/svg";
 import { buildPdf, type PdfPage } from "./pdfWriter";
 import { nominalSize, regionBounds } from "./regions";
+import { CSS_PX_PER_UNIT, UNITS_PER_INCH } from "../pageFormats";
 
 export type ExportMode = "pages" | "selection" | "regions";
 export type ExportFormat = "pdf" | "png" | "jpg" | "svg";
@@ -21,7 +22,7 @@ export interface ExportJob {
   page: Page;
   /** The part of the page to render, in content units. */
   area: ContentBounds;
-  /** Output size at 1x, in content units (96 per inch). */
+  /** Output size at 1x, in content units (`UNITS_PER_INCH`). */
   size: { width: number; height: number };
   /** Only these blocks (selection export). */
   only?: Set<string>;
@@ -32,13 +33,13 @@ export interface ExportOptions {
   /** For "pages": every page, or just the open one. */
   pages: "all" | "current";
   format: ExportFormat;
-  /** Pixels per content unit for PNG/JPG/PDF. */
+  /** Pixels per CSS pixel (96 per inch) for PNG/JPG/PDF. */
   scale: number;
   /** Include paper colour, ruling and PDF backgrounds. */
   paper: boolean;
 }
 
-const UNITS_TO_PT = 72 / 96;
+const UNITS_TO_PT = 72 / UNITS_PER_INCH;
 const SELECTION_MARGIN = 16;
 
 export const FORMAT_INFO: Record<ExportFormat, { label: string; filter: string; mime: string }> = {
@@ -129,8 +130,8 @@ async function embeddedAssets(page: Page): Promise<Assets> {
 const MAX_RASTER_PX = 8192;
 
 async function raster(job: ExportJob, o: ExportOptions, opaque: boolean) {
-  let width = job.size.width * o.scale;
-  let height = job.size.height * o.scale;
+  let width = job.size.width * o.scale * CSS_PX_PER_UNIT;
+  let height = job.size.height * o.scale * CSS_PX_PER_UNIT;
   const maxDim = Math.max(width, height);
   if (maxDim > MAX_RASTER_PX) {
     const k = MAX_RASTER_PX / maxDim;
@@ -187,7 +188,8 @@ export async function runExport(o: ExportOptions): Promise<boolean> {
       const svg = areaToSvg(job.page, assets, job.area, {
         paper: o.paper,
         only: job.only,
-        size: job.size,
+        // Sized in CSS pixels, so it has its real size when printed.
+        size: { width: job.size.width * CSS_PX_PER_UNIT, height: job.size.height * CSS_PX_PER_UNIT },
         dateLabel,
       });
       bytes = new TextEncoder().encode(svg);

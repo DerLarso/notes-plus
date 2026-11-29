@@ -27,8 +27,8 @@ describe("scroll layout", () => {
     expect(pageAtY(slots, 0, 500)).toBe(0);
     expect(pageAtY(slots, 0, 1123 + PAGE_GAP / 2 - 1)).toBe(0);
     expect(pageAtY(slots, 0, 1123 + PAGE_GAP / 2 + 1)).toBe(1);
-    expect(pageAtY(slots, 1, -10)).toBe(1); // in its own half of the gap
-    expect(pageAtY(slots, 1, -20)).toBe(0); // past it: the page above
+    expect(pageAtY(slots, 1, -PAGE_GAP / 2 + 1)).toBe(1); // in its own half of the gap
+    expect(pageAtY(slots, 1, -PAGE_GAP / 2 - 1)).toBe(0); // past it: the page above
     expect(pageAtY(slots, 0, -500)).toBe(0);
     expect(pageAtY(slots, 0, 99999)).toBe(2);
   });
