@@ -4,6 +4,8 @@
     IconArrowsDiagonal,
     IconCopy,
     IconClipboard,
+    IconColorPicker,
+    IconPlus,
     IconScissors,
     IconFileArrowRight,
     IconArrowLeft,
@@ -20,17 +22,17 @@
     IconTrash,
   } from "@tabler/icons-svelte";
   import type { Arrange } from "./arrange";
-  import { settingsStore } from "#lib/state/settingsStore.svelte.ts";
+  import { settingsStore, updateSettings } from "#lib/state/settingsStore.svelte.ts";
   import Slider from "#lib/components/Slider.svelte";
   import { formatSize } from "#lib/util/format.ts";
   import { toolDef } from "./tools/registry";
   import { canvasManager } from "./state/canvasManager.svelte";
   import { lassoManager } from "./state/lassoManager.svelte";
   import { fade } from "svelte/transition";
-  import ColorSwatch from "#lib/components/ColorSwatch.svelte";
+  import ColorPicker from "#lib/components/ColorPicker.svelte";
+  import { untrack } from "svelte";
   import { blockClipboard } from "#lib/state/blockClipboard.svelte.ts";
 
-  let color = $state<string>("#000000");
 
   let height = $state(0);
   let width = $state(0);
@@ -70,8 +72,43 @@
       : 0,
   );
 
+  /*
+   * Colour: the same swatches as the toolbar (the highlighter's when only
+   * highlighter ink is selected), and a custom picker under them. A swatch
+   * is one undo step; so is one drag in the custom picker, which recolours
+   * live.
+   */
+  const color = $derived(lassoManager.selectionColor);
+  const paletteKey = $derived.by(() => {
+    const blocks = Object.values(lassoManager.selection ?? {}).flatMap((e) => e.map(({ block }) => block));
+    const highlighter = blocks.length > 0 && blocks.every((b) => b.type === "Stroke" && b.opacity < 1);
+    return highlighter ? "highlighter_colors" : "colors";
+  });
+  const palette = $derived(settingsStore.store[paletteKey] ?? []);
+  let colorOpen = $state(false);
+  let customOpen = $state(false);
+  let custom = $state("#000000");
+
+  function openColor() {
+    colorOpen = !colorOpen;
+    widthOpen = arrangeOpen = moveOpen = false;
+  }
+  function openCustom() {
+    customOpen = !customOpen;
+    if (customOpen) custom = color ?? "#000000";
+  }
+  function pickCustom(c: string) {
+    custom = c;
+    lassoManager.previewColor(c);
+  }
+  function saveCustom() {
+    if (!palette.includes(custom)) updateSettings({ [paletteKey]: [...palette, custom] });
+  }
+  // Closing the popover ends a custom pick that is still open.
   $effect(() => {
-    color = lassoManager.selectionColor ?? "#00000000";
+    if (colorOpen) return;
+    customOpen = false;
+    untrack(() => lassoManager.endRecolor());
   });
 
   /*
@@ -98,7 +135,7 @@
 
   function openWidth() {
     widthOpen = !widthOpen;
-    arrangeOpen = moveOpen = false;
+    arrangeOpen = moveOpen = colorOpen = false;
   }
 
   // Drawing order within the layer (see arrange.ts).
@@ -111,7 +148,7 @@
   ];
   function openArrange() {
     arrangeOpen = !arrangeOpen;
-    widthOpen = moveOpen = false;
+    widthOpen = moveOpen = colorOpen = false;
   }
 
   // Moving the selection to another page (see movePage.ts).
@@ -120,7 +157,7 @@
   const here = $derived(contentManager.currentPage);
   function openMove() {
     moveOpen = !moveOpen;
-    widthOpen = arrangeOpen = false;
+    widthOpen = arrangeOpen = colorOpen = false;
   }
   function moveTo(to: number | "new") {
     moveOpen = false;
@@ -161,7 +198,7 @@
 
   // Close the popovers with the selection.
   $effect(() => {
-    if (!lassoManager.selection) widthOpen = arrangeOpen = moveOpen = false;
+    if (!lassoManager.selection) widthOpen = arrangeOpen = moveOpen = colorOpen = false;
   });
 </script>
 
@@ -222,15 +259,20 @@
     </button>
     {@render sep()}
     <button
-      class="cursor-pointer p-2 rounded-lg hover:bg-overlay/30 active:scale-90 transition-all"
-      onpointerdown={(e) => {
-        e.stopPropagation();
-      }}
+      class={[
+        "cursor-pointer p-2 rounded-lg active:scale-90 transition-all",
+        colorOpen ? "bg-primary/20" : "hover:bg-overlay/30",
+      ]}
+      onpointerdown={(e) => e.stopPropagation()}
+      onclick={openColor}
+      aria-label="Colour"
+      aria-expanded={colorOpen}
+      title="Colour"
     >
-      <ColorSwatch
-        value={color}
-        onchange={(c) => lassoManager.colorSelection(c)}
-      />
+      <span
+        class="block w-6 h-6 rounded-full border-2 border-content-3"
+        style:background={color ?? "conic-gradient(#f38ba8, #f9e2af, #a6e3a1, #89b4fa, #cba6f7, #f38ba8)"}
+      ></span>
     </button>
     {#if hasInk}
       <button
@@ -358,6 +400,59 @@
                 {i + 1}
               </button>
             {/each}
+          </div>
+        {/if}
+      </div>
+    {/if}
+    {#if colorOpen}
+      {@const swatch = "w-11 h-11 shrink-0 grid place-items-center rounded-xl hover:bg-overlay/30 active:scale-90 transition-all"}
+      <div
+        class="absolute left-1/2 -translate-x-1/2 w-72 p-2 rounded-xl bg-base-1/85 backdrop-blur-md shadow-lg border border-content-1/10 pointer-events-auto flex flex-col gap-2"
+        style:top="{popoverTop}px"
+        bind:clientHeight={popoverHeight}
+        role="group"
+        aria-label="Colour"
+        onpointerdown={(e) => e.stopPropagation()}
+      >
+        <div class="flex flex-row flex-wrap gap-1">
+          {#each palette as c, i (i)}
+            {@const active = c === color}
+            <button class={swatch} onclick={() => lassoManager.colorSelection(c)} aria-label="Colour {c}" aria-pressed={active} title={c}>
+              <span
+                class={[
+                  "rounded-full transition-all border border-content-1/30",
+                  active ? "w-7 h-7 ring-2 ring-primary ring-offset-2 ring-offset-base-1" : "w-6 h-6",
+                ]}
+                style="background-color: {c};"
+              ></span>
+            </button>
+          {/each}
+          <button
+            class={[swatch, customOpen && "bg-primary/20 text-primary"]}
+            onclick={openCustom}
+            aria-label="Custom colour"
+            aria-expanded={customOpen}
+            title="Custom colour"
+          >
+            <IconColorPicker />
+          </button>
+        </div>
+        {#if customOpen}
+          <!-- One drag is one undo step: the pick ends when the pen lifts. -->
+          <div
+            class="flex flex-col gap-2 p-1"
+            onpointerup={() => lassoManager.endRecolor()}
+            onpointercancel={() => lassoManager.endRecolor()}
+            role="presentation"
+          >
+            <ColorPicker bind:value={() => custom, pickCustom} />
+            <button
+              class="flex flex-row items-center justify-center gap-2 h-11 rounded-xl border-2 border-content-1/10 bg-base-2 text-content-2 hover:bg-overlay/30 hover:text-content-1 active:scale-95 transition-all disabled:opacity-30 disabled:pointer-events-none"
+              disabled={palette.includes(custom)}
+              onclick={saveCustom}
+            >
+              <IconPlus size={20} /> <span>Add to palette</span>
+            </button>
           </div>
         {/if}
       </div>

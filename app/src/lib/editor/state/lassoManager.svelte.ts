@@ -279,9 +279,32 @@ export class LassoManager {
   }
 
   colorSelection(color: string) {
+    this.endRecolor();
     tabManager.transact("Change color", () => {
       this.mapSelection((b) => recolorBlock(b, color));
     });
+  }
+
+  #recoloring = false;
+
+  /**
+   * Recolours the selection live while a custom colour is being picked. Like
+   * `scaleWidth`, the whole pick is one undo step: history opens on the
+   * first change and `endRecolor` closes it.
+   */
+  previewColor(color: string) {
+    if (!this.selection) return;
+    if (!this.#recoloring) {
+      this.#recoloring = true;
+      tabManager.tab?.history.begin("Change color");
+    }
+    this.mapSelection((b) => recolorBlock(b, color));
+  }
+
+  endRecolor() {
+    if (!this.#recoloring) return;
+    this.#recoloring = false;
+    tabManager.tab?.history.commit();
   }
 
   updateDrag() {
@@ -296,6 +319,7 @@ export class LassoManager {
 
   reset() {
     this.endWidthChange();
+    this.endRecolor();
     this.points = [];
     this.isSelecting = true;
     this.dragOffsetX = 0;
