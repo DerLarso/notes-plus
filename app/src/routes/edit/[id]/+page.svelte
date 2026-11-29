@@ -44,7 +44,7 @@
     const s = lassoManager.scaling;
     if (s) {
       const a = canvasManager.translateToAbsolute(s.anchor);
-      return `transform-origin: ${a.x}px ${a.y}px; transform: scale(${s.factor});`;
+      return `transform-origin: ${a.x}px ${a.y}px; transform: scale(${s.sx}, ${s.sy});`;
     }
     const z = contentManager.zoom;
     return `transform: translate(${lassoManager.dragOffsetX * z}px, ${lassoManager.dragOffsetY * z}px);`;

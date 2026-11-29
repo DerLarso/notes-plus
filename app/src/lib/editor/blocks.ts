@@ -131,16 +131,21 @@ export function cloneBlock(b: Block): Block {
  * size, so the result looks like a zoomed copy. With `keepWidths`, strokes
  * keep their line width and text its font size: only positions, lengths
  * and the wrap width change. Images are resized either way.
+ *
+ * `s` may also be a separate factor per axis (an edge handle stretches one).
+ * A stretch always keeps widths and font sizes: there is no one factor for
+ * them, and a line made longer should not get thicker.
  */
 export function scaleBlock(
   b: Block,
-  s: number,
+  s: number | Point2D,
   anchor: Point2D,
   { keepWidths = false }: { keepWidths?: boolean } = {},
 ): Block {
-  const w = keepWidths ? 1 : s;
-  const sx = (x: number) => anchor.x + (x - anchor.x) * s;
-  const sy = (y: number) => anchor.y + (y - anchor.y) * s;
+  const k = typeof s === "number" ? { x: s, y: s } : s;
+  const w = keepWidths || k.x !== k.y ? 1 : k.x;
+  const sx = (x: number) => anchor.x + (x - anchor.x) * k.x;
+  const sy = (y: number) => anchor.y + (y - anchor.y) * k.y;
   switch (b.type) {
     case "Stroke":
       return {
@@ -155,7 +160,7 @@ export function scaleBlock(
         id: newId(),
         x: sx(b.x),
         y: sy(b.y),
-        width: b.width * s,
+        width: b.width * k.x,
         font_size: b.font_size * w,
       };
     case "Image":
@@ -164,8 +169,8 @@ export function scaleBlock(
         id: newId(),
         x: sx(b.x),
         y: sy(b.y),
-        width: b.width * s,
-        height: b.height * s,
+        width: b.width * k.x,
+        height: b.height * k.y,
       };
     default:
       return assertNever(b);

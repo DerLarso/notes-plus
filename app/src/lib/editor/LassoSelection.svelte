@@ -14,7 +14,7 @@
     transform={g
       ? `translate(${g.to.x} ${g.to.y}) rotate(${(g.angle * 180) / Math.PI}) scale(${g.scale}) translate(${-g.from.x} ${-g.from.y})`
       : s
-        ? `translate(${s.anchor.x} ${s.anchor.y}) scale(${s.factor}) translate(${-s.anchor.x} ${-s.anchor.y})`
+        ? `translate(${s.anchor.x} ${s.anchor.y}) scale(${s.sx} ${s.sy}) translate(${-s.anchor.x} ${-s.anchor.y})`
         : `translate(${lassoManager.dragOffsetX}, ${lassoManager.dragOffsetY})`}
   >
     <rect
@@ -30,17 +30,22 @@
       class="cursor-move"
     />
   </g>
-  <!-- Corner handles: drag one to scale (see lassoManager.scaling). Hidden
-       during a gesture; the hit area is larger than the drawn square. -->
+  <!-- Scale handles (see lassoManager.scaling): squares on the corners scale
+       proportionally, bars on the edges stretch one way. Hidden during a
+       gesture; the hit area is larger than what is drawn. -->
   {#if !s && !g && !lassoManager.isDraggingSelection}
     {@const size = 10 / contentManager.zoom}
-    {#each lassoManager.corners as c, i (i)}
+    {@const long = 16 / contentManager.zoom}
+    {@const short = 7 / contentManager.zoom}
+    {#each lassoManager.handles as h, i (i)}
+      {@const w = h.axis === "both" ? size : h.axis === "y" ? long : short}
+      {@const hgt = h.axis === "both" ? size : h.axis === "y" ? short : long}
       <rect
-        x={c.x - size / 2}
-        y={c.y - size / 2}
-        width={size}
-        height={size}
-        rx={2 / contentManager.zoom}
+        x={h.at.x - w / 2}
+        y={h.at.y - hgt / 2}
+        width={w}
+        height={hgt}
+        rx={(h.axis === "both" ? 2 : 3.5) / contentManager.zoom}
         fill="var(--base-1)"
         stroke="var(--primary)"
         stroke-width={2 / contentManager.zoom}

@@ -25,8 +25,19 @@ import {
   translateBlock,
 } from "../blocks";
 
-/** How close (in screen pixels) a press must be to a corner to grab it. */
+/** How close (in screen pixels) a press must be to a handle to grab it. */
 const HANDLE_HIT_PX = 16;
+/** An edge gets a handle in its middle once it is this long on screen. */
+const EDGE_HANDLE_MIN_PX = 4 * HANDLE_HIT_PX;
+
+/** Which way a scale handle scales: both axes alike (a corner), or one (an edge). */
+export type HandleAxis = "both" | "x" | "y";
+export interface ScaleHandle {
+  at: Point2D;
+  /** The point that stays put: the opposite corner or edge. */
+  anchor: Point2D;
+  axis: HandleAxis;
+}
 /** Scaling stops here, so a selection cannot collapse to nothing. */
 const MIN_SCALE = 0.05;
 /** A press outside the selection that moves less than this (screen px) is a tap. */
@@ -296,12 +307,13 @@ export class LassoManager {
   }
 
   /*
-   * Scaling by a corner handle: proportional, around the opposite corner.
-   * While the pen moves only `scaling.factor` changes (the selection canvas
-   * and frame preview it with a transform); the blocks are scaled once, on
-   * release, as part of the gesture's undo step.
+   * Scaling by a handle: a corner scales proportionally around the opposite
+   * corner, an edge stretches one axis around the opposite edge. While the
+   * pen moves only `scaling.sx`/`sy` change (the selection canvas and frame
+   * preview it with a transform); the blocks are scaled once, on release, as
+   * part of the gesture's undo step.
    */
-  scaling = $state<{ anchor: Point2D; corner: Point2D; factor: number }>();
+  scaling = $state<{ anchor: Point2D; handle: Point2D; axis: HandleAxis; sx: number; sy: number }>();
   /** Whether scaling also changes line widths and font sizes (remembered,
    *  see workspace.ts). Off: they stay as they are. */
   scaleWidths = $state(true);
@@ -311,47 +323,81 @@ export class LassoManager {
   /** Two-finger gestures move and scale, but do not rotate (remembered). */
   rotationLock = $state(false);
 
-  /** The frame's corners, clockwise from the top left. */
-  get corners(): Point2D[] {
+  /**
+   * The scale handles: the four corners, and the middle of each edge that is
+   * long enough on screen for its handle not to crowd the corners'.
+   */
+  get handles(): ScaleHandle[] {
     const b = this.boundingBox;
     if (!b) return [];
-    return [
-      { x: b.x, y: b.y },
-      { x: b.x + b.width, y: b.y },
-      { x: b.x + b.width, y: b.y + b.height },
-      { x: b.x, y: b.y + b.height },
+    const [x0, y0, x1, y1] = [b.x, b.y, b.x + b.width, b.y + b.height];
+    const cx = x0 + b.width / 2;
+    const cy = y0 + b.height / 2;
+    const handles: ScaleHandle[] = [
+      { at: { x: x0, y: y0 }, anchor: { x: x1, y: y1 }, axis: "both" },
+      { at: { x: x1, y: y0 }, anchor: { x: x0, y: y1 }, axis: "both" },
+      { at: { x: x1, y: y1 }, anchor: { x: x0, y: y0 }, axis: "both" },
+      { at: { x: x0, y: y1 }, anchor: { x: x1, y: y0 }, axis: "both" },
     ];
+    const room = EDGE_HANDLE_MIN_PX / contentManager.zoom;
+    if (b.width >= room)
+      handles.push(
+        { at: { x: cx, y: y0 }, anchor: { x: cx, y: y1 }, axis: "y" },
+        { at: { x: cx, y: y1 }, anchor: { x: cx, y: y0 }, axis: "y" },
+      );
+    if (b.height >= room)
+      handles.push(
+        { at: { x: x1, y: cy }, anchor: { x: x0, y: cy }, axis: "x" },
+        { at: { x: x0, y: cy }, anchor: { x: x1, y: cy }, axis: "x" },
+      );
+    return handles;
   }
 
-  /** Starts scaling if `p` is on a corner handle. */
+  /** Starts scaling if `p` is on a handle (the nearest, if on several). */
   #startScale(p: Point): boolean {
     const reach = HANDLE_HIT_PX / contentManager.zoom;
-    const corners = this.corners;
-    const i = corners.findIndex((c) => Math.hypot(p.x - c.x, p.y - c.y) <= reach);
-    if (i === -1) return false;
-    this.scaling = { anchor: corners[(i + 2) % 4], corner: corners[i], factor: 1 };
+    let best: ScaleHandle | undefined;
+    let bestDist = reach;
+    for (const h of this.handles) {
+      const d = Math.hypot(p.x - h.at.x, p.y - h.at.y);
+      if (d <= bestDist) [best, bestDist] = [h, d];
+    }
+    if (!best) return false;
+    this.scaling = { anchor: best.anchor, handle: best.at, axis: best.axis, sx: 1, sy: 1 };
     return true;
   }
 
-  /** The pointer's position along the anchor–corner diagonal sets the scale. */
+  /**
+   * A corner: the pointer's position along the anchor–corner diagonal sets
+   * one scale for both axes. An edge: its distance from the opposite edge
+   * sets the scale of that axis alone.
+   */
   updateScale(p: Point) {
     const s = this.scaling;
     if (!s) return;
-    const vx = s.corner.x - s.anchor.x;
-    const vy = s.corner.y - s.anchor.y;
+    const vx = s.handle.x - s.anchor.x;
+    const vy = s.handle.y - s.anchor.y;
+    if (s.axis === "x") {
+      if (vx !== 0) this.scaling = { ...s, sx: Math.max(MIN_SCALE, (p.x - s.anchor.x) / vx) };
+      return;
+    }
+    if (s.axis === "y") {
+      if (vy !== 0) this.scaling = { ...s, sy: Math.max(MIN_SCALE, (p.y - s.anchor.y) / vy) };
+      return;
+    }
     const len2 = vx * vx + vy * vy;
     if (len2 === 0) return;
-    const f = ((p.x - s.anchor.x) * vx + (p.y - s.anchor.y) * vy) / len2;
-    this.scaling = { ...s, factor: Math.max(MIN_SCALE, f) };
+    const f = Math.max(MIN_SCALE, ((p.x - s.anchor.x) * vx + (p.y - s.anchor.y) * vy) / len2);
+    this.scaling = { ...s, sx: f, sy: f };
   }
 
   commit() {
     if (this.scaling) {
-      const { factor, anchor } = this.scaling;
+      const { sx, sy, anchor } = this.scaling;
       this.scaling = undefined;
       const keepWidths = !this.scaleWidths;
-      if (Math.abs(factor - 1) > 1e-3)
-        this.mapSelection((b) => scaleBlock(b, factor, anchor, { keepWidths }));
+      if (Math.abs(sx - 1) > 1e-3 || Math.abs(sy - 1) > 1e-3)
+        this.mapSelection((b) => scaleBlock(b, { x: sx, y: sy }, anchor, { keepWidths }));
       return;
     }
 
@@ -383,7 +429,7 @@ export class LassoManager {
     if (this.isSelecting) {
       this.points = [point];
     } else if (this.#startScale(point)) {
-      // A corner handle: scaling (checked first, the corners are on the frame).
+      // A scale handle (checked first, the handles are on the frame).
     } else if (this.isInsideSelection(point)) {
       this.isDraggingSelection = true;
       this.dragStart = point;
