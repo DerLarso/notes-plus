@@ -39,13 +39,27 @@ describe("figureShapes", () => {
   const lines = (s: Shape[]) => s.filter((x) => x.kind === "line");
   const heads = (s: Shape[]) => s.filter((x) => x.kind === "path");
 
-  it("draws positive axes from the bottom-left corner", () => {
-    const s = figureShapes("axes", o, { x: 100, y: 80 }, 2);
+  it("draws positive axes from where the pen went down, the way it went", () => {
+    const s = figureShapes("axes", o, { x: 100, y: -80 }, 2);
     expect(lines(s)).toEqual([
-      { kind: "line", from: { x: 0, y: 80 }, to: { x: 100, y: 80 } },
-      { kind: "line", from: { x: 0, y: 80 }, to: { x: 0, y: 0 } },
+      { kind: "line", from: o, to: { x: 100, y: 0 } },
+      { kind: "line", from: o, to: { x: 0, y: -80 } },
     ]);
     expect(heads(s)).toHaveLength(2);
+    const left = lines(figureShapes("axes", o, { x: -100, y: 80 }, 2));
+    expect(left.map((l) => l.kind === "line" && l.to)).toEqual([{ x: -100, y: 0 }, { x: 0, y: 80 }]);
+  });
+
+  it("flips triangles when the drag crosses back over the start", () => {
+    const corners = (to: { x: number; y: number }, f: "triangle" | "right-triangle") => {
+      const [t] = figureShapes(f, o, to, 2);
+      return t.kind === "polygon" ? t.corners : [];
+    };
+    // Dragged down: apex up. Dragged up: apex down.
+    expect(corners({ x: 100, y: 80 }, "triangle")[0]).toEqual({ x: 50, y: 0 });
+    expect(corners({ x: 100, y: -80 }, "triangle")).toEqual([{ x: 50, y: 0 }, { x: 100, y: -80 }, { x: 0, y: -80 }]);
+    // Dragged left: the right angle is on the right.
+    expect(corners({ x: -100, y: 80 }, "right-triangle")).toEqual([{ x: 0, y: 0 }, { x: -100, y: 80 }, { x: 0, y: 80 }]);
   });
 
   it("crosses the axes in the middle of the box", () => {

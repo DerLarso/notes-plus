@@ -68,8 +68,14 @@ export function figureShapes(figure: Figure, from: Point2D, to: Point2D, width: 
   if ((figure === "rectangle" || figure === "ellipse") && Math.abs(w - h) <= SQUARE * Math.max(w, h))
     w = h = Math.max(w, h);
   // The box grows from where the pen went down, in the direction it went.
-  const x0 = to.x < from.x ? from.x - w : from.x;
-  const y0 = to.y < from.y ? from.y - h : from.y;
+  // `fx`/`fy` is the pen-down side, `tx`/`ty` the far side: a figure that is
+  // not symmetric mirrors when the pen crosses back over where it went down.
+  const fx = from.x;
+  const fy = from.y;
+  const tx = to.x < from.x ? from.x - w : from.x + w;
+  const ty = to.y < from.y ? from.y - h : from.y + h;
+  const x0 = Math.min(fx, tx);
+  const y0 = Math.min(fy, ty);
   const x1 = x0 + w;
   const y1 = y0 + h;
 
@@ -79,12 +85,15 @@ export function figureShapes(figure: Figure, from: Point2D, to: Point2D, width: 
     case "ellipse":
       return [{ kind: "ellipse", center: { x: x0 + w / 2, y: y0 + h / 2 }, rx: w / 2, ry: h / 2, angle: 0 }];
     case "triangle":
-      return [{ kind: "polygon", corners: [{ x: x0 + w / 2, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }] }];
+      // Apex on the pen-down side: dragging down points it up, dragging up points it down.
+      return [{ kind: "polygon", corners: [{ x: x0 + w / 2, y: fy }, { x: tx, y: ty }, { x: fx, y: ty }] }];
     case "right-triangle":
-      return [{ kind: "polygon", corners: [{ x: x0, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }] }];
+      // Right angle below (or above) the pen, legs towards where it went.
+      return [{ kind: "polygon", corners: [{ x: fx, y: fy }, { x: tx, y: ty }, { x: fx, y: ty }] }];
     case "axes": {
-      const o = { x: x0, y: y1 };
-      return [...axis(o, { x: x1, y: y1 }, width), ...axis(o, { x: x0, y: y0 }, width)];
+      // The origin is where the pen went down; the axes point the way it went.
+      const o = { x: fx, y: fy };
+      return [...axis(o, { x: tx, y: fy }, width), ...axis(o, { x: fx, y: ty }, width)];
     }
     case "axes-cross": {
       const cx = x0 + w / 2;
@@ -137,7 +146,9 @@ export function shapeSvgPath(shape: Shape): string {
 
 /** The picker icon of `figure`, as SVG paths in a 24×24 box. */
 export function figureIcon(figure: Figure): string[] {
-  const from = figure === "line" || figure === "arrow" ? { x: 4, y: 20 } : { x: 3.5, y: 4.5 };
-  const to = figure === "line" || figure === "arrow" ? { x: 20, y: 4 } : { x: 20.5, y: 19.5 };
+  // Lines and positive axes are shown dragged up and to the right, the rest down and to the right.
+  const up = figure === "line" || figure === "arrow" || figure === "axes";
+  const from = figure === "line" || figure === "arrow" ? { x: 4, y: 20 } : up ? { x: 3.5, y: 19.5 } : { x: 3.5, y: 4.5 };
+  const to = figure === "line" || figure === "arrow" ? { x: 20, y: 4 } : up ? { x: 20.5, y: 4.5 } : { x: 20.5, y: 19.5 };
   return figureShapes(figure, from, to, 1.2).map(shapeSvgPath);
 }
