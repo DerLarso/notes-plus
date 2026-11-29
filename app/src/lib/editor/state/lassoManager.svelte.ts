@@ -397,6 +397,16 @@ export class LassoManager {
     }
   }
 
+  /** Ends the gesture `begin` started without applying it (see `ToolHandlers.cancel`). */
+  cancel() {
+    this.scaling = undefined;
+    this.isDraggingSelection = false;
+    this.#fromOutside = false;
+    this.dragOffsetX = 0;
+    this.dragOffsetY = 0;
+    if (this.isSelecting) this.points = [];
+  }
+
   /** The current move began outside the selection (see `commit`). */
   #fromOutside = false;
 

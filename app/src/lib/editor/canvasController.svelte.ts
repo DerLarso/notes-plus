@@ -16,6 +16,14 @@ const ZOOM_STEP = 1.1;
 const TAP_MAX_MS = 300;
 /** ...and no finger moved further than this (screen px). */
 const TAP_MAX_MOVE = 12;
+/**
+ * Drawing with a finger (`touch_draw`): a second finger this soon after the
+ * first turns the first one's stroke into a pan, pinch or tap. Later, it is
+ * a resting palm and ignored, so a long stroke is not lost to it.
+ */
+const FINGER_JOIN_MS = 250;
+/** Fingers report no real pressure; draw them at the pen's mid pressure. */
+const FINGER_PRESSURE = 0.5;
 
 export function canvasController(
   element: HTMLElement,
@@ -29,8 +37,10 @@ export function canvasController(
   let initialPinchDistance: number | undefined;
   let prevCenter: Record<"x" | "y", number> | undefined;
   let activeTool: Tool | undefined = undefined;
-  /** Pen/mouse pointer currently drawing; touches are ignored meanwhile (palm rejection). */
+  /** Pointer currently drawing; other touches are ignored meanwhile (palm rejection). */
   let inkPointer: number | undefined;
+  /** Set while `inkPointer` is a finger (`touch_draw`): when it landed. */
+  let fingerInk: { id: number; start: number } | undefined;
   const activeTouch = new Map<number, { x: number; y: number }>();
 
   /** Tracks one multi-finger touch sequence, to detect undo/redo taps. */
@@ -94,7 +104,11 @@ export function canvasController(
   }
 
   function touchDown(e: PointerEvent) {
-    if (inkPointer !== undefined) return; // palm while writing
+    if (fingerInk && e.timeStamp - fingerInk.start <= FINGER_JOIN_MS) {
+      // Two fingers at once: not a stroke after all. The first finger stays
+      // in `activeTouch` and joins the gesture.
+      cancelInk();
+    } else if (inkPointer !== undefined) return; // palm while writing
     activeTouch.set(e.pointerId, { x: e.clientX, y: e.clientY });
     // Keep this finger's events here even if the element it landed on goes
     // away (scroll mode replaces the layer canvases when the page switches):
@@ -121,6 +135,11 @@ export function canvasController(
       }
     }
     if (gestureTarget) rebaseline();
+    // The ruler and "move from anywhere" keep their one-finger gestures.
+    else if (activeTouch.size === 1 && settingsStore.store.touch_draw) {
+      fingerInk = { id: e.pointerId, start: e.timeStamp };
+      startInk(e);
+    }
   }
 
   function touchMove(e: PointerEvent) {
@@ -131,6 +150,8 @@ export function canvasController(
     const o = tap?.origin.get(e.pointerId);
     if (tap && o && Math.hypot(e.clientX - o.x, e.clientY - o.y) > TAP_MAX_MOVE)
       tap.moved = true;
+
+    if (fingerInk?.id === e.pointerId) return inkMove(e);
 
     if (gestureTarget === "ruler") {
       rulerManager.move(gestureNow(false));
@@ -162,6 +183,10 @@ export function canvasController(
   }
 
   function touchUp(e: PointerEvent) {
+    if (fingerInk?.id === e.pointerId) {
+      if (e.type === "pointercancel") cancelInk();
+      else endInk(e);
+    }
     if (!activeTouch.delete(e.pointerId)) return;
     initialPinchDistance = undefined;
     prevCenter = undefined;
@@ -203,19 +228,16 @@ export function canvasController(
     // focus to <body> and immediately blur a text box this tap just opened.
     e.preventDefault();
 
+    // A pen or mouse takes over from a finger stroke, which the palm or the
+    // hand holding the pen may have started.
+    if (fingerInk) cancelInk();
+
     if (e.pointerType === "mouse" && e.button === 0 && rulerManager.hit(pageAt(e))) {
       element.setPointerCapture(e.pointerId);
       rulerDrag = { id: e.pointerId, from: pageAt(e) };
       rulerManager.begin();
       return;
     }
-
-    // Scroll mode: a pen or mouse landing on another page in the column
-    // makes that page current first, so the stroke goes onto it.
-    const landed = canvasManager.pageAt(pageAt(e));
-    if (landed !== undefined && landed !== contentManager.currentPage) canvasManager.switchToPage(landed);
-
-    canvasManager.gesture = true;
 
     let held: Tool | undefined;
     if (e.pointerType === "pen") {
@@ -238,7 +260,22 @@ export function canvasController(
       tap = undefined;
     }
 
-    element.setPointerCapture(e.pointerId);
+    startInk(e, held);
+  };
+
+  /** A pen, mouse or drawing finger starts a gesture with the tool. */
+  function startInk(e: PointerEvent, held?: Tool) {
+    // Scroll mode: landing on another page in the column makes that page
+    // current first, so the stroke goes onto it.
+    const landed = canvasManager.pageAt(pageAt(e));
+    if (landed !== undefined && landed !== contentManager.currentPage) canvasManager.switchToPage(landed);
+
+    canvasManager.gesture = true;
+    try {
+      element.setPointerCapture(e.pointerId);
+    } catch {
+      // The pointer is already gone.
+    }
     inkPointer = e.pointerId;
     // A held tool (eraser end) is used for this gesture only.
     activeTool = held ?? canvasManager.tool;
@@ -246,7 +283,42 @@ export function canvasController(
 
     tabManager.tab?.history.begin(toolDef(activeTool).action);
     callHandler(activeTool, "down", e);
-  };
+  }
+
+  function endInk(e: PointerEvent) {
+    const tool = activeTool ?? canvasManager.tool;
+    callHandler(tool, "up", e);
+    tabManager.tab?.history.commit();
+    inkDone();
+  }
+
+  /** Ends the gesture without changing the note (see `ToolHandlers.cancel`). */
+  function cancelInk() {
+    toolDef(activeTool ?? canvasManager.tool).handlers.cancel?.();
+    tabManager.tab?.history.abort();
+    inkDone();
+  }
+
+  function inkDone() {
+    activeTool = undefined;
+    inkPointer = undefined;
+    fingerInk = undefined;
+    canvasManager.heldTool = undefined;
+    canvasManager.gesture = false;
+    canvasManager.returnFromTemporaryTool();
+  }
+
+  function inkMove(e: PointerEvent) {
+    if (e.buttons === 0) return; // hovering
+    const tool = activeTool ?? canvasManager.tool;
+
+    // Coalesced events give the full pen sample rate; only drawing needs it.
+    const events =
+      tool === "pen" || tool === "highlighter" || tool === "laser"
+        ? (e.getCoalescedEvents?.() ?? [e])
+        : [e];
+    for (const s of events.length ? events : [e]) callHandler(tool, "move", s);
+  }
 
   const onPointerUp = (e: PointerEvent) => {
     if (e.pointerType === "touch") return touchUp(e);
@@ -255,18 +327,7 @@ export function canvasController(
       rulerManager.end();
       return;
     }
-    if (e.pointerId !== inkPointer) return;
-
-    const tool = activeTool ?? canvasManager.tool;
-    activeTool = undefined;
-    inkPointer = undefined;
-
-    callHandler(tool, "up", e);
-    tabManager.tab?.history.commit();
-
-    canvasManager.heldTool = undefined;
-    canvasManager.gesture = false;
-    canvasManager.returnFromTemporaryTool();
+    if (e.pointerId === inkPointer) endInk(e);
   };
 
   const onPointerMove = (e: PointerEvent) => {
@@ -278,17 +339,7 @@ export function canvasController(
       rulerManager.move({ from: rulerDrag.from, to: pageAt(e), scale: 1, angle: 0 });
       return;
     }
-    if (e.pointerId !== inkPointer) return;
-    if (e.buttons === 0) return; // hovering
-
-    const tool = activeTool ?? canvasManager.tool;
-
-    // Coalesced events give the full pen sample rate; only drawing needs it.
-    const events =
-      tool === "pen" || tool === "highlighter" || tool === "laser"
-        ? (e.getCoalescedEvents?.() ?? [e])
-        : [e];
-    for (const s of events.length ? events : [e]) callHandler(tool, "move", s);
+    if (e.pointerId === inkPointer) inkMove(e);
   };
 
   const onPointerEnter = (e: PointerEvent) => {
@@ -370,7 +421,7 @@ export function canvasController(
     const point = canvasManager.translateToRelative(
       e.clientX - elementRect.x,
       e.clientY - elementRect.y,
-      e.pressure,
+      e.pointerType === "touch" ? FINGER_PRESSURE : e.pressure,
     );
 
     toolDef(tool).handlers[action]?.(point, e);

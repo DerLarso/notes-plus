@@ -7,4 +7,5 @@ const down: ToolHandler = (p, e) => {
 const move: ToolHandler = (p) => laserManager.add(p);
 const up: ToolHandler = () => laserManager.end();
 
-export const laser: ToolHandlers = { down, move, up };
+// The laser is never saved: a cancelled trail simply fades like any other.
+export const laser: ToolHandlers = { down, move, up, cancel: () => laserManager.end() };

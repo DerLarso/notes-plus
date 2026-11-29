@@ -15,7 +15,11 @@ const up: ToolHandler = () => {
   canvasManager.drawing = false;
   canvasManager.finishStroke();
 };
+const cancel = () => {
+  canvasManager.drawing = false;
+  canvasManager.cancelStroke();
+};
 
 /** Pen and highlighter share the gesture; the tool's opacity tells them apart. */
-export const pen: ToolHandlers = { down, move, up };
-export const highlighter: ToolHandlers = { down, move, up };
+export const pen: ToolHandlers = { down, move, up, cancel };
+export const highlighter: ToolHandlers = { down, move, up, cancel };

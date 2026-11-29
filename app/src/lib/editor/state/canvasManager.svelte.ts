@@ -829,9 +829,19 @@ class CanvasManager {
     this.#erasing.clear();
   }
 
-  finishStroke() {
-    const points = $state.snapshot(this.points);
-    const shapes = $state.snapshot(this.shapes);
+  /** Drops what the eraser did in this gesture; the note never saw it. */
+  cancelErasing() {
+    for (const id of this.#erasing.keys()) this.#dirtyLayers.add(id);
+    this.#erasing.clear();
+    requestRedraw();
+  }
+
+  /** Forgets the stroke being drawn without adding it. */
+  cancelStroke() {
+    this.#resetStroke();
+  }
+
+  #resetStroke() {
     this.points = [];
     this.shapes = undefined;
     this.#snap = undefined;
@@ -839,6 +849,12 @@ class CanvasManager {
     this.#edge = undefined;
     clearTimeout(this.#holdTimer);
     this.#holdAnchor = undefined;
+  }
+
+  finishStroke() {
+    const points = $state.snapshot(this.points);
+    const shapes = $state.snapshot(this.shapes);
+    this.#resetStroke();
     // Each shape is its own clean outline, drawn as it is, at an even width.
     const strokes = shapes ? shapes.map((s) => shapePoints(s)) : [points];
     if (!strokes.some((s) => s.length)) return;

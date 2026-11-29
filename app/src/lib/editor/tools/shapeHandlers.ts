@@ -13,5 +13,9 @@ const up: ToolHandler = () => {
   canvasManager.drawing = false;
   canvasManager.finishStroke();
 };
+const cancel = () => {
+  canvasManager.drawing = false;
+  canvasManager.cancelStroke();
+};
 
-export const shape: ToolHandlers = { down, move, up };
+export const shape: ToolHandlers = { down, move, up, cancel };

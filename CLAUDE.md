@@ -161,6 +161,10 @@ Block-type logic lives behind exhaustive switches in `lib/editor/blocks.ts`.
 Input is handled in `lib/editor/canvasController.svelte.ts`: pointer events with
 `getCoalescedEvents()` for pen, one-finger pan, two-finger pinch-zoom, two-/three-
 finger tap for undo/redo, touch ignored while the pen is down, wheel zoom/pan.
+With `touch_draw` (hand button in the toolbar) one finger uses the tool like
+the pen; a second finger within `FINGER_JOIN_MS` cancels that stroke through
+the tool's `cancel` handler and becomes a pan, pinch or tap, and a pen landing
+cancels it too.
 Tools are defined once in `lib/editor/tools/registry.ts`.
 
 ## Decisions made

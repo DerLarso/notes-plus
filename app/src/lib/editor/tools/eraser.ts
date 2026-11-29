@@ -16,5 +16,9 @@ const up: ToolHandler = () => {
   last = undefined;
   canvasManager.finishErasing();
 };
+const cancel = () => {
+  last = undefined;
+  canvasManager.cancelErasing();
+};
 
-export const eraser: ToolHandlers = { down, move, up };
+export const eraser: ToolHandlers = { down, move, up, cancel };

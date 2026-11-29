@@ -14,6 +14,7 @@
     IconScribbleOff,
     IconPlus,
     IconRuler2,
+    IconHandFinger,
     IconChevronDown,
   } from "@tabler/icons-svelte";
   import { fade } from "svelte/transition";
@@ -481,6 +482,17 @@
       title="Ruler: drag with one finger, turn with two (or the mouse wheel); the pen draws along it"
     >
       <IconRuler2 />
+    </button>
+    <button
+      class={btnOn(settingsStore.store.touch_draw)}
+      onclick={() => updateSettings({ touch_draw: !settingsStore.store.touch_draw })}
+      aria-label="Draw with a finger"
+      aria-pressed={settingsStore.store.touch_draw}
+      title={settingsStore.store.touch_draw
+        ? "Drawing with a finger: one finger uses the tool, two fingers move and zoom"
+        : "Draw with a finger (one finger uses the tool, two fingers move and zoom)"}
+    >
+      <IconHandFinger />
     </button>
 
     <!-- Pen presets: one tap switches tool, colour and width together, from any tool.

@@ -20,4 +20,7 @@ const down: ToolHandler = (p, e) => {
   else textEditor.create(p, canvasManager.sizes.text, canvasManager.color);
 };
 
-export const text: ToolHandlers = { down };
+/** Closes the box the tap opened, unchanged. */
+const cancel = () => textEditor.cancel();
+
+export const text: ToolHandlers = { down, cancel };

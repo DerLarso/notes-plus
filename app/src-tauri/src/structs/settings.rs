@@ -97,6 +97,10 @@ pub struct Settings {
     /// On grid and dot paper, the ruler counts grid boxes and snaps onto the
     /// grid lines, so lines drawn along it lie on the grid.
     pub ruler_grid: bool,
+    /// One finger draws with the current tool, as the pen does; two fingers
+    /// still pan and zoom. For screens without a stylus. Toggled from the
+    /// toolbar.
+    pub touch_draw: bool,
 }
 
 impl Default for Settings {
@@ -123,6 +127,7 @@ impl Default for Settings {
             page_dates: false,
             compact_page_list: false,
             ruler_grid: true,
+            touch_draw: false,
         }
     }
 }

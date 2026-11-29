@@ -95,6 +95,13 @@
         onChange={(v) => updateSettings({ transform_anywhere: v })}
       />
       <Switch
+        id="touch-draw"
+        label="Draw with a finger"
+        description="One finger draws, erases or selects with the current tool, as the pen does; two fingers move and zoom the page. For touch screens without a stylus. Also the hand button in the toolbar."
+        checked={settingsStore.store.touch_draw}
+        onChange={(v) => updateSettings({ touch_draw: v })}
+      />
+      <Switch
         id="shape-snap"
         label="Hold to draw shapes"
         description="Draw a line, rectangle, triangle, circle or ellipse and keep the pen still at the end: it turns into a clean shape. A line's end then follows the pen until you lift it. Small strokes, like handwriting, never change."

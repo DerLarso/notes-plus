@@ -22,4 +22,6 @@ const up: ToolHandler = () => {
   lassoManager.commit();
 };
 
-export const lasso: ToolHandlers = { down, move, up };
+const cancel = () => lassoManager.cancel();
+
+export const lasso: ToolHandlers = { down, move, up, cancel };

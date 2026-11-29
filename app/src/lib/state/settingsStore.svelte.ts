@@ -23,6 +23,7 @@ export const settingsStore = new Store<Settings>({
   page_dates: false,
   compact_page_list: false,
   ruler_grid: true,
+  touch_draw: false,
 });
 
 /**
