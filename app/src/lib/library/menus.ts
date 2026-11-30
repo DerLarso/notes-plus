@@ -1,6 +1,8 @@
 import {
   IconClockX,
   IconCopy,
+  IconPin,
+  IconPinnedOff,
   IconCursorText,
   IconExternalLink,
   IconFolderOpen,
@@ -12,10 +14,12 @@ import type { MenuItem } from "#lib/state/contextMenu.svelte.ts";
 import type { File } from "#lib/tauri/bindings.ts";
 import {
   duplicateNotebook,
+  isPinned,
   libraryDialog,
   openNotebook,
   removeRecent,
   revealNotebook,
+  setPinned,
   trashNotebook,
 } from "./actions.svelte.ts";
 
@@ -24,8 +28,14 @@ import {
  * `recent`: shown in Recent files, so it can be removed from there.
  */
 export function notebookMenu(file: File, { recent = false } = {}) {
+  const pinned = isPinned(file.path);
   const items: MenuItem[] = [
     { label: "Open", icon: IconExternalLink, onSelect: () => openNotebook(file) },
+    {
+      label: pinned ? "Unpin" : "Pin to Home",
+      icon: pinned ? IconPinnedOff : IconPin,
+      onSelect: () => setPinned(file.path, !pinned),
+    },
     {
       label: "Rename…",
       icon: IconCursorText,

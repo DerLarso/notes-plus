@@ -1,7 +1,9 @@
 <script lang="ts">
   import { contentManager } from "#lib/state/contentManager.svelte.ts";
   import { overlayManager } from "#lib/state/overlayManager.svelte.ts";
-  import { IconFileExport } from "@tabler/icons-svelte";
+  import { IconFileExport, IconPin, IconPinFilled } from "@tabler/icons-svelte";
+  import { tabManager } from "#lib/state/tabManager.svelte.ts";
+  import { isPinned, setPinned } from "#lib/library/actions.svelte.ts";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import Input from "./Input.svelte";
@@ -12,6 +14,10 @@
   import { fsStore } from "#lib/state/fsStore.svelte.ts";
 
   let visible = $derived(overlayManager.open === "notebook-settings");
+  const tab = $derived(tabManager.tab);
+  const pinned = $derived(!!tab?.path && isPinned(tab.path));
+  const secondary =
+    "border-2 flex flex-row gap-2 items-center justify-center w-full border-content-1/10 text-content-2 hover:bg-overlay/30 hover:text-content-1 p-3 rounded-xl font-semibold transition-all active:scale-95 disabled:opacity-40 disabled:pointer-events-none";
 
   let titleSnapshot = $state(contentManager.title);
 
@@ -70,5 +76,13 @@
     }}
   >
     <IconFileExport /> Export…
+  </button>
+  <button
+    class={secondary}
+    disabled={!tab?.path}
+    title={tab?.path ? undefined : "Save the notebook first"}
+    onclick={() => tab?.path && setPinned(tab.path, !pinned)}
+  >
+    {#if pinned}<IconPinFilled /> Unpin{:else}<IconPin /> Pin to Home{/if}
   </button>
 </Overlay>

@@ -1,9 +1,9 @@
 <script lang="ts">
   import type { File } from "#lib/tauri/bindings.ts";
-  import { IconDots, IconLoader2, IconNotebook, IconX } from "@tabler/icons-svelte";
+  import { IconDots, IconLoader2, IconNotebook, IconPin, IconPinFilled, IconX } from "@tabler/icons-svelte";
   import { contextMenu, contextMenuState } from "#lib/state/contextMenu.svelte.ts";
   import { notebookMenu } from "#lib/library/menus.ts";
-  import { opening } from "#lib/library/actions.svelte.ts";
+  import { isPinned, opening, setPinned } from "#lib/library/actions.svelte.ts";
 
   /**
    * Right-click, long-press or the ⋯ button open the notebook's menu.
@@ -26,6 +26,7 @@
   } = $props();
 
   const menu = () => notebookMenu(file, { recent: !!onremove });
+  const pinned = $derived(isPinned(file.path));
   /** Corner buttons: on hover/focus with a mouse, always on touch screens. */
   const corner =
     "absolute w-8 h-8 grid place-items-center rounded-lg bg-base-1/80 backdrop-blur-sm text-content-3 hover:text-content-1 shadow-sm transition-all opacity-0 group-hover:opacity-100 focus:opacity-100 [@media(hover:none)]:opacity-100 active:scale-90";
@@ -98,6 +99,15 @@
     }}
   >
     <IconDots size={20} />
+  </button>
+  <button
+    class={[corner, "top-3 left-3", pinned && "opacity-100 text-primary"]}
+    aria-label={pinned ? `Unpin ${file.title}` : `Pin ${file.title} to Home`}
+    aria-pressed={pinned}
+    title={pinned ? "Unpin" : "Pin to Home"}
+    onclick={() => setPinned(file.path, !pinned)}
+  >
+    {#if pinned}<IconPinFilled size={16} />{:else}<IconPin size={16} />{/if}
   </button>
   {#if onremove}
     <button

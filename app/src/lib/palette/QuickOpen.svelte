@@ -34,7 +34,7 @@
   import { openNotebook } from "#lib/library/actions.svelte.ts";
   import { presenter } from "#lib/present/presenter.svelte.ts";
   import { contentManager } from "#lib/state/contentManager.svelte.ts";
-  import { fsStore, loadNotebooks, recentStore } from "#lib/state/fsStore.svelte.ts";
+  import { fsStore, loadNotebooks, pinnedStore, recentStore } from "#lib/state/fsStore.svelte.ts";
   import { overlayManager } from "#lib/state/overlayManager.svelte.ts";
   import { settingsStore, updateSettings } from "#lib/state/settingsStore.svelte.ts";
   import { tabManager } from "#lib/state/tabManager.svelte.ts";
@@ -219,7 +219,11 @@
     const q = query.trim();
     if (!q) {
       const bookmarks = pages().filter((p) => p.kind === "Bookmark");
-      return [...bookmarks, ...tabs(), ...notebooks(recentStore.store.map((e) => e.file)), ...commands()].slice(0, LIMIT);
+      // Pinned notebooks first, then recent ones that are not pinned.
+      const pinned = notebooks(pinnedStore.store.map((e) => e.file)).map((i) => ({ ...i, kind: "Pinned" }));
+      const pinnedPaths = new Set(pinnedStore.store.map((e) => e.file.path));
+      const recent = notebooks(recentStore.store.map((e) => e.file).filter((f) => !pinnedPaths.has(f.path)));
+      return [...pinned, ...bookmarks, ...tabs(), ...recent, ...commands()].slice(0, LIMIT);
     }
     const all = [...pages(), ...tabs(), ...notebooks(), ...commands()];
     const local = rank(all, q, (i) => `${i.label} ${i.detail ?? ""} ${i.keywords ?? ""}`).slice(0, LIMIT / 2);

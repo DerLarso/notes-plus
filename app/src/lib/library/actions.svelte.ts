@@ -1,7 +1,7 @@
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { SvelteSet } from "svelte/reactivity";
 import { saveTab } from "#lib/editor/handleSave.svelte.ts";
-import { fsStore, loadLibraryLists, loadNotebooks } from "#lib/state/fsStore.svelte.ts";
+import { fsStore, loadLibraryLists, loadNotebooks, pinnedStore } from "#lib/state/fsStore.svelte.ts";
 import { popupManager } from "#lib/state/popupManager.svelte.ts";
 import type { Tab } from "#lib/state/tab.svelte.ts";
 import { tabManager } from "#lib/state/tabManager.svelte.ts";
@@ -92,6 +92,17 @@ export async function duplicateNotebook(file: File) {
     popupManager.add({ type: "success", message: `Duplicated "${file.title}".` });
     await loadNotebooks();
   }
+}
+
+/** Whether the notebook at `path` is pinned. */
+export function isPinned(path: string) {
+  return pinnedStore.store.some((e) => e.file.path === path);
+}
+
+/** Pins or unpins a notebook (stored in `data.json`, not in the file). */
+export async function setPinned(path: string, pinned: boolean) {
+  await commands.setPinnedFile(path, pinned);
+  await loadLibraryLists();
 }
 
 /** Drops a notebook from Recent files; the notebook itself stays. */

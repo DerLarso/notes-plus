@@ -1,7 +1,7 @@
 <script lang="ts">
   import FileBrowser from "#lib/components/FileBrowser.svelte";
   import NoteCard from "#lib/components/NoteCard.svelte";
-  import { problemsStore, recentStore } from "#lib/state/fsStore.svelte.ts";
+  import { pinnedStore, problemsStore, recentStore } from "#lib/state/fsStore.svelte.ts";
   import { jotStore } from "#lib/state/jotStore.svelte.ts";
   import { clearRecent, openNotebook, removeRecent } from "#lib/library/actions.svelte.ts";
   import { overlayManager } from "#lib/state/overlayManager.svelte.ts";
@@ -13,10 +13,13 @@
     IconClock,
     IconFolder,
     IconPencil,
+    IconPinFilled,
     IconPlus,
   } from "@tabler/icons-svelte";
 
   const recentNotes = $derived(recentStore.store);
+  const pinnedNotes = $derived(pinnedStore.store);
+  const grid = "grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-3";
   let jotNoteInputs = $state<HTMLInputElement[]>([]);
 
   $effect(() => {
@@ -29,6 +32,19 @@
 </script>
 
 <div class="container mx-auto flex flex-col gap-4 h-full">
+  {#if pinnedNotes.length > 0}
+    <div class="flex flex-col gap-4 p-4 rounded-xl bg-base-2">
+      <h3 class="text-xl flex flex-row gap-2 items-center font-semibold">
+        <IconPinFilled /> Pinned
+      </h3>
+      <div class={grid}>
+        {#each pinnedNotes as e (e.file.path)}
+          <NoteCard file={e.file} external={e.external} onclick={() => openNotebook(e.file)} />
+        {/each}
+      </div>
+    </div>
+  {/if}
+
   <div class="flex flex-col gap-4 p-4 rounded-xl bg-base-2">
     <div class="flex flex-row items-center gap-2">
       <h3 class="text-xl flex flex-row gap-2 items-center font-semibold flex-1">
@@ -45,7 +61,7 @@
       {/if}
     </div>
     {#if recentNotes.length > 0}
-      <div class="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-3">
+      <div class={grid}>
         {#each recentNotes as e (e.file.path)}
           <NoteCard
             file={e.file}

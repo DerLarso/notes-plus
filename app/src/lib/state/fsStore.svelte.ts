@@ -17,9 +17,14 @@ export const fsStore = new Store<FileSystemNavigator>(
  */
 export const recentStore = new Store<LibraryEntry[]>([]);
 
-/** Reloads the recent list. */
+/** Pinned notebooks, in the order they were pinned. */
+export const pinnedStore = new Store<LibraryEntry[]>([]);
+
+/** Reloads the recent and pinned lists. */
 export async function loadLibraryLists() {
-  recentStore.store = await commands.getRecentFiles();
+  const [recent, pinned] = await Promise.all([commands.getRecentFiles(), commands.getPinnedFiles()]);
+  recentStore.store = recent;
+  pinnedStore.store = pinned;
 }
 
 /** Note files in the notebooks folder that could not be read. */

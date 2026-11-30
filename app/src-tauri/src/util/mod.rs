@@ -42,6 +42,8 @@ pub(crate) fn get_builder() -> tauri_specta::Builder {
             get_recent_files,
             remove_recent_file,
             clear_recent_files,
+            get_pinned_files,
+            set_pinned_file,
             trash_note_file,
             rename_note,
             move_note,
