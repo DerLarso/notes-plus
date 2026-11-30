@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { File } from "#lib/tauri/bindings.ts";
-  import { IconDots, IconLoader2, IconNotebook } from "@tabler/icons-svelte";
+  import { IconDots, IconLoader2, IconNotebook, IconX } from "@tabler/icons-svelte";
   import { contextMenu, contextMenuState } from "#lib/state/contextMenu.svelte.ts";
   import { notebookMenu } from "#lib/library/menus.ts";
   import { opening } from "#lib/library/actions.svelte.ts";
@@ -11,7 +11,24 @@
    * A note as a little sheet of paper: its first page if the file carries a
    * preview (saved by this version onwards), otherwise a notebook icon.
    */
-  let { file, onclick }: { file: File; onclick: () => void } = $props();
+  let {
+    file,
+    onclick,
+    external = false,
+    onremove,
+  }: {
+    file: File;
+    onclick: () => void;
+    /** Outside the notebooks folder: shown with a badge. */
+    external?: boolean;
+    /** Shown in Recent files: a × removes it from there. */
+    onremove?: () => void;
+  } = $props();
+
+  const menu = () => notebookMenu(file, { recent: !!onremove });
+  /** Corner buttons: on hover/focus with a mouse, always on touch screens. */
+  const corner =
+    "absolute w-8 h-8 grid place-items-center rounded-lg bg-base-1/80 backdrop-blur-sm text-content-3 hover:text-content-1 shadow-sm transition-all opacity-0 group-hover:opacity-100 focus:opacity-100 [@media(hover:none)]:opacity-100 active:scale-90";
 
   const dateFormat = new Intl.DateTimeFormat(undefined, {
     dateStyle: "medium",
@@ -21,7 +38,7 @@
 
 <div
   class="group relative min-w-0"
-  use:contextMenu={() => notebookMenu(file)}
+  use:contextMenu={menu}
 >
   <button
     class="w-full flex flex-col gap-2 p-2 rounded-xl bg-base-3 hover:bg-overlay/30 active:scale-95 transition-all text-left min-w-0"
@@ -48,6 +65,14 @@
       {:else}
         <IconNotebook size={36} class="text-primary/70" />
       {/if}
+      {#if external}
+        <span
+          class="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-base-2/90 text-[0.65rem] font-semibold uppercase tracking-wide text-content-2"
+          title="A file outside your library: not on Home or in search"
+        >
+          External
+        </span>
+      {/if}
     </div>
     <div class="flex flex-col min-w-0 px-1 pr-8">
       <span class="font-semibold truncate">{file.title}</span>
@@ -68,10 +93,20 @@
     title="More actions"
     onclick={(e) => {
       const r = e.currentTarget.getBoundingClientRect();
-      const { items, title } = notebookMenu(file);
+      const { items, title } = menu();
       contextMenuState.show(r.left, r.bottom + 4, items, title);
     }}
   >
     <IconDots size={20} />
   </button>
+  {#if onremove}
+    <button
+      class={[corner, "top-3 right-3"]}
+      aria-label="Remove {file.title} from recent files"
+      title="Remove from recent (the notebook stays)"
+      onclick={onremove}
+    >
+      <IconX size={16} />
+    </button>
+  {/if}
 </div>

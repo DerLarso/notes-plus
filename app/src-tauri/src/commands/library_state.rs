@@ -1,0 +1,162 @@
+//! Recent notebooks, kept in `data.json` (like the jot notes).
+//!
+//! A list of file paths, so it works for library notes and for external
+//! `.rnpf` files alike. Entries are resolved with a header read
+//! (`index_file`) when listed; files that are gone drop out of the list.
+
+use std::path::Path;
+use std::sync::Mutex;
+
+use common::io::index::{File, build_index, index_file};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use specta::Type;
+use tauri_plugin_store::StoreExt;
+
+use super::data::{checked_note_path, notebooks_dir};
+
+const STORE: &str = "data.json";
+const RECENT_KEY: &str = "recentFiles";
+/// The recent list keeps this many files.
+const MAX_RECENT: usize = 20;
+/// A first run starts the recent list with the most recently edited notes.
+const SEED_RECENT: usize = 6;
+
+/// Serializes the read-modify-write of the lists: opens and saves touch the
+/// recent list from worker threads at the same time.
+pub(crate) static DATA_LOCK: Mutex<()> = Mutex::new(());
+
+/// A recent notebook, as the dashboard shows it.
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+pub struct LibraryEntry {
+    pub file: File,
+    /// Outside the notebooks folder: shown with an "External" badge, and the
+    /// library commands (rename, move, ...) do not apply to it.
+    pub external: bool,
+}
+
+/// Whether `path` is a note inside the notebooks folder.
+pub(crate) fn is_in_library(app: &tauri::AppHandle, path: &Path) -> bool {
+    notebooks_dir(app).is_some_and(|dir| checked_note_path(&dir, path).is_some())
+}
+
+/// Paths are compared the way the file system does: case-insensitively on
+/// Windows, where the same file can arrive spelled differently (a drop vs
+/// the dashboard).
+fn same_path(a: &str, b: &str) -> bool {
+    if cfg!(windows) {
+        a.replace('/', "\\").eq_ignore_ascii_case(&b.replace('/', "\\"))
+    } else {
+        a == b
+    }
+}
+
+fn load(app: &tauri::AppHandle, key: &str) -> Option<Vec<String>> {
+    let store = app.store(STORE).ok()?;
+    let list = store.get(key).and_then(|v| serde_json::from_value(v).ok());
+    store.close_resource();
+    list
+}
+
+fn save(app: &tauri::AppHandle, key: &str, list: &[String]) {
+    let Ok(store) = app.store(STORE) else {
+        return;
+    };
+    store.set(key, json!(list));
+    if let Err(e) = store.save() {
+        eprintln!("Could not save {key}: {e}");
+    }
+    store.close_resource();
+}
+
+/// Puts `path` at the top of the recent list (on open and save). Does not
+/// write when it is already there, so autosave costs nothing.
+pub(crate) fn touch_recent(app: &tauri::AppHandle, path: &str) {
+    let _guard = DATA_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut list = load(app, RECENT_KEY).unwrap_or_default();
+    if list.first().is_some_and(|p| same_path(p, path)) {
+        return;
+    }
+    list.retain(|p| !same_path(p, path));
+    list.insert(0, path.to_string());
+    list.truncate(MAX_RECENT);
+    save(app, RECENT_KEY, &list);
+}
+
+fn entry(app: &tauri::AppHandle, path: &str) -> Option<LibraryEntry> {
+    let file = index_file(Path::new(path)).ok()?;
+    Some(LibraryEntry {
+        external: !is_in_library(app, Path::new(path)),
+        file,
+    })
+}
+
+/// The recent list, newest first. Files that are gone are dropped from
+/// it; one that exists but cannot be read right now (an autosave replacing
+/// it, a locked file) is only left out of this listing. On first use the
+/// list is seeded with the most recently edited library notes.
+#[tauri::command]
+#[specta::specta]
+pub async fn get_recent_files(app: tauri::AppHandle) -> Vec<LibraryEntry> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = DATA_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let stored = load(&app, RECENT_KEY);
+        let seeded = stored.is_none();
+        let list = match stored {
+            Some(list) => list,
+            None => {
+                let mut files = notebooks_dir(&app)
+                    .and_then(|dir| build_index(&dir).ok())
+                    .map(|(files, _)| files)
+                    .unwrap_or_default();
+                files.sort_by_key(|f| std::cmp::Reverse(f.edited_at));
+                files.into_iter().take(SEED_RECENT).map(|f| f.path).collect()
+            }
+        };
+        let entries: Vec<(String, Option<LibraryEntry>)> =
+            list.into_iter().map(|p| { let e = entry(&app, &p); (p, e) }).collect();
+        let kept: Vec<String> = entries
+            .iter()
+            .filter(|(p, e)| e.is_some() || Path::new(p).exists())
+            .map(|(p, _)| p.clone())
+            .collect();
+        if seeded || kept.len() != entries.len() {
+            save(&app, RECENT_KEY, &kept);
+        }
+        entries.into_iter().filter_map(|(_, e)| e).collect()
+    })
+    .await
+    .unwrap_or_default()
+}
+
+/// Drops a notebook from the recent list. The file itself is untouched.
+#[tauri::command]
+#[specta::specta]
+pub fn remove_recent_file(app: tauri::AppHandle, path: String) {
+    let _guard = DATA_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut list = load(&app, RECENT_KEY).unwrap_or_default();
+    list.retain(|p| !same_path(p, &path));
+    save(&app, RECENT_KEY, &list);
+}
+
+/// Empties the recent list (it stays empty: no seeding again).
+#[tauri::command]
+#[specta::specta]
+pub fn clear_recent_files(app: tauri::AppHandle) {
+    let _guard = DATA_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    save(&app, RECENT_KEY, &[]);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::same_path;
+
+    #[test]
+    fn compares_paths_like_the_file_system() {
+        assert!(same_path("/a/b.rnpf", "/a/b.rnpf"));
+        assert!(!same_path("/a/b.rnpf", "/a/c.rnpf"));
+        if cfg!(windows) {
+            assert!(same_path(r"C:\Notes\A.rnpf", "c:/notes/a.RNPF"));
+        }
+    }
+}

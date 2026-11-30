@@ -1,4 +1,4 @@
-import { commands, type File, type FileProblem } from "#lib/tauri/bindings.ts";
+import { commands, type FileProblem, type LibraryEntry } from "#lib/tauri/bindings.ts";
 import { FileSystemNavigator, isFolder } from "#lib/util/fileSystem.svelte.ts";
 import { Store } from "#lib/util/store.svelte.ts";
 
@@ -11,13 +11,20 @@ export const fsStore = new Store<FileSystemNavigator>(
   }),
 );
 
-/** The most recently edited notes, for the dashboard. */
-export const recentStore = new Store<File[]>([]);
+/**
+ * The most recently opened or saved notebooks, newest first, library and
+ * external files alike (kept in `data.json` by the backend).
+ */
+export const recentStore = new Store<LibraryEntry[]>([]);
+
+/** Reloads the recent list. */
+export async function loadLibraryLists() {
+  recentStore.store = await commands.getRecentFiles();
+}
 
 /** Note files in the notebooks folder that could not be read. */
 export const problemsStore = new Store<FileProblem[]>([]);
 
-const RECENT = 6;
 
 let running: Promise<void> | undefined;
 /** A scan queued behind the running one, shared by every call made meanwhile. */
@@ -49,7 +56,9 @@ export function loadNotebooks(goTo?: string): Promise<void> {
 }
 
 async function scan(goTo?: string) {
+  const lists = loadLibraryLists();
   const notebooks = await commands.getNotebooks();
+  await lists;
   if (!notebooks) return;
 
   if (isFolder(notebooks.root)) {
@@ -57,10 +66,6 @@ async function scan(goTo?: string) {
     const nav = new FileSystemNavigator(notebooks.root);
     if (path && nav.allFolders.includes(path)) nav.enterPath(path);
     fsStore.store = nav;
-    // From the same scan; a second command would index the folder again.
-    recentStore.store = [...nav.allFiles]
-      .sort((a, b) => Number(b.edited_at) - Number(a.edited_at))
-      .slice(0, RECENT);
   }
   problemsStore.store = notebooks.problems;
 }

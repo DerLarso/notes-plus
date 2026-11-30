@@ -1,7 +1,7 @@
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { SvelteSet } from "svelte/reactivity";
 import { saveTab } from "#lib/editor/handleSave.svelte.ts";
-import { fsStore, loadNotebooks } from "#lib/state/fsStore.svelte.ts";
+import { fsStore, loadLibraryLists, loadNotebooks } from "#lib/state/fsStore.svelte.ts";
 import { popupManager } from "#lib/state/popupManager.svelte.ts";
 import type { Tab } from "#lib/state/tab.svelte.ts";
 import { tabManager } from "#lib/state/tabManager.svelte.ts";
@@ -92,6 +92,17 @@ export async function duplicateNotebook(file: File) {
     popupManager.add({ type: "success", message: `Duplicated "${file.title}".` });
     await loadNotebooks();
   }
+}
+
+/** Drops a notebook from Recent files; the notebook itself stays. */
+export async function removeRecent(path: string) {
+  await commands.removeRecentFile(path);
+  await loadLibraryLists();
+}
+
+export async function clearRecent() {
+  await commands.clearRecentFiles();
+  await loadLibraryLists();
 }
 
 export async function revealNotebook(file: File) {

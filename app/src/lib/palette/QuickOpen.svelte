@@ -219,7 +219,7 @@
     const q = query.trim();
     if (!q) {
       const bookmarks = pages().filter((p) => p.kind === "Bookmark");
-      return [...bookmarks, ...tabs(), ...notebooks(recentStore.store), ...commands()].slice(0, LIMIT);
+      return [...bookmarks, ...tabs(), ...notebooks(recentStore.store.map((e) => e.file)), ...commands()].slice(0, LIMIT);
     }
     const all = [...pages(), ...tabs(), ...notebooks(), ...commands()];
     const local = rank(all, q, (i) => `${i.label} ${i.detail ?? ""} ${i.keywords ?? ""}`).slice(0, LIMIT / 2);

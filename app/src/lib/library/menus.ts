@@ -1,4 +1,5 @@
 import {
+  IconClockX,
   IconCopy,
   IconCursorText,
   IconExternalLink,
@@ -13,12 +14,16 @@ import {
   duplicateNotebook,
   libraryDialog,
   openNotebook,
+  removeRecent,
   revealNotebook,
   trashNotebook,
 } from "./actions.svelte.ts";
 
-/** The context menu of a notebook (right-click, long-press, or ⋯). */
-export function notebookMenu(file: File) {
+/**
+ * The context menu of a notebook (right-click, long-press, or ⋯).
+ * `recent`: shown in Recent files, so it can be removed from there.
+ */
+export function notebookMenu(file: File, { recent = false } = {}) {
   const items: MenuItem[] = [
     { label: "Open", icon: IconExternalLink, onSelect: () => openNotebook(file) },
     {
@@ -43,6 +48,9 @@ export function notebookMenu(file: File) {
       },
     },
     { label: "Duplicate", icon: IconCopy, onSelect: () => duplicateNotebook(file) },
+    ...(recent
+      ? [{ label: "Remove from recent", icon: IconClockX, onSelect: () => removeRecent(file.path) }]
+      : []),
     {
       label: "Show in file manager",
       icon: IconFolderOpen,

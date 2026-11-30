@@ -3,7 +3,7 @@
   import NoteCard from "#lib/components/NoteCard.svelte";
   import { problemsStore, recentStore } from "#lib/state/fsStore.svelte.ts";
   import { jotStore } from "#lib/state/jotStore.svelte.ts";
-  import { openNotebook } from "#lib/library/actions.svelte.ts";
+  import { clearRecent, openNotebook, removeRecent } from "#lib/library/actions.svelte.ts";
   import { overlayManager } from "#lib/state/overlayManager.svelte.ts";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -30,18 +30,34 @@
 
 <div class="container mx-auto flex flex-col gap-4 h-full">
   <div class="flex flex-col gap-4 p-4 rounded-xl bg-base-2">
-    <h3 class="text-xl flex flex-row gap-2 items-center font-semibold">
-      <IconClock /> Recent files
-    </h3>
+    <div class="flex flex-row items-center gap-2">
+      <h3 class="text-xl flex flex-row gap-2 items-center font-semibold flex-1">
+        <IconClock /> Recent files
+      </h3>
+      {#if recentNotes.length > 0}
+        <button
+          class="h-10 px-3 rounded-xl text-content-2 hover:bg-overlay/30 hover:text-content-1 active:scale-95 transition-all"
+          onclick={clearRecent}
+          title="Clear the list (the notebooks stay)"
+        >
+          Clear recent
+        </button>
+      {/if}
+    </div>
     {#if recentNotes.length > 0}
       <div class="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-3">
-        {#each recentNotes as note (note.path)}
-          <NoteCard file={note} onclick={() => openNotebook(note)} />
+        {#each recentNotes as e (e.file.path)}
+          <NoteCard
+            file={e.file}
+            external={e.external}
+            onclick={() => openNotebook(e.file)}
+            onremove={() => removeRecent(e.file.path)}
+          />
         {/each}
       </div>
     {:else}
       <p class="text-content-2">
-        No recent files found. Why don't you create one?
+        Notebooks you open show up here.
       </p>
     {/if}
   </div>

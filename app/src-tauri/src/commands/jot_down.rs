@@ -1,9 +1,12 @@
 use serde_json::json;
 use tauri_plugin_store::StoreExt;
 
+use super::library_state::DATA_LOCK;
+
 use crate::util::dialog::show_error;
 
 fn load_jot_notes(app: &tauri::AppHandle) -> Vec<String> {
+    let _guard = DATA_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let Ok(store) = app.store("data.json") else {
         return Vec::new();
     };
@@ -16,6 +19,7 @@ fn load_jot_notes(app: &tauri::AppHandle) -> Vec<String> {
     notes
 }
 fn save_jot_notes(app: &tauri::AppHandle, notes: &[String]) {
+    let _guard = DATA_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let Ok(store) = app.store("data.json") else {
         show_error("Failed to open store while saving jot notes".into());
         return;

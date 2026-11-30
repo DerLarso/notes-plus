@@ -94,7 +94,9 @@ pub(crate) fn open_single(path: &Path) -> Result<OpenData, RnpfError> {
     let archive = Rnpf::new(path)?;
     let data = archive.build_data()?;
     let path_str = path.to_str().ok_or(RnpfError::InvalidPath)?.to_string();
-    let assets = app_handle::get().state::<AssetStore>().open(path, &archive)?;
+    let app = app_handle::get();
+    let assets = app.state::<AssetStore>().open(path, &archive)?;
+    crate::commands::touch_recent(app, &path_str);
 
     Ok(OpenData {
         path: path_str,
@@ -291,5 +293,7 @@ fn save(
     preview: Option<String>,
 ) -> Result<(), RnpfError> {
     app.state::<AssetStore>()
-        .save(session, path, note_data, preview.as_deref())
+        .save(session, path, note_data, preview.as_deref())?;
+    crate::commands::touch_recent(app, &path.to_string_lossy());
+    Ok(())
 }
