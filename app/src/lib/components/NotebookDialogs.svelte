@@ -8,7 +8,10 @@
     renameNotebook,
     saveToLibrary,
     setNotebookTags,
+    shareNotebook,
   } from "#lib/library/actions.svelte.ts";
+  import { formatPageRanges, parsePageRanges } from "#lib/editor/import/pageRanges.ts";
+  import Switch from "./Switch.svelte";
   import { allTags } from "#lib/library/tags.ts";
   import { fsStore } from "#lib/state/fsStore.svelte.ts";
   import TagInput from "./TagInput.svelte";
@@ -27,6 +30,13 @@
   let input = $state<HTMLInputElement>();
   let busy = $state(false);
 
+  // Share: what the copy leaves out, and which pages it has.
+  let strip = $state({ folder: true, tags: true, timestamps: false, bookmarks: false, regions: false });
+  let allPages = $state(true);
+  let range = $state("");
+  const pageCount = $derived(d?.kind === "share" ? d.tab.note.content.pages.length : 0);
+  const picked = $derived(allPages ? null : parsePageRanges(range, pageCount));
+
   // Prefill when a dialog opens, and select the text so typing replaces it.
   $effect(() => {
     if (!d) return;
@@ -37,6 +47,9 @@
       text = d.tab.note.meta.title;
       folder = d.tab.note.meta.folder;
       tags = [...d.tab.note.meta.tags];
+    } else if (d.kind === "share") {
+      allPages = true;
+      range = formatPageRanges(Array.from({ length: d.tab.note.content.pages.length }, (_, i) => i + 1));
     } else folder = d.file.folder;
     tick().then(() => input?.select());
   });
@@ -52,6 +65,10 @@
       else if (d.kind === "tags") await setNotebookTags(d.file, tags);
       else if (d.kind === "saveToLibrary") {
         if (!(await saveToLibrary(d.tab, { title: text, folder, tags }))) return;
+      } else if (d.kind === "share") {
+        const pages = d.tab.note.content.pages;
+        const ids = picked ? picked.map((n) => pages[n - 1].id) : undefined;
+        if (!(await shareNotebook(d.tab, { ...strip, pages: ids }))) return;
       } else {
         const to = text.split("/").map((s) => s.trim()).filter(Boolean).join("/");
         if (to && to !== d.folder) await renameFolder(d.folder, to);
@@ -68,6 +85,7 @@
     tags: "Tags",
     renameFolder: "Rename folder",
     saveToLibrary: "Save to library",
+    share: "Share notebook",
   } as const;
 
   const confirmLabel = $derived(
@@ -79,7 +97,16 @@
           ? "Save"
           : d.kind === "saveToLibrary"
             ? "Save to library"
-            : "Rename",
+            : d.kind === "share"
+              ? "Save copy…"
+              : "Rename",
+  );
+  const canConfirm = $derived(
+    !d
+      ? false
+      : d.kind === "share"
+        ? allPages || !!picked?.length
+        : d.kind === "move" || d.kind === "tags" || !!text.trim(),
   );
 </script>
 
@@ -112,6 +139,45 @@
           suggestions={allTags(fsStore.store.allFiles)}
           onChange={(t) => (tags = t)}
         />
+      {:else if d.kind === "share"}
+        <p class="text-content-2">
+          Saves a copy of <span class="font-semibold text-content-1">{d.tab.note.meta.title}</span> to
+          send to someone. It gets its own identity and opens on the first page;
+          your notebook is not changed.
+        </p>
+        <div class="flex flex-col gap-3">
+          <Switch id="share-folder" label="Leave out the folder" checked={strip.folder} onChange={(v) => { strip.folder = v; }} />
+          <Switch id="share-tags" label="Leave out the tags" checked={strip.tags} onChange={(v) => { strip.tags = v; }} />
+          <Switch
+            id="share-dates"
+            label="Leave out dates"
+            description="When the notebook and its pages were created and edited."
+            checked={strip.timestamps}
+            onChange={(v) => { strip.timestamps = v; }}
+          />
+          <Switch id="share-bookmarks" label="Leave out bookmarks" checked={strip.bookmarks} onChange={(v) => { strip.bookmarks = v; }} />
+          <Switch id="share-regions" label="Leave out export regions" checked={strip.regions} onChange={(v) => { strip.regions = v; }} />
+          <Switch
+            id="share-all-pages"
+            label="All {pageCount} pages"
+            description="Off: share only some pages, with only their images."
+            checked={allPages}
+            onChange={(v) => { allPages = v; }}
+          />
+          {#if !allPages}
+            <input
+              bind:value={range}
+              class={[
+                "h-11 px-3 rounded-xl bg-base-3 focus:outline-none focus:ring-2",
+                picked ? "focus:ring-primary" : "ring-2 ring-destructive",
+              ]}
+              placeholder="e.g. 1-3, 7"
+              aria-label="Pages to share"
+              aria-invalid={!picked}
+              autocomplete="off"
+            />
+          {/if}
+        </div>
       {:else if d.kind === "move"}
         <p class="text-content-2">
           Where should <span class="font-semibold text-content-1">{d.file.title}</span> go?
@@ -153,7 +219,7 @@
         </button>
         <button
           type="submit"
-          disabled={busy || (d.kind !== "move" && d.kind !== "tags" && !text.trim())}
+          disabled={busy || !canConfirm}
           class="h-11 px-4 flex flex-row gap-2 items-center rounded-xl border-2 border-success text-success hover:bg-success hover:text-success-content font-semibold active:scale-95 transition-all disabled:opacity-40 disabled:pointer-events-none"
         >
           <IconCheck size={20} />

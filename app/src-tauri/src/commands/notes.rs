@@ -308,3 +308,37 @@ pub async fn is_library_note(app: tauri::AppHandle, path: String) -> bool {
         .await
         .unwrap_or(false)
 }
+
+/// "Share .rnpf…": asks where to save, then writes `note_data` (a clean
+/// copy the frontend prepared: fresh id, view reset, private details left
+/// out) with the attachments it uses. The tab's own file is untouched.
+#[tauri::command]
+#[specta::specta]
+pub async fn share_note(
+    app: tauri::AppHandle,
+    assets: String,
+    note_data: NoteData,
+    preview: Option<String>,
+    file_name: String,
+) -> Option<String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = app
+            .dialog()
+            .file()
+            .add_filter("RedNotes Plus File", &["rnpf"])
+            .set_file_name(file_name)
+            .blocking_save_file()?;
+        let path = path.as_path()?;
+        if let Err(e) = app
+            .state::<AssetStore>()
+            .write_copy(&assets, path, &note_data, preview.as_deref())
+        {
+            display_error(e.into());
+            return None;
+        }
+        Some(path.to_string_lossy().into())
+    })
+    .await
+    .ok()
+    .flatten()
+}

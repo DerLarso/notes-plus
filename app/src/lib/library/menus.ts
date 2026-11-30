@@ -4,6 +4,7 @@ import {
   IconCopy,
   IconPin,
   IconPinnedOff,
+  IconShare,
   IconCursorText,
   IconExternalLink,
   IconFolderOpen,
@@ -42,9 +43,12 @@ export function notebookMenu(file: File, { external = false, recent = false } = 
       onSelect: () => setPinned(file.path, !pinned),
     },
   ];
-  const tail: MenuItem[] = recent
-    ? [{ label: "Remove from recent", icon: IconClockX, onSelect: () => removeRecent(file.path) }]
-    : [];
+  const tail: MenuItem[] = [
+    { label: "Share .rnpf…", icon: IconShare, onSelect: () => openForDialog(file, "share") },
+    ...(recent
+      ? [{ label: "Remove from recent", icon: IconClockX, onSelect: () => removeRecent(file.path) }]
+      : []),
+  ];
   if (external) {
     const items: MenuItem[] = [
       ...common,

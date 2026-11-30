@@ -16,7 +16,9 @@
 
 <input type="checkbox" {checked} {id} class="hidden" />
 
+<!-- type="button": inside a form a plain button submits it. -->
 <button
+  type="button"
   role="checkbox"
   aria-checked={checked}
   onclick={async () => {

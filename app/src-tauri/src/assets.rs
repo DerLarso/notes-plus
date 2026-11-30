@@ -275,6 +275,27 @@ impl AssetStore {
         Ok(())
     }
 
+    /// Writes `note` to `path` with the session's attachments, as `save`
+    /// does, but leaves the session as it is: its file stays the note's
+    /// file (a shared copy is not where the note lives). Only attachments
+    /// `note` uses are written, so a copy of some pages carries only theirs.
+    pub fn write_copy(
+        &self,
+        session: &str,
+        path: &Path,
+        note: &NoteData,
+        preview: Option<&str>,
+    ) -> Result<(), RnpfError> {
+        let slot = self.session(session)?;
+        let _io = slot.io.read().unwrap();
+        let s = slot.state.lock().unwrap();
+        let sources = AssetSources {
+            files: &s.cached,
+            archive: s.file.as_deref(),
+        };
+        Rnpf::create_from_data(path, note, preview, sources)
+    }
+
     /// Answers `rnasset://localhost/<session>/<asset id>`.
     pub fn respond(&self, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
         let path = request.uri().path().trim_start_matches('/');

@@ -5,9 +5,12 @@ import { fsStore, loadLibraryLists, loadNotebooks, pinnedStore } from "#lib/stat
 import { popupManager } from "#lib/state/popupManager.svelte.ts";
 import type { Tab } from "#lib/state/tab.svelte.ts";
 import { tabManager } from "#lib/state/tabManager.svelte.ts";
-import { commands, type File } from "#lib/tauri/bindings.ts";
+import { commands, type File, type NoteData } from "#lib/tauri/bindings.ts";
+import { notePreview } from "#lib/editor/render/page.ts";
+import { sessionAssets } from "#lib/editor/assets.ts";
 import { rebaseFolder } from "#lib/util/fileSystem.svelte.ts";
 import { normalizeTags } from "./tags";
+import { shareCopy, type ShareOptions } from "./share";
 
 /*
  * Notebook management from the dashboard. A notebook that is open in a tab
@@ -22,7 +25,8 @@ export const libraryDialog = $state<{
     | { kind: "move"; file: File }
     | { kind: "tags"; file: File }
     | { kind: "renameFolder"; folder: string }
-    | { kind: "saveToLibrary"; tab: Tab };
+    | { kind: "saveToLibrary"; tab: Tab }
+    | { kind: "share"; tab: Tab };
 }>({});
 
 const openTab = (path: string) => tabManager.tabs.find((t) => t.path === path);
@@ -95,6 +99,8 @@ export async function duplicateNotebook(file: File) {
   }
 }
 
+// --------------------------------------------------- pinned and recent
+
 /** Whether the notebook at `path` is pinned. */
 export function isPinned(path: string) {
   return pinnedStore.store.some((e) => e.file.path === path);
@@ -117,14 +123,14 @@ export async function clearRecent() {
   await loadLibraryLists();
 }
 
-// ---------------------------------------------------- external files
+// ------------------------------------------- external files and sharing
 
 /**
  * Opens a notebook (or finds its tab) and then a dialog about it: what
- * "Save to library…" does from a card, since it works on the note as it
- * is open.
+ * "Save to library…" and "Share .rnpf…" do from a card, since both work on
+ * the note as it is open.
  */
-export async function openForDialog(file: File, kind: "saveToLibrary") {
+export async function openForDialog(file: File, kind: "saveToLibrary" | "share") {
   let tab = openTab(file.path);
   if (!tab) {
     await openNotebook(file);
@@ -160,6 +166,23 @@ export async function saveToLibrary(
   tab.note.meta = before.meta;
   tab.path = before.path;
   return false;
+}
+
+/** "Share .rnpf…": asks where, then writes the clean copy. */
+export async function shareNotebook(tab: Tab, o: ShareOptions) {
+  const note = $state.snapshot(tab.note) as NoteData;
+  const fresh = (await commands.newNote()).state;
+  const now = String(Math.floor(Date.now() / 1000));
+  const copy = shareCopy(note, o, fresh, now);
+  if (copy.content.pages.length === 0) {
+    popupManager.add({ type: "warning", message: "Pick at least one page to share." });
+    return false;
+  }
+  const preview = await notePreview(copy, sessionAssets(tab.assets));
+  const name = `${copy.meta.title.replace(/[\\/:*?"<>|]+/g, "-").trim() || "Notebook"}.rnpf`;
+  const path = await commands.shareNote(tab.assets, copy, preview, name);
+  if (path) popupManager.add({ type: "success", message: `Shared copy saved to ${path}` });
+  return !!path;
 }
 
 export async function revealNotebook(file: File) {
