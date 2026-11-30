@@ -31,7 +31,7 @@
   import { blockBounds } from "#lib/editor/blocks.ts";
   import { formatPageRanges, parsePageRanges } from "#lib/editor/import/pageRanges.ts";
   import { groups } from "#lib/editor/sections.ts";
-  import { contentBounds, isInfinite, pageRect } from "#lib/editor/pageFormats.ts";
+  import { contentBounds, isInfinite, sheetBounds } from "#lib/editor/pageFormats.ts";
   import { lassoManager } from "#lib/editor/state/lassoManager.svelte.ts";
   import { contentManager } from "#lib/state/contentManager.svelte.ts";
   import { tabManager } from "#lib/state/tabManager.svelte.ts";
@@ -149,7 +149,7 @@
   }
 
   function anchor(): ContentBounds | null {
-    return page ? (pageRect(page) ?? contentBounds(page.layers)) : null;
+    return page ? (sheetBounds(page) ?? contentBounds(page.layers)) : null;
   }
 
   function addRegion() {

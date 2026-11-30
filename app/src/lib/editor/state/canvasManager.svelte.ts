@@ -11,7 +11,14 @@ import {
   type Point2D,
 } from "#lib/util/canvasBounds.ts";
 import { blockBounds, newId, pruneBlockCaches, type StrokeBlock } from "../blocks";
-import { isInfinite, pageExtent, pageRect } from "../pageFormats";
+import {
+  ENDLESS_GROW_MARGIN,
+  isEndless,
+  isFreeInfinite,
+  isInfinite,
+  pageExtent,
+  sheetBounds,
+} from "../pageFormats";
 import { drawBlocks } from "../render/draw";
 import { onPaint, requestRedraw } from "../render/scheduler";
 import {
@@ -233,6 +240,26 @@ class CanvasManager {
     return adaptInk(color, this.paperShown.background);
   }
 
+  /**
+   * The sheet bounds of the current page: fixed rect, grown vertical sheet
+   * for an endless page (growing live as strokes reach downward), or `null`
+   * for a 2D infinite canvas.
+   */
+  get sheet(): ContentBounds | null {
+    const page = contentManager.page;
+    if (!isEndless(page)) return sheetBounds(page);
+    let liveBottom = 0;
+    if (this.drawing) {
+      for (const p of this.points) if (p.y > liveBottom) liveBottom = p.y;
+      if (this.shapes) {
+        for (const s of this.shapes) {
+          for (const p of shapePoints(s)) if (p.y > liveBottom) liveBottom = p.y;
+        }
+      }
+    }
+    return sheetBounds(page, ENDLESS_GROW_MARGIN, true, liveBottom);
+  }
+
   /** The visible area in content space. */
   viewBounds(): ContentBounds {
     const tl = this.translateToRelative(0, 0);
@@ -244,7 +271,11 @@ class CanvasManager {
     const page = contentManager.page;
     const assets = contentManager.assets;
     const view = this.viewBounds();
-    const clip = pageRect(page);
+    const rawClip = this.sheet;
+    const clip =
+      rawClip && isEndless(page)
+        ? boundsFromRect(rawClip.min.x, rawClip.min.y, rawClip.width, Math.max(rawClip.height, view.max.y))
+        : rawClip;
 
     // The eraser only changes ink where it is: unless something else asked
     // for a full repaint this frame, redraw just that area of the layers it
@@ -501,15 +532,17 @@ class CanvasManager {
   }
 
   /**
-   * Keeps a fixed-size page from being panned out of sight. Infinite pages
-   * are left alone; "Fit" is the way back there.
+   * Keeps a fixed-size or endless vertical page from being panned out of
+   * sight. 2D infinite canvases are left alone; "Fit" is the way back there.
    */
   clampPan() {
     if (this.width === 0) return;
     const slots = this.column;
     if (slots) return this.#clampColumn(slots);
     const page = contentManager.page;
-    if (isInfinite(page) || this.width === 0) return;
+    if (isFreeInfinite(page) || this.width === 0) return;
+    const sheet = this.sheet;
+    if (!sheet) return;
 
     const z = contentManager.zoom;
     const keep = KEEP_VISIBLE / z;
@@ -517,16 +550,16 @@ class CanvasManager {
     const hy = this.height / 2 / z;
 
     // The content point at the centre of the screen is (-panX, -panY).
-    const cx = clamp(-contentManager.panX, keep - hx, page.width + hx - keep);
-    const cy = clamp(-contentManager.panY, keep - hy, page.height + hy - keep);
+    const cx = clamp(-contentManager.panX, keep - hx, sheet.width + hx - keep);
+    const cy = clamp(-contentManager.panY, keep - hy, sheet.height + hy - keep);
     contentManager.panX = -cx;
     contentManager.panY = -cy;
   }
 
   /**
-   * Fits the current page into the view: a tall page is fitted to the width
-   * and shown from the top, a wide one is shown whole. An infinite page is
-   * fitted to its content (or reset to the origin when empty).
+   * Fits the current page into the view: a tall or endless page is fitted to
+   * the width and shown from the top, a wide one is shown whole. A 2D infinite
+   * page is fitted to its content (or reset to the origin when empty).
    */
   fitPage() {
     if (this.width === 0 || this.height === 0) return;
@@ -543,12 +576,12 @@ class CanvasManager {
     const m = this.insets();
     const zoomW = (this.width - m.left - m.right) / r.width;
     const zoomH = (this.height - m.top - m.bottom) / r.height;
-    // Scroll mode always fits the width and starts at the top, like a PDF viewer.
-    const tall = !!this.column || (!isInfinite(page) && r.height > r.width && zoomW < zoomH * 2);
+    // Scroll mode and endless vertical pages always fit the width and start at the top.
+    const tall = !!this.column || isEndless(page) || (!isInfinite(page) && r.height > r.width && zoomW < zoomH * 2);
 
     const z = tall
       ? Math.min(zoomW, MAX_FIT_ZOOM)
-      : Math.min(zoomW, zoomH, isInfinite(page) ? 1 : MAX_FIT_ZOOM);
+      : Math.min(zoomW, zoomH, isFreeInfinite(page) ? 1 : MAX_FIT_ZOOM);
     // A view narrower than its margins (mid-layout) has no sensible fit;
     // the zoom limit would turn the negative result into 10 %.
     if (!(z > 0)) return;

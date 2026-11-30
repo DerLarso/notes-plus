@@ -4,7 +4,7 @@ import { assertNever, blockVisibleIn } from "../blocks";
 import { layoutText, textFont, TEXT_LINE_HEIGHT } from "../text";
 import { getImage } from "./images";
 import { PAGE_DATE } from "../pageDate";
-import { lineBand, paperGuides, paperTile } from "../paper";
+import { lineBand, paperGuides, paperLabels, paperTile } from "../paper";
 import { fillPath, strokePath } from "./strokes";
 import { strokeFill } from "../fills";
 
@@ -100,7 +100,7 @@ export function drawPaper(
   ctx.fillStyle = page.background_color;
   ctx.fillRect(area.min.x, area.min.y, area.width, area.height);
 
-  if (page.background_asset && page.width > 0) {
+  if (page.background_asset && page.width > 0 && page.height > 0) {
     const img = getImage(assets(page.background_asset));
     if (img) {
       if (invertBackground) ctx.filter = "invert(0.86) hue-rotate(180deg)";
@@ -119,11 +119,11 @@ export function drawPaper(
   }
 
   const tile = paperTile(page.pattern, page.pattern_scale);
-  if (!tile) return;
-  const line = 1 / zoom;
-  const tx0 = Math.floor(area.min.x / tile.width) * tile.width;
-  const ty0 = Math.floor(area.min.y / tile.height) * tile.height;
+  const guides = paperGuides(page, area.max.y);
+  const labels = paperLabels(page);
+  if (!tile && guides.length === 0 && labels.length === 0) return;
 
+  const line = 1 / zoom;
   ctx.save();
   ctx.beginPath();
   ctx.rect(area.min.x, area.min.y, area.width, area.height);
@@ -132,41 +132,53 @@ export function drawPaper(
   ctx.strokeStyle = page.pattern_color;
   ctx.lineWidth = line;
 
-  for (let ty = ty0; ty <= area.max.y; ty += tile.height) {
-    for (const r of tile.rules) ctx.fillRect(area.min.x, ty + r, area.width, line);
-    if (tile.lines.length) {
-      // Each tile draws its band of the lines, so none is drawn twice.
-      ctx.beginPath();
-      for (let tx = tx0 - tile.width; tx <= area.max.x + tile.width; tx += tile.width)
-        for (const l of tile.lines) {
-          const [x1, y1, x2, y2] = lineBand(l, 0, tile.height);
-          ctx.moveTo(tx + x1, ty + y1);
-          ctx.lineTo(tx + x2, ty + y2);
-        }
-      ctx.stroke();
-    }
-    if (tile.dots.length) {
-      const r = 1.5;
-      ctx.beginPath();
-      for (let tx = tx0; tx <= area.max.x; tx += tile.width)
-        for (const [dx, dy] of tile.dots) {
-          ctx.moveTo(tx + dx + r, ty + dy);
-          ctx.arc(tx + dx, ty + dy, r, 0, Math.PI * 2);
-        }
-      ctx.fill();
-    }
-  }
-  for (const c of tile.columns)
-    for (let tx = tx0; tx <= area.max.x; tx += tile.width) ctx.fillRect(tx + c, area.min.y, line, area.height);
+  if (tile) {
+    const tx0 = Math.floor(area.min.x / tile.width) * tile.width;
+    const ty0 = Math.floor(area.min.y / tile.height) * tile.height;
 
-  // Guides (Cornell, margin), stronger than the ruling.
-  for (const g of paperGuides(page)) {
+    for (let ty = ty0; ty <= area.max.y; ty += tile.height) {
+      for (const r of tile.rules) ctx.fillRect(area.min.x, ty + r, area.width, line);
+      if (tile.lines.length) {
+        // Each tile draws its band of the lines, so none is drawn twice.
+        ctx.beginPath();
+        for (let tx = tx0 - tile.width; tx <= area.max.x + tile.width; tx += tile.width)
+          for (const l of tile.lines) {
+            const [x1, y1, x2, y2] = lineBand(l, 0, tile.height);
+            ctx.moveTo(tx + x1, ty + y1);
+            ctx.lineTo(tx + x2, ty + y2);
+          }
+        ctx.stroke();
+      }
+      if (tile.dots.length) {
+        const r = 1.5;
+        ctx.beginPath();
+        for (let tx = tx0; tx <= area.max.x; tx += tile.width)
+          for (const [dx, dy] of tile.dots) {
+            ctx.moveTo(tx + dx + r, ty + dy);
+            ctx.arc(tx + dx, ty + dy, r, 0, Math.PI * 2);
+          }
+        ctx.fill();
+      }
+    }
+    for (const c of tile.columns)
+      for (let tx = tx0; tx <= area.max.x; tx += tile.width) ctx.fillRect(tx + c, area.min.y, line, area.height);
+  }
+
+  // Guides (Cornell, margin, weekly planner), stronger than the ruling.
+  for (const g of guides) {
     ctx.lineWidth = g.weight * line;
     ctx.strokeStyle = g.color ?? page.pattern_color;
     ctx.beginPath();
     ctx.moveTo(g.x1, g.y1);
     ctx.lineTo(g.x2, g.y2);
     ctx.stroke();
+  }
+  for (const l of labels) {
+    ctx.fillStyle = l.color ?? page.pattern_color;
+    ctx.font = `${l.bold ? "600 " : ""}${l.size}px sans-serif`;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
+    ctx.fillText(l.text, l.x, l.y);
   }
   ctx.restore();
 }

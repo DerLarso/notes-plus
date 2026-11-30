@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lineCopies, paperGuides, paperTile, SQRT3 } from "./paper";
+import { lineCopies, paperGuides, paperLabels, paperTile, SQRT3 } from "./paper";
 
 describe("paper patterns", () => {
   it("ruled patterns share the lines tile", () => {
@@ -38,5 +38,35 @@ describe("paper patterns", () => {
     expect(paperGuides({ ...a4, pattern: "Cornell" })).toHaveLength(2);
     expect(paperGuides({ width: -1, height: -1, pattern: "Cornell" })).toEqual([]);
     expect(paperGuides({ ...a4, pattern: "Lines" })).toEqual([]);
+  });
+
+  it("weekly planner builds day headers and grid guides for portrait and landscape", () => {
+    const portrait = { width: 1587, height: 2245, pattern: "Weekly" as const, pattern_scale: 48 };
+    expect(paperTile("Weekly", 48)).toBeNull();
+    const pLabels = paperLabels(portrait);
+    expect(pLabels.map((l) => l.text)).toEqual([
+      "Week",
+      "Monday",
+      "Tuesday",
+      "Wednesday",
+      "Thursday",
+      "Friday",
+      "Saturday",
+      "Sunday",
+      "Notes",
+    ]);
+    // Portrait is 2x4: Monday and Tuesday share row 0 (same y), Wednesday starts row 1.
+    expect(pLabels[1].y).toBe(pLabels[2].y);
+    expect(pLabels[3].y).toBeGreaterThan(pLabels[1].y);
+
+    const landscape = { width: 2245, height: 1587, pattern: "Weekly" as const, pattern_scale: 48 };
+    const lLabels = paperLabels(landscape);
+    // Landscape is 4x2: Monday..Thursday share row 0, Friday starts row 1.
+    expect(lLabels[1].y).toBe(lLabels[4].y);
+    expect(lLabels[5].y).toBeGreaterThan(lLabels[1].y);
+
+    expect(paperGuides(portrait).length).toBeGreaterThan(paperGuides({ ...portrait, pattern_scale: 0 }).length);
+    expect(paperGuides({ width: -1, height: -1, pattern: "Weekly" })).toEqual([]);
+    expect(paperLabels({ width: -1, height: -1, pattern: "Weekly" })).toEqual([]);
   });
 });

@@ -40,4 +40,4 @@ export type PresentMessage =
       shape: boolean;
     }
   | { kind: "laser"; strokes: LaserStroke[] }
-  | { kind: "state"; mode: ViewMode; blank: boolean };
+  | { kind: "state"; mode: ViewMode; blank: boolean; pageDates: boolean };

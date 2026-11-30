@@ -118,7 +118,7 @@
       <Switch
         id="page-dates"
         label="Show the date on pages"
-        description="Writes the day and time each page was added in its top right margin, to date your lectures. Also in exports and thumbnails. Pages from before this was recorded have no date."
+        description="Writes the day and time each page was added in its top right margin, to date your lectures. Also in exports, thumbnails and the presenter view. You can edit or set any page's date in Page setup."
         checked={settingsStore.store.page_dates}
         onChange={(v) => updateSettings({ page_dates: v })}
       />
@@ -181,6 +181,13 @@
         description="Saves open notes a moment after you stop writing. New notes are saved into your notebooks folder. Turn this off to save only with Ctrl+S or the save button on the tab."
         checked={settingsStore.store.autosave}
         onChange={(v) => updateSettings({ autosave: v })}
+      />
+      <Switch
+        id="prompt-save-external"
+        label="Offer to save external notebooks to the library"
+        description="When you open a .rnpf file from outside your library (e.g. Downloads, drag and drop, or Open with), open the “Save to library…” dialog right away. Off: show a banner in the editor instead."
+        checked={settingsStore.store.prompt_save_external}
+        onChange={(v) => updateSettings({ prompt_save_external: v })}
       />
     </div>
   </div>

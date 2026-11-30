@@ -6,7 +6,7 @@ import { contentManager } from "#lib/state/contentManager.svelte.ts";
 import { popupManager } from "#lib/state/popupManager.svelte.ts";
 import { tabManager } from "#lib/state/tabManager.svelte.ts";
 import { newId } from "../blocks";
-import { pageRect } from "../pageFormats";
+import { isEndless, pageRect } from "../pageFormats";
 import type { Point2D } from "#lib/util/canvasBounds.ts";
 
 /** Longest edge, in pixels, an inserted image is stored at. */
@@ -84,10 +84,10 @@ export async function insertImageFile(file: File, at?: Point2D) {
   if (!asset || tabManager.tab !== tab) return;
 
   const view = canvasManager.viewBounds();
-  const page = pageRect(contentManager.page);
-  const area = page ?? view;
-  const maxW = Math.min(area.width, view.width) * 0.6;
-  const maxH = Math.min(area.height, view.height) * 0.6;
+  const cur = contentManager.page;
+  const page = pageRect(cur);
+  const maxW = Math.min(page?.width ?? (isEndless(cur) ? cur.width : view.width), view.width) * 0.6;
+  const maxH = Math.min(page?.height ?? view.height, view.height) * 0.6;
   const scale = Math.min(1, maxW / image.w, maxH / image.h);
   const width = image.w * scale;
   const height = image.h * scale;

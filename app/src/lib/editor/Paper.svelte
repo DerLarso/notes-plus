@@ -1,17 +1,16 @@
 <script lang="ts">
   import { contentManager } from "#lib/state/contentManager.svelte.ts";
   import { canvasManager } from "./state/canvasManager.svelte";
-  import { pageRect } from "./pageFormats";
   import { PAGE_DATE, pageDateLabel } from "./pageDate";
-  import { dotCopies, lineCopies, paperGuides, paperTile } from "./paper";
+  import { dotCopies, lineCopies, paperGuides, paperLabels, paperTile } from "./paper";
   import { settingsStore } from "#lib/state/settingsStore.svelte.ts";
 
   /*
    * The sheet under the ink: paper colour, imported PDF page, and ruling.
    * Drawn as SVG in content coordinates (the viewBox follows pan/zoom), so
    * the ruling stays locked to the page while the browser does the tiling.
-   * A fixed page sits on a darker "desk" with a shadow; an infinite page is
-   * paper everywhere.
+   * Fixed and endless vertical pages sit on a darker "desk" with a shadow; a
+   * 2D infinite page is paper everywhere.
    */
 
   const uid = $props.id();
@@ -19,7 +18,7 @@
   /** Paper colours as shown: "Dark pages" shows light paper dark. */
   const shown = $derived(canvasManager.paperShown);
   const dateLabel = $derived(settingsStore.store.page_dates ? pageDateLabel(page) : undefined);
-  const rect = $derived(pageRect(page));
+  const rect = $derived(canvasManager.sheet);
   const view = $derived(canvasManager.viewBounds());
   const area = $derived(rect ?? view);
   const zoom = $derived(contentManager.zoom);
@@ -27,7 +26,9 @@
   /** One screen pixel, in content units. */
   const px = $derived(1 / zoom);
   const background = $derived(
-    page.background_asset ? contentManager.assets(page.background_asset) : undefined,
+    page.background_asset && page.width > 0 && page.height > 0
+      ? contentManager.assets(page.background_asset)
+      : undefined,
   );
   const screen = $derived(
     rect
@@ -99,7 +100,7 @@
       fill="url(#paper-{uid})"
     />
   {/if}
-  {#each paperGuides(page) as g, i (i)}
+  {#each paperGuides(page, rect?.height) as g, i (i)}
     <line
       x1={g.x1}
       y1={g.y1}
@@ -108,6 +109,18 @@
       stroke={g.color ?? shown.pattern}
       stroke-width={g.weight * px}
     />
+  {/each}
+  {#each paperLabels(page) as l, i (i)}
+    <text
+      x={l.x}
+      y={l.y}
+      font-size={l.size}
+      font-weight={l.bold ? 600 : 400}
+      font-family="sans-serif"
+      fill={l.color ?? shown.pattern}
+    >
+      {l.text}
+    </text>
   {/each}
   {#if dateLabel && rect}
     <text

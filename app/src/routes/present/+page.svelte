@@ -2,7 +2,8 @@
   import { emitTo, listen } from "@tauri-apps/api/event";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { onMount } from "svelte";
-  import { pageRect } from "#lib/editor/pageFormats.ts";
+  import { endlessBounds, isEndless, pageRect } from "#lib/editor/pageFormats.ts";
+  import { pageDateLabel } from "#lib/editor/pageDate.ts";
   import { drawBlocks, drawPaper } from "#lib/editor/render/draw.ts";
   import { adaptInk } from "#lib/editor/inkColor.ts";
   import { loadImage } from "#lib/editor/render/images.ts";
@@ -39,6 +40,7 @@
   let laser: LaserStroke[] = [];
   let mode: ViewMode = "fit";
   let blank = $state(false);
+  let pageDates = false;
 
   let frame = 0;
   function redraw() {
@@ -84,12 +86,15 @@
     ctx.scale(k, k);
     ctx.translate(-(area.min.x + area.width / 2), -(area.min.y + area.height / 2));
 
-    // Paper only on the sheet (or everywhere on an infinite page).
-    const sheet = pageRect(page);
+    // Paper only on the sheet (or everywhere on a 2D infinite canvas).
     const cx = area.min.x + area.width / 2;
     const cy = area.min.y + area.height / 2;
     const visible = boundsFromRect(cx - W / k / 2, cy - H / k / 2, W / k, H / k);
-    drawPaper(ctx, page, sheet ?? visible, assets, k);
+    const sheet = isEndless(page)
+      ? boundsFromRect(0, 0, page.width, Math.max(visible.max.y, endlessBounds(page, 24).max.y))
+      : pageRect(page);
+    const dateLabel = pageDates ? pageDateLabel(page) : undefined;
+    drawPaper(ctx, page, sheet ?? visible, assets, k, dateLabel);
 
     ctx.save();
     if (sheet) {
@@ -153,6 +158,7 @@
       case "state":
         mode = msg.mode;
         blank = msg.blank;
+        pageDates = msg.pageDates;
         break;
     }
     redraw();

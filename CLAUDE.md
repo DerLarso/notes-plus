@@ -88,9 +88,9 @@ A zip archive (`common/src/io/archive.rs`) containing `meta`, `data`, `state`,
 (what search reads, written on every save; absent in older files), and an
 optional `preview` (PNG of the first page, rewritten on every save, read by the
 file browser; absent in older files, which show an icon). Current
-version is **7** (v5 added page ids and sections; v6 the paper patterns
-Isometric, Staff, Cornell and Margin; v7 shape fills; v6 and v7 with no
-data change). `common/src/io/migrate.rs` upgrades older `data` JSON step by
+version is **8** (v5 added page ids and sections; v6 the paper patterns
+Isometric, Staff, Cornell and Margin; v7 shape fills; v8 the Weekly planner
+pattern; v6–v8 with no data change). `common/src/io/migrate.rs` upgrades older `data` JSON step by
 step before deserializing; to change the format, bump `CURRENT_VERSION` and add
 a `vN_to_vN+1`.
 
@@ -233,9 +233,12 @@ done and how it was built.
 ### Pages
 
 A note is a list of pages. Each page has a format (A4 default; A5, Letter,
-16:9, 4:3, Square, or Infinite) recognised from its width/height
-(`lib/editor/pageFormats.ts`). Fixed pages are drawn as a sheet on a desk, ink
-is clipped to the sheet, and panning is clamped so the sheet cannot be lost.
+16:9, 4:3, Square, Endless, or Infinite) recognised from its width/height
+(`lib/editor/pageFormats.ts`). Fixed pages (`width > 0, height > 0`) are drawn
+as a sheet on a desk, ink is clipped to the sheet, and panning is clamped so
+the sheet cannot be lost. Endless pages (`width > 0, height = -1`, OneNote
+style) have a fixed portrait or landscape width and grow downward as content
+is added; Infinite pages (`-1 × -1`) grow in every direction.
 
 ### Tier 1 — blockers for real classroom use
 
@@ -243,7 +246,6 @@ is clipped to the sheet, and panning is clamped so the sheet cannot be lost.
 - [x] **Text blocks.** Text tool, textarea overlay, wrap shared with the canvas.
 - [x] **Images and attachments.** Toolbar, paste, or drag and drop from the
       file manager (`import/drop.ts`); stored as archive assets.
-      Missing: resizing (needs selection scaling, see Tier 2).
 - [x] **PDF import + annotation.** A dialog (`import/PdfImportDialog.svelte`)
       shows page thumbnails; pick pages by tapping or ranges ("1-3, 7"), then
       insert them as new pages (PDF page as background; after the current page
@@ -280,9 +282,9 @@ is clipped to the sheet, and panning is clamped so the sheet cannot be lost.
       fn)` applies one as an undo step and stays on the same page. A run
       split in two becomes two sections (`splitRepeats`). Folding is view
       state (`State.collapsed_sections`), not an undo step.
-- [x] Scroll mode for fixed pages (`scrollLayout.ts`, `ScrollPages.svelte`):
-      the current page is live, the others are images; see "Scroll mode"
-      below. One endlessly growing page is still missing.
+- [x] Scroll mode for fixed pages (`scrollLayout.ts`, `ScrollPages.svelte`)
+      and Endless vertical pages (`width > 0, height = -1`, `pageFormats.ts`):
+      see "Scroll mode" below.
 - [x] Pen presets (saved colour + width, one-tap switch)
 - [x] Search across notes: Ctrl+K "In notes" (`common::io::search`, a `text`
       entry per file, cached in `src-tauri/src/search.rs`); tags: notebook
@@ -344,8 +346,7 @@ display role / Android `Presentation`).
 - [ ] Audio recording synced to strokes (tap a stroke, hear that moment)
 - [ ] Mobile/tablet builds
 - [ ] Sync (folder-based may be enough, given the file format)
-- [x] Templates: margin, Cornell, isometric, staff paper (`paper.ts`);
-      a weekly planner is still missing
+- [x] Templates: margin, Cornell, isometric, staff and weekly planner (`paper.ts`)
 - [ ] LaTeX blocks, shape/handwriting recognition
 - [ ] Note linking and backlinks, custom themes
 
@@ -377,7 +378,8 @@ an archive and works for files outside the library. Opening or saving any
 note puts it at the top of the recent list (in Rust, `touch_recent`); the
 lists are resolved with `index_file` when the dashboard loads and missing
 files drop out. `OpenData.is_external` marks a note outside the notebooks
-folder: the editor shows a "Save to library…" banner, which saves it into
+folder: the editor shows a "Save to library…" banner (or opens the dialog
+automatically with `prompt_save_external`), which saves it into
 the library under a fresh id (`saveToLibrary`, the original stays).
 "Share .rnpf…" writes a clean copy (`library/share.ts`) with
 `AssetStore::write_copy`, which leaves the tab's own file alone. Export's
@@ -386,7 +388,10 @@ Copy and the lasso menu's "Copy as image" go through `arboard`
 Linux the app serves what it copied).
 
 The file browser drags with pointer events (`library/dragDrop.svelte.ts`):
-drop targets carry `data-drop-folder`, folder cards also `data-spring`.
+drop targets carry `data-drop-folder`, folder cards also `data-spring`, and
+custom-ordered notebooks carry `data-notebook-index` (manual order per folder
+stored under `folderOrder` in `data.json`, rebased on folder rename). Multi-select
+mode (or Ctrl/Shift-click) lets several notebooks be moved or reordered at once.
 
 ## File problems
 

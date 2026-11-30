@@ -87,4 +87,17 @@ describe("areaToSvg", () => {
     expect(svg).toContain('href="data:image/png;x=&quot;y&quot;&amp;z"');
     expect(svg).toContain(">28 Nov</text>");
   });
+
+  test("renders weekly planner labels and handles endless vertical pages", () => {
+    const weekly: Page = { ...page, pattern: "Weekly" };
+    const weeklySvg = areaToSvg(weekly, () => undefined, boundsFromRect(0, 0, 794, 1123));
+    expect(weeklySvg).toContain(">Monday</text>");
+    expect(weeklySvg).toContain(">Notes</text>");
+    expect(weeklySvg).not.toContain("url(#paper)");
+
+    const endless: Page = { ...page, width: 1587, height: -1, pattern: "Margin" };
+    const endlessSvg = areaToSvg(endless, () => undefined, boundsFromRect(0, 0, 1587, 3000));
+    expect(endlessSvg).toContain('clip-path="url(#sheet)"');
+    expect(endlessSvg).toContain('y2="3000"');
+  });
 });

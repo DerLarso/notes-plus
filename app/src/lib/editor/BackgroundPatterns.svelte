@@ -16,8 +16,8 @@
 
   const id = $props.id();
   const tile = $derived(paperTile(pattern, scale));
-  /** Guides as percentages of the preview (a page of 1000 x 1000). */
-  const guides = $derived(paperGuides({ pattern, width: 1000, height: 1000 }));
+  /** Guides as percentages of the preview (a page of 1000 x 1000; no fine rules in the tiny preview). */
+  const guides = $derived(paperGuides({ pattern, width: 1000, height: 1000, pattern_scale: 0 }));
 </script>
 
 <svg width="100%" height="100%">

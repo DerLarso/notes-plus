@@ -17,7 +17,7 @@
   import { contentManager } from "#lib/state/contentManager.svelte.ts";
   import { overlayManager } from "#lib/state/overlayManager.svelte.ts";
   import { canvasManager } from "./state/canvasManager.svelte";
-  import { isInfinite } from "./pageFormats";
+  import { isFreeInfinite } from "./pageFormats";
   import PresenterBar from "#lib/present/PresenterBar.svelte";
 
   const btn =
@@ -140,8 +140,8 @@
   <button
     class={btn}
     onclick={() => canvasManager.fitPage()}
-    aria-label={isInfinite(contentManager.page) ? "Fit to content" : "Fit page"}
-    title={isInfinite(contentManager.page) ? "Fit to content (Ctrl+0)" : "Fit page (Ctrl+0)"}
+    aria-label={isFreeInfinite(contentManager.page) ? "Fit to content" : "Fit page"}
+    title={isFreeInfinite(contentManager.page) ? "Fit to content (Ctrl+0)" : "Fit page (Ctrl+0)"}
   >
     <IconFocus2 size={20} />
   </button>
@@ -189,7 +189,7 @@
       ? contentManager.scroll
         ? "Show one page at a time"
         : "Scroll through the pages, one below the other"
-      : "Scrolling needs pages of a fixed size (this note has an infinite one)"}
+      : "Scrolling through pages needs fixed-size pages (this note has an endless or infinite page)"}
   >
     <IconLayoutRows size={20} />
   </button>

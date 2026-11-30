@@ -1,7 +1,7 @@
 import { encodeCanvas } from "#lib/util/encode.ts";
 import type { NoteData, Page } from "#lib/tauri/bindings.ts";
 import { boundsFromRect, padBounds, type ContentBounds } from "#lib/util/canvasBounds.ts";
-import { contentBounds, pageRect } from "../pageFormats";
+import { contentBounds, endlessBounds, endlessMinHeight, isEndless, pageRect } from "../pageFormats";
 import { drawBlocks, drawPaper, type Assets } from "./draw";
 import { adaptInk } from "../inkColor";
 import { loadImage } from "./images";
@@ -13,10 +13,11 @@ const CONTENT_MARGIN = 24;
 
 /**
  * The area of a page that gets rendered: the sheet for a fixed page, the
- * drawing plus a margin for an infinite one, or `null` for an empty
- * infinite page.
+ * grown vertical sheet for an endless page, the drawing plus a margin for
+ * a 2D infinite one, or `null` for an empty 2D infinite page.
  */
 export function pageArea(page: Page): ContentBounds | null {
+  if (isEndless(page)) return endlessBounds(page, CONTENT_MARGIN);
   const rect = pageRect(page);
   if (rect) return rect;
   const content = contentBounds(page.layers);
@@ -83,8 +84,10 @@ export async function renderArea(
   ctx.scale(kx, ky);
   ctx.translate(-area.min.x, -area.min.y);
 
-  // On a fixed page there is no paper beyond the sheet's edge.
-  const sheet = pageRect(page);
+  // On a fixed or endless page there is no paper beyond the sheet's edge.
+  const sheet = isEndless(page)
+    ? boundsFromRect(0, 0, page.width, Math.max(area.max.y, endlessMinHeight(page.width)))
+    : pageRect(page);
   const paperArea = sheet ? intersect(area, sheet) : area;
   const date = settingsStore.store.page_dates ? pageDateLabel(page) : undefined;
   if (paper && paperArea) drawPaper(ctx, page, paperArea, assets, Math.min(kx, ky), date, invertBackground);
@@ -114,8 +117,14 @@ export async function renderPage(
   assets: Assets,
   { scale, maxSize, invertBackground }: RenderOptions = {},
 ): Promise<HTMLCanvasElement | null> {
-  const area = pageArea(page);
+  let area = pageArea(page);
   if (!area) return null;
+
+  // For thumbnails/previews (`maxSize`), keep very tall endless pages legible
+  // by showing their top portion instead of shrinking width to a sliver.
+  if (maxSize && isEndless(page) && area.height > area.width * 2) {
+    area = boundsFromRect(area.min.x, area.min.y, area.width, area.width * 2);
+  }
 
   const k = maxSize ? maxSize / Math.max(area.width, area.height) : (scale ?? 1);
   return renderArea(page, assets, area, {

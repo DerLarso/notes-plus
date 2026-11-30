@@ -13,7 +13,7 @@ use serde_json::{Map, Value, json};
 
 use crate::io::archive::RnpfError;
 
-pub const CURRENT_VERSION: u32 = 7;
+pub const CURRENT_VERSION: u32 = 8;
 /// The oldest version that can still be upgraded.
 pub const OLDEST_SUPPORTED_VERSION: u32 = 2;
 
@@ -38,6 +38,7 @@ pub fn migrate_content(mut content: Value, from: u32) -> Result<Value, RnpfError
             4 => v4_to_v5(content)?,
             5 => v5_to_v6(content),
             6 => v6_to_v7(content),
+            7 => v7_to_v8(content),
             _ => return Err(RnpfError::InvalidVersion),
         };
         version += 1;
@@ -129,6 +130,13 @@ fn v6_to_v7(content: Value) -> Value {
     content
 }
 
+/// v7 -> v8: weekly planner paper template (`BackgroundPattern::Weekly`).
+/// Nothing to rewrite: v7 data is valid v8. The bump keeps older builds from
+/// failing on a pattern they do not know.
+fn v7_to_v8(content: Value) -> Value {
+    content
+}
+
 fn retag_block(block: Value) -> Result<Value, RnpfError> {
     let Value::Object(outer) = block else {
         return Err(RnpfError::InvalidFile);
@@ -163,6 +171,7 @@ mod tests {
         assert_eq!(parse_version("4").unwrap(), 4);
         assert_eq!(parse_version("5").unwrap(), 5);
         assert_eq!(parse_version("7").unwrap(), 7);
+        assert_eq!(parse_version("8").unwrap(), 8);
         assert!(parse_version("1").is_err());
         assert!(matches!(parse_version("99"), Err(RnpfError::NewerVersion(99))));
         assert!(parse_version("abc").is_err());
@@ -249,5 +258,20 @@ mod tests {
         assert_eq!(s.fill_opacity, Some(0.2));
         let back = serde_json::to_value(s).unwrap();
         assert_eq!(back["fill"], "#89b4fa");
+    }
+
+    #[test]
+    fn weekly_pattern_round_trips() {
+        let v8 = json!({ "pages": [{
+            "id": "p", "section": null, "pattern": "Weekly", "pattern_scale": 48,
+            "width": 1587.0, "height": 2245.0, "background_color": "#ffffff",
+            "pattern_color": "#dddddd", "name": "Page 1", "regions": [],
+            "layers": []
+        }] });
+        let content: Content = serde_json::from_value(migrate_content(v8, 8).unwrap()).unwrap();
+        assert!(matches!(
+            content.pages[0].pattern,
+            Some(crate::structs::data::BackgroundPattern::Weekly)
+        ));
     }
 }

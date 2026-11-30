@@ -205,10 +205,12 @@ export async function importPdfPages(
   // On this page: images stacked downwards from the top of the view,
   // shrunk to fit the sheet (or the view on an infinite page).
   const view = canvasManager.viewBounds();
-  const sheet = pageRect(contentManager.page);
-  const maxWidth = (sheet ? sheet.width : view.width * 0.8) - (sheet ? MARGIN * 2 : 0);
-  const centreX = sheet ? sheet.min.x + sheet.width / 2 : view.min.x + view.width / 2;
-  let y = Math.max(view.min.y + MARGIN, sheet ? sheet.min.y + MARGIN : -Infinity);
+  const cur = contentManager.page;
+  const sheet = pageRect(cur);
+  const hasWidth = cur.width > 0;
+  const maxWidth = (hasWidth ? cur.width : view.width * 0.8) - (hasWidth ? MARGIN * 2 : 0);
+  const centreX = hasWidth ? cur.width / 2 : view.min.x + view.width / 2;
+  let y = Math.max(view.min.y + MARGIN, sheet || hasWidth ? MARGIN : -Infinity);
 
   const blocks: Block[] = rendered.map((r) => {
     const k = Math.min(1, maxWidth / r.width);

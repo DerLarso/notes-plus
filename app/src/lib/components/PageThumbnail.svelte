@@ -39,7 +39,7 @@
   /** Rendered only once scrolled near the view: a 200-slide deck would
    *  otherwise decode every slide the moment the panel opens. */
   let near = $state(false);
-  const ratio = $derived(page.width > 0 ? page.width / page.height : 1);
+  const ratio = $derived(page.width > 0 ? (page.height > 0 ? page.width / page.height : 1 / Math.SQRT2) : 1);
 
   function observe(node: HTMLElement) {
     const io = new IntersectionObserver(

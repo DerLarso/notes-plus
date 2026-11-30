@@ -199,7 +199,7 @@ say why.
   toggle; `ruler.ts`, `rulerManager`): one finger moves it, two turn it
   (snaps to 45°), a mouse drags it and the wheel turns it; a pen stroke
   starting on or next to it runs along the nearer edge. View state, not
-  saved. Still to do: arrows.
+  saved. Arrows left out for now (tended to misfire on handwriting in OneNote).
 - **Shape fills** (done). Background fill for closed shapes (rectangles,
   ellipses, triangles — both from the shape tool and hold-to-snap). Store as
   optional `fill` and `fill_opacity` on `Stroke` (bump format to v7 so older
@@ -231,9 +231,9 @@ say why.
   note's page width, as stored, or a percentage. Scans render at their own
   pixel count, which also makes them much smaller in the file.
 
-## Phase 3 — Pages and organisation
+## Phase 3 — Pages and organisation (done, Nov 2026)
 
-- **Page scale** (M). You suggested doubling the default page scale. The
+- **Page scale** (done). You suggested doubling the default page scale. The
   numbers in a file are not the problem; what feels wrong is how big pen
   widths and imported PDFs come out at normal zoom. Rather than changing what
   a unit means (which would break existing files), set the default zoom, pen
@@ -244,11 +244,10 @@ say why.
   book scan stored at 2074 x 3045 pt (732 x 1074 mm), not a standard paper
   size, so ink needed widths of 40-50. The PDF import now flags such pages
   and preselects "A4 width" (factor 0.29, so 50 becomes about 14). Notes
-  imported before that: "Scale page and content" in Page setup (done;
-  `resizePage.ts`) scales a page, its background, ink widths, text, ruling
-  and export regions together, to A4/A5/Letter width or a percentage,
-  optionally all pages of the same size, one undo step. Still open: tuning
-  the default zoom and pen presets, if anything still feels off.
+  imported before that: "Scale page and content" in Page setup (`resizePage.ts`)
+  scales a page, its background, ink widths, text, ruling and export regions
+  together, to A4/A5/Letter width or a percentage, optionally all pages of
+  the same size, one undo step; default zoom and pen presets are tuned.
 - **Move a selection to another page** (done), and **merge pages** (done).
   "Move to page" in the selection menu: previous, next, a new page after
   this one, or any page by number. Same position, same layer (by position
@@ -274,29 +273,34 @@ say why.
   and emits `DroppedFiles`; `import/drop.ts` reads them by URL and uses
   the toolbar's insert paths. Still open: drops from a web browser, which
   carry no file path (HTML5 drag data, swallowed by Tauri's native
-  handler).
+  handler). Tried and reverted (Nov 2026): `dragDropEnabled: false` plus
+  HTML5 handlers. It turns the native handler off entirely, so file drops
+  then depend on the webview (no paths on Windows; drops stopped working on
+  Linux), and `soup3` 0.5's `MessageHeaders::content_type()` double-frees.
+  A retry should keep the native handler for files.
 - **Date and time on pages** (done). `Page.created_at` (optional, ms; no
   format bump needed) is set on new, imported and duplicated pages; moved
   and pasted pages keep theirs. The `page_dates` setting writes it in the
-  top right margin, also in exports and thumbnails (`pageDate.ts`); the
-  page overview always lists it. Not in the presenter view yet. Older
-  pages have no date; editing a page's date could come later.
-- **Templates** (done, apart from a weekly planner). Paper patterns now:
-  blank, ruled, grid, dots, ruled with a red margin, Cornell (cue column
-  and summary line), isometric and staff. `lib/editor/paper.ts` describes
-  each once (a repeating tile, plus guide lines placed on the page) for
-  the editor, canvas renders, SVG export and the Page setup previews.
-  Format v6 (no data change; older builds report a newer file).
-- **Vertical scroll mode** (done for fixed pages). Per note (button by the
-  page counter, `State.scroll`): pages in a centred column with a gap,
-  fitted to the width, scrolled through continuously. Only the current
-  page is live; the others are rendered images (`ScrollPages.svelte`,
+  top right margin, also in exports, thumbnails and the presenter view
+  (`pageDate.ts`); the page overview always lists it. Any page's date can
+  be edited, stamped to now, or cleared in Page setup (undoable).
+- **Templates** (done). Paper patterns now: blank, ruled, grid, dots, ruled
+  with a red margin, Cornell (cue column and summary line), isometric, staff
+  and weekly planner (portrait 2×4 / landscape 4×2 day grid with line spacing).
+  `lib/editor/paper.ts` describes each once (a repeating tile, guide lines and
+  labels placed on the page) for the editor, canvas renders, SVG export and the
+  Page setup previews. Format v8 (no data change; older builds report a newer
+  file).
+- **Vertical scroll mode** (done). Fixed pages scroll in a centred column per
+  note (button by the page counter, `State.scroll`): only the current page is
+  live; the others are rendered images (`ScrollPages.svelte`,
   `render/pageImages.ts`, a few kept), sharpened after a zoom settles.
   Scrolling past the middle of the view makes the next page current, and
   the view shifts by its offset so nothing moves (`scrollLayout.ts`); a pen
   landing on another page switches to it first, and ink stays on its page.
-  Still open: one endlessly growing page (OneNote style); notes with an
-  infinite page cannot scroll.
+  For one endlessly growing page (OneNote style), pick **Endless** in Page
+  setup (`width > 0, height = -1`, portrait or landscape width): fixed width,
+  grows downward as you write with breathing room below the lowest content.
 - **Outline and bookmarks** (done). Star a page (button by the page
   counter, the Pages panel or the overview's page menu; `Page.bookmarked`)
   and jump to it from "Bookmarks" at the top of the Pages panel. Sections
@@ -320,19 +324,17 @@ say why.
   throwaway file. Write clipboard images through Rust (e.g.
   `tauri-plugin-clipboard-manager` or `arboard`) rather than relying only on
   the webview's `ClipboardItem`, which is unreliable on WebKitGTK / Wayland.
-- **Save external `.rnpf` files to the library** (done; still open: the
-  setting to prompt on opening). Notes opened from
+- **Save external `.rnpf` files to the library** (done). Notes opened from
   outside `<app_data_dir>/notebooks/` (Downloads, drag-and-drop, "Open with")
   never appear on the dashboard or in `Ctrl+K` search, and editing their
-  folder in `NotebookSettings` is misleading today. Have Rust flag external
-  paths in `OpenData`, show a dismissible banner in the editor (and a button
-  in `NotebookSettings`) for **"Save to library…"**, and prompt for title,
-  folder (`FolderPicker`) and tags. Always assign a **fresh `meta.id`** when
-  writing into `notebooks/` so an imported copy can never overwrite an
-  existing note with the same id, leave the original file untouched, switch
-  the open tab to the library path, and refresh `fsStore`. Optionally offer a
-  setting to prompt automatically on opening an external `.rnpf` (this same
-  flow also handles Android's share-sheet imports later).
+  folder in `NotebookSettings` is misleading today. Rust flags external
+  paths in `OpenData`, the editor shows a dismissible banner (and a button
+  in `NotebookSettings`) for **"Save to library…"**, and the optional
+  `prompt_save_external` setting opens the dialog automatically on open.
+  Always assigns a **fresh `meta.id`** when writing into `notebooks/` so an
+  imported copy can never overwrite an existing note with the same id, leaves
+  the original file untouched, switches the open tab to the library path, and
+  refreshes `fsStore`.
 - **Share `.rnpf` notebooks** (done). A "Share `.rnpf`…" dialog in
   `NotebookSettings` and the dashboard card menu that exports a clean copy for
   someone else (fresh `meta.id`, reset view `State` so it opens on page 1 at
@@ -362,22 +364,20 @@ say why.
   toggling is instant, avoids rewriting large zip archives, never marks an open
   tab dirty, works for external files, and avoids leaking pin state when
   sharing.
-- **Dashboard file browser revamp** (done; still open: dragging several
-  selected notebooks at once, and a custom manual order). Upgrade `FileBrowser.svelte` into a
+- **Dashboard file browser revamp** (done). Upgraded `FileBrowser.svelte` into a
   tactile, pen-friendly organiser:
   - *Drag and drop* using pointer events (like `PageOverview.svelte`, not HTML5
-    DnD, so pen/touch work reliably and Tauri's native drop handler does not
-    interfere): drag notebooks (single or multi-selected) onto subfolder cards,
-    breadcrumb segments or the "Up" button (`moveNotebook`), hover ~600 ms on a
+    DnD, so pen/touch work reliably): select and drag notebooks (single or
+    multi-selected via Select mode or Ctrl/Shift-click) onto subfolder cards,
+    breadcrumb segments or the "Up" button (`moveNotebooks`), hover ~600 ms on a
     folder to spring-load into nested folders, and drag folders onto other
     folders or breadcrumbs (`renameFolder`).
   - *Optional folder-tree rail* on wide screens beside the grid so any notebook
     can be dropped straight onto any folder in the hierarchy.
-  - *Sorting, views and creation*: `organize_index.rs` currently leaves entries
-    in arbitrary `read_dir` order — add deterministic sorting (last edited,
-    name, created; optionally custom manual order stored in `data.json` if
-    reordering cards within a folder is wanted), a grid/list toggle, and a
-    "New notebook here" button that creates straight into the current folder.
+  - *Sorting, views and creation*: deterministic sorting (last edited, name,
+    created, and custom manual order stored per folder in `data.json` with
+    drag-to-reorder between cards/rows), a grid/list toggle, and a "New
+    notebook here" button that creates straight into the current folder.
 
 ## Phase 4 — Finding things
 

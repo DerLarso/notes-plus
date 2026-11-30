@@ -22,6 +22,7 @@ export type PageProps = Partial<
     | "background_color"
     | "name"
     | "bookmarked"
+    | "created_at"
   >
 >;
 

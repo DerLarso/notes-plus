@@ -103,6 +103,8 @@ pub enum BackgroundPattern {
     Cornell,
     /// Ruled, with a red margin line on the left.
     Margin,
+    /// Weekly planner: seven day boxes plus a notes box (since format v8).
+    Weekly,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]

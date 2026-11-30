@@ -3,6 +3,8 @@
   import {
     detectFormat,
     formatSize,
+    isEndless,
+    isFreeInfinite,
     isInfinite,
     PAGE_FORMATS,
     type Orientation,
@@ -19,6 +21,7 @@
     IconStack2,
     IconTrash,
   } from "@tabler/icons-svelte";
+  import DatePicker from "./DatePicker.svelte";
   import Input from "./Input.svelte";
   import Overlay from "./Overlay.svelte";
   import ColorInput from "./ColorInput.svelte";
@@ -65,6 +68,7 @@
     { id: "Cornell", label: "Cornell" },
     { id: "Isometric", label: "Isometric" },
     { id: "Staff", label: "Staff" },
+    { id: "Weekly", label: "Weekly" },
   ];
 
   /** Line spacing while its slider is being dragged; applied on release. */
@@ -103,9 +107,11 @@
   /** Width/height of the little format icon, max 28px. */
   function icon(f: PageFormat) {
     if (!f.size) return null;
-    const { width, height } = formatSize(f, f.prefers);
+    const { width, height } = f.endless
+      ? f.size
+      : formatSize(f, f.prefers);
     const k = 28 / Math.max(width, height);
-    return { w: width * k, h: height * k };
+    return { w: width * k, h: height * k, endless: !!f.endless };
   }
 
   // Scaling the page together with its content (see resizePage.ts).
@@ -141,6 +147,11 @@
   $effect(() => {
     if (page) pageName = page.name;
   });
+
+  function setDate(next: number | null) {
+    if (!page || next === (page.created_at ?? null)) return;
+    contentManager.setPageProps(pageIndex, { created_at: next }, next === null ? "Clear page date" : "Change page date");
+  }
 </script>
 
 {#if page}
@@ -178,6 +189,8 @@
       </button>
     </div>
 
+    <DatePicker value={page.created_at} onChange={setDate} />
+
     <section class="flex flex-col gap-2">
       <h2 class="font-semibold text-content-2">Size</h2>
       <div class="grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-2">
@@ -191,7 +204,13 @@
           >
             <div class="h-8 grid place-items-center">
               {#if ic}
-                <div class="border-2 border-current rounded-sm" style="width: {ic.w}px; height: {ic.h}px;"></div>
+                <div
+                  class={[
+                    "border-2 border-current",
+                    ic.endless ? "border-b-dashed rounded-t-sm" : "rounded-sm",
+                  ]}
+                  style="width: {ic.w}px; height: {ic.h}px;"
+                ></div>
               {:else}
                 <IconInfinity />
               {/if}
@@ -220,7 +239,12 @@
           {/each}
         </div>
       {/if}
-      {#if isInfinite(page)}
+      {#if isEndless(page)}
+        <p class="text-sm text-content-3">
+          Fixed width that grows downward as you write (OneNote style). Use Export
+          regions to split a long page into sheets when exporting.
+        </p>
+      {:else if isFreeInfinite(page)}
         <p class="text-sm text-content-3">
           The page grows in every direction. Use the fit button (bottom left)
           to find your way back to your notes.
@@ -285,7 +309,7 @@
 
     <section class="flex flex-col gap-2">
       <h2 class="font-semibold text-content-2">Paper</h2>
-      <div class="grid grid-cols-4 gap-2">
+      <div class="grid grid-cols-3 gap-2">
         {#each PATTERNS as p (p.label)}
           {@const active = page.pattern === p.id}
           <button

@@ -1,6 +1,7 @@
 import { canvasManager } from "#lib/editor/state/canvasManager.svelte.ts";
 import { laserManager } from "#lib/editor/state/laserManager.svelte.ts";
 import { contentManager } from "#lib/state/contentManager.svelte.ts";
+import { settingsStore } from "#lib/state/settingsStore.svelte.ts";
 import { tabManager } from "#lib/state/tabManager.svelte.ts";
 import { presenter } from "./presenter.svelte";
 
@@ -17,7 +18,12 @@ export function usePresenterSync() {
   $effect(() => {
     void presenter.resync;
     if (!presenter.active) return;
-    presenter.send({ kind: "state", mode: presenter.mode, blank: presenter.blank });
+    presenter.send({
+      kind: "state",
+      mode: presenter.mode,
+      blank: presenter.blank,
+      pageDates: settingsStore.store.page_dates,
+    });
   });
 
   // The page: resent when any layer's blocks or the page itself change.

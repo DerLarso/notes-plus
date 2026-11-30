@@ -16,7 +16,6 @@
   import ScrollPages from "#lib/editor/ScrollPages.svelte";
   import PageRail from "#lib/editor/PageRail.svelte";
   import TextEditorOverlay from "#lib/editor/TextEditorOverlay.svelte";
-  import { pageRect } from "#lib/editor/pageFormats.ts";
   import { tabManager } from "#lib/state/tabManager.svelte.ts";
   import { insertImageFile } from "#lib/editor/import/image.ts";
   import { blockClipboard } from "#lib/state/blockClipboard.svelte.ts";
@@ -48,7 +47,7 @@
     const z = contentManager.zoom;
     return `transform: translate(${lassoManager.dragOffsetX * z}px, ${lassoManager.dragOffsetY * z}px);`;
   });
-  const clip = $derived(pageRect(contentManager.page));
+  const clip = $derived(canvasManager.sheet);
 
   // The stroke being drawn; a shape (an arrow, axes) may be several.
   const preview = $derived(

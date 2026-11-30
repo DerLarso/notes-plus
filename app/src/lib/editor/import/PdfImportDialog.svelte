@@ -7,7 +7,7 @@
   import { formatPageRanges, parsePageRanges } from "./pageRanges";
   import { pdfImport } from "./pdfImport.svelte";
   import { detectScan, isOversized, sizeFactor, type PdfSizing } from "./pdfScale";
-  import { pageRect, PAGE_FORMATS } from "../pageFormats";
+  import { PAGE_FORMATS } from "../pageFormats";
 
   /*
    * Choose which PDF pages to import and where they go:
@@ -130,11 +130,11 @@
   const chosen = $derived(order.map((n) => sizes[n - 1]).filter((p) => p !== undefined));
   const oversized = $derived(chosen.find((p) => isOversized(p.width, p.height)));
   const scan = $derived(chosen.map((p) => detectScan(p.width, p.height)).find((s) => s));
-  const sheet = $derived(pageRect(contentManager.page));
+  const sheetWidth = $derived(contentManager.page.width > 0 ? contentManager.page.width : undefined);
   const a4 = PAGE_FORMATS.find((f) => f.id === "a4")!.size!;
   const sizing = $derived<PdfSizing>(
     sizeMode === "match"
-      ? { kind: "match", width: sheet?.width ?? a4.width }
+      ? { kind: "match", width: sheetWidth ?? a4.width }
       : sizeMode === "custom"
         ? { kind: "custom", percent }
         : { kind: sizeMode },
@@ -213,7 +213,7 @@
               </button>
             {/if}
             <button role="radio" aria-checked={sizeMode === "match"} class={seg(sizeMode === "match")} onclick={() => (sizeMode = "match")}>
-              {sheet ? "Width of this note's page" : "A4 width"}
+              {sheetWidth ? "Width of this note's page" : "A4 width"}
             </button>
             <button role="radio" aria-checked={sizeMode === "keep"} class={seg(sizeMode === "keep")} onclick={() => (sizeMode = "keep")}>
               As stored

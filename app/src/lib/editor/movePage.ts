@@ -1,7 +1,7 @@
 import type { Block, Page } from "#lib/tauri/bindings.ts";
 import { unionBounds, type ContentBounds } from "#lib/util/canvasBounds.ts";
 import { blockBounds, translateBlock } from "./blocks";
-import { pageRect } from "./pageFormats";
+import { isEndless, pageRect } from "./pageFormats";
 
 /*
  * Moving a selection to another page: the blocks leave their page and
@@ -41,7 +41,7 @@ export function moveBlocksToPage(pages: Page[], from: number, to: number, ids: S
   if (!incoming.size) return { ok: false, reason: "nothing" };
 
   const all = [...incoming.values()].flat();
-  const [dx, dy] = nudgeOnto(all, pageRect(dst));
+  const [dx, dy] = nudgeOnto(all, dst);
   const moved = new Map(
     [...incoming].map(([ti, blocks]) => [ti, dx || dy ? blocks.map((b) => translateBlock(b, dx, dy)) : blocks]),
   );
@@ -55,15 +55,20 @@ export function moveBlocksToPage(pages: Page[], from: number, to: number, ids: S
   return { ok: true, pages: next, ids: [...moved.values()].flat().map((b) => b.id) };
 }
 
-/** How far to move the blocks so they lie on `sheet` (top-left wins if they cannot fit). */
-function nudgeOnto(blocks: Block[], sheet: ContentBounds | null): [number, number] {
-  if (!sheet) return [0, 0];
+/** How far to move the blocks so they lie on `dst` (top-left wins if they cannot fit). */
+function nudgeOnto(blocks: Block[], dst: Page): [number, number] {
+  const sheet = pageRect(dst);
+  const endless = isEndless(dst);
+  if (!sheet && !endless) return [0, 0];
   const all = blocks.map(blockBounds).filter((x): x is ContentBounds => !!x);
   if (!all.length) return [0, 0];
   const b = all.reduce(unionBounds);
   const axis = (min: number, max: number, lo: number, hi: number) =>
     max - min > hi - lo || min < lo ? lo - min : max > hi ? hi - max : 0;
-  return [axis(b.min.x, b.max.x, sheet.min.x, sheet.max.x), axis(b.min.y, b.max.y, sheet.min.y, sheet.max.y)];
+  if (endless) {
+    return [axis(b.min.x, b.max.x, 0, dst.width), b.min.y < 0 ? -b.min.y : 0];
+  }
+  return [axis(b.min.x, b.max.x, sheet!.min.x, sheet!.max.x), axis(b.min.y, b.max.y, sheet!.min.y, sheet!.max.y)];
 }
 
 /**

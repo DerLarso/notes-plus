@@ -2,8 +2,8 @@ import type { Block, Page } from "#lib/tauri/bindings.ts";
 import { boundsFromRect, type ContentBounds } from "#lib/util/canvasBounds.ts";
 import { assertNever } from "../blocks";
 import { PAGE_DATE } from "../pageDate";
-import { pageRect } from "../pageFormats";
-import { dotCopies, lineCopies, paperGuides, paperTile } from "../paper";
+import { endlessMinHeight, isEndless, pageRect } from "../pageFormats";
+import { dotCopies, lineCopies, paperGuides, paperLabels, paperTile } from "../paper";
 import { strokeToPath } from "../svg";
 import { layoutText, TEXT_FONT_FAMILY, TEXT_LINE_HEIGHT } from "../text";
 import type { Assets, InkColor } from "./draw";
@@ -81,7 +81,7 @@ function paperSvg(page: Page, area: ContentBounds, assets: Assets, dateLabel?: s
   ];
 
   const bg = page.background_asset && assets(page.background_asset);
-  if (bg && page.width > 0)
+  if (bg && page.width > 0 && page.height > 0)
     parts.push(`<image href="${esc(bg)}" x="0" y="0" width="${page.width}" height="${page.height}" preserveAspectRatio="none"/>`);
 
   if (dateLabel && page.width > 0)
@@ -105,9 +105,13 @@ function paperSvg(page: Page, area: ContentBounds, assets: Assets, dateLabel?: s
       `<rect x="${n(area.min.x)}" y="${n(area.min.y)}" width="${n(area.width)}" height="${n(area.height)}" fill="url(#paper)"/>`,
     );
   }
-  for (const g of paperGuides(page))
+  for (const g of paperGuides(page, area.max.y))
     parts.push(
       `<line x1="${g.x1}" y1="${g.y1}" x2="${g.x2}" y2="${g.y2}" stroke="${esc(g.color ?? page.pattern_color)}" stroke-width="${g.weight}"/>`,
+    );
+  for (const l of paperLabels(page))
+    parts.push(
+      `<text x="${l.x}" y="${l.y}" font-size="${l.size}"${l.bold ? ' font-weight="600"' : ""} font-family="sans-serif" fill="${esc(l.color ?? page.pattern_color)}">${esc(l.text)}</text>`,
     );
 
   return parts.join("");
@@ -120,7 +124,9 @@ export function areaToSvg(
   area: ContentBounds,
   { paper = true, only, size, dateLabel }: SvgOptions = {},
 ): string {
-  const sheet = pageRect(page);
+  const sheet = isEndless(page)
+    ? boundsFromRect(0, 0, page.width, Math.max(area.max.y, endlessMinHeight(page.width)))
+    : pageRect(page);
   const paperArea = sheet ? intersect(area, sheet) : area;
   const clip = sheet
     ? `<defs><clipPath id="sheet"><rect x="0" y="0" width="${sheet.width}" height="${sheet.height}"/></clipPath></defs>`
