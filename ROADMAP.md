@@ -169,6 +169,25 @@ say why.
 - **Lasso modes** (done). Select what the loop touches or only what it
   contains (toolbar, remembered), e.g. text over an image without it. A
   rotation lock for two-finger gestures sits in the selection menu.
+- **Fix selection sometimes not selecting** (S). Known gaps to audit and fix
+  across both the canvas lasso and the page overview:
+  - *Text and image blocks in `"touch"` mode* (`blocks.ts`): `blockInPolygon`
+    currently checks only the four corners and centre; a loop crossing an edge
+    or interior of a wide text box or large image misses it unless edge
+    intersections and lasso-inside-box are checked too.
+  - *Dragging a new lasso while something is selected* (`lassoManager`): with
+    `transform_anywhere` off, pressing outside calls `reset()` without starting
+    a new loop, so the drag draws nothing until you lift and drag a second
+    time.
+  - *Short/fast loops and repeated tiny strokes*: `canvasController` skips
+    `getCoalescedEvents()` for the lasso, so a quick loop can land with fewer
+    than 3 points (`lasso.ts`) and silently drop; `withoutCoveredCopies`
+    (`copies.ts`) can also hide identical small strokes (dots, dashes, ticks)
+    that sit within 24 units of each other.
+  - *Page overview multi-select with a mouse* (`PageOverview.svelte`): in
+    select mode, `startDrag` captures the pointer on `pointerdown` and turns
+    a 6 px slip into a drag that suppresses the click, making quick clicks fail
+    to toggle selection.
 - **Pen presets** (done). Saved pen or highlighter with colour and width,
   in Settings (same in every notebook); a tap switches, the bookmark button
   saves the current pen, hold or right-click removes (`presets.ts`).
@@ -181,6 +200,19 @@ say why.
   (snaps to 45°), a mouse drags it and the wheel turns it; a pen stroke
   starting on or next to it runs along the nearer edge. View state, not
   saved. Still to do: arrows.
+- **Shape fills** (M). Background fill for closed shapes (rectangles,
+  ellipses, triangles — both from the shape tool and hold-to-snap). Store as
+  optional `fill` and `fill_opacity` on `Stroke` (bump format to v7 so older
+  builds do not drop fills on save) rather than introducing a separate
+  `Block::Shape` variant: existing move, scale, rotate, arrange, clipboard and
+  SVG export paths all work unchanged. Render the closed point path behind the
+  outline in `draw.ts` and `render/svg.ts`, adapted for dark paper
+  (`inkColor.ts`). In the shape options bar and `LassoMenu`, offer none,
+  semi-transparent tint (default when enabled, e.g. 15–20% of stroke colour
+  for callouts and Venn diagrams), or a custom fill colour and opacity.
+  Partial-erasing a filled stroke drops its fill (open pieces must not
+  re-fill); stroke-eraser removes it whole; `"touch"` lasso should hit a
+  filled shape's interior too.
 - **Hold-to-switch tools** (done). Settings choose what the barrel button
   does: lasso (default, stays until nothing is selected), or eraser or
   highlighter only while held (`penButtons.ts`). Still open: a long-press
@@ -269,6 +301,81 @@ say why.
   counter, the Pages panel or the overview's page menu; `Page.bookmarked`)
   and jump to it from "Bookmarks" at the top of the Pages panel. Sections
   are the outline.
+- **Export selected pages** (S). Extend `ExportOptions.pages` (`export.ts`)
+  beyond `"all" | "current"` to an explicit page selection, reachable from two
+  places:
+  - *In the Export UI* (`routes/export/[id]`): add a "Pick pages" mode where
+    the right-hand thumbnail grid becomes directly interactive (tap to toggle
+    pages, toggle whole sections, select all/none, plus a `"1-3, 7"` range
+    field reusing `import/pageRanges.ts`) — cleaner than opening the editable
+    `PageOverview` modal on top of Export.
+  - *From Page Overview* (`PageOverview.svelte`): add "Export" to the
+    multi-select bar (and "Export section…" to a section's menu), jumping
+    straight to `/export/[id]` with those pages pre-selected.
+- **Copy export to clipboard** (S). Add a "Copy" action alongside "Export" on
+  the export page for single-item exports (PNG bitmap; SVG as text/vector,
+  ideally with a PNG fallback; disabled or clearly labelled for multi-page
+  PDFs), plus a one-tap "Copy as image" action in `LassoMenu` for pasting a
+  derivation or diagram straight into Discord, Word or Anki without creating a
+  throwaway file. Write clipboard images through Rust (e.g.
+  `tauri-plugin-clipboard-manager` or `arboard`) rather than relying only on
+  the webview's `ClipboardItem`, which is unreliable on WebKitGTK / Wayland.
+- **Save external `.rnpf` files to the library** (S). Notes opened from
+  outside `<app_data_dir>/notebooks/` (Downloads, drag-and-drop, "Open with")
+  never appear on the dashboard or in `Ctrl+K` search, and editing their
+  folder in `NotebookSettings` is misleading today. Have Rust flag external
+  paths in `OpenData`, show a dismissible banner in the editor (and a button
+  in `NotebookSettings`) for **"Save to library…"**, and prompt for title,
+  folder (`FolderPicker`) and tags. Always assign a **fresh `meta.id`** when
+  writing into `notebooks/` so an imported copy can never overwrite an
+  existing note with the same id, leave the original file untouched, switch
+  the open tab to the library path, and refresh `fsStore`. Optionally offer a
+  setting to prompt automatically on opening an external `.rnpf` (this same
+  flow also handles Android's share-sheet imports later).
+- **Share `.rnpf` notebooks** (S). A "Share `.rnpf`…" dialog in
+  `NotebookSettings` and the dashboard card menu that exports a clean copy for
+  someone else (fresh `meta.id`, reset view `State` so it opens on page 1 at
+  default zoom). Options: strip `folder` (on by default), strip `tags` (on by
+  default), optionally strip timestamps (`Page.created_at` / `Meta` dates),
+  bookmarks or export regions, and optionally share only selected pages
+  (copying only their `used_assets`). Pairs naturally with the external-file
+  library prompt on the receiving device.
+- **Recent files: external files and cleanup** (S). Today `recentStore`
+  (`fsStore.svelte.ts`) is not a persisted open history — it just sorts
+  `notebooks/` by `edited_at` and takes the top 6, so external `.rnpf` files
+  never appear, opening a note read-only does not bump it, and items cannot be
+  removed. Switch to a persisted MRU list in `data.json` (like `jotNotes`,
+  capped at ~20 entries and seeded from the top 6 on first run), updated
+  whenever any `.rnpf` (library or external) is opened or saved. Resolve
+  external entries via lightweight `index_file` header reads (showing a subtle
+  "External" badge and a trimmed menu with `Save to library…` and `Remove from
+  recent`, since `commands/library.rs` only edits files inside `notebooks/`);
+  prune missing files cleanly. Add "Remove from recent" (card menu + hover `×`)
+  and "Clear recent" in the section header — removing only drops the MRU entry
+  and never deletes the notebook. `QuickOpen` picks this up automatically.
+- **Pinned notebooks** (S). Pin active semester notebooks (library or external)
+  to a "Pinned" section at the top of the Home dashboard (hidden when empty)
+  and at the top of empty-query `Ctrl+K` Quick Open, with a pin toggle in
+  `notebookMenu`, on card hover and in `NotebookSettings`. Store pinned
+  references in `data.json` rather than `Meta` inside the `.rnpf` archive:
+  toggling is instant, avoids rewriting large zip archives, never marks an open
+  tab dirty, works for external files, and avoids leaking pin state when
+  sharing.
+- **Dashboard file browser revamp** (M). Upgrade `FileBrowser.svelte` into a
+  tactile, pen-friendly organiser:
+  - *Drag and drop* using pointer events (like `PageOverview.svelte`, not HTML5
+    DnD, so pen/touch work reliably and Tauri's native drop handler does not
+    interfere): drag notebooks (single or multi-selected) onto subfolder cards,
+    breadcrumb segments or the "Up" button (`moveNotebook`), hover ~600 ms on a
+    folder to spring-load into nested folders, and drag folders onto other
+    folders or breadcrumbs (`renameFolder`).
+  - *Optional folder-tree rail* on wide screens beside the grid so any notebook
+    can be dropped straight onto any folder in the hierarchy.
+  - *Sorting, views and creation*: `organize_index.rs` currently leaves entries
+    in arbitrary `read_dir` order — add deterministic sorting (last edited,
+    name, created; optionally custom manual order stored in `data.json` if
+    reordering cards within a folder is wanted), a grid/list toggle, and a
+    "New notebook here" button that creates straight into the current folder.
 
 ## Phase 4 — Finding things
 
@@ -353,9 +460,72 @@ Features the big apps charge for.
   their annotations as editable ink where the PDF has them as vector paths),
   and OneNote through the Microsoft Graph export. Native `.goodnotes` and
   `.one` files are undocumented; only attempt them after checking what open
-  tools already parse.
+  tools already parse. Format importers (`.xopp`, Markdown, `.goodnotes`,
+  etc.) are natural candidates for file-handler plugins once the plugin system
+  below is in place.
 - **Mobile builds**: see the platform track (Android tablets, then phones).
   iOS/iPadOS is not planned.
+
+---
+
+## Plugin system
+
+Runtime-loaded plugins (no recompilation of the app), working across Windows,
+Linux and Android. **Do not rewrite the app or turn core features into runtime
+plugins**: the ink hot path, `.rnpf` I/O, `AssetStore`, tabs and undo/redo
+stay compiled in. Instead, unify internal registries and expose a small,
+versioned facade API.
+
+- **Runtime and trust model** (M). Plugins live in
+  `<app_data_dir>/plugins/<id>/` as a `manifest.json` + single-file ESM
+  `main.js` (plus optional `styles.css` or plugin-bundled `.wasm` for heavy
+  binary parsers — no Rust `.dll`/`.so` ABI matrix and no `wasmtime` bloat in
+  the binary). Rust scans manifests at startup into a `PluginRegistry` and
+  serves plugin files via a read-only `rnplugin://` custom protocol (mirroring
+  `assets.rs`, with a Blob-URL `import()` fallback if WebKitGTK hits custom-scheme
+  ESM quirks); the `audience` presenter window skips loading plugins. Community
+  plugins are opt-in (Obsidian-style user-trusted model), backed by a
+  `--safe-mode` CLI flag and Settings toggle so a broken plugin can never
+  block class notes.
+- **Step 1 — Unify internal registries** (M). Before loading external code,
+  replace the three split `keydown` listeners (`AppShell.svelte` ×2 and
+  `editor/shortcuts.svelte.ts`) and the duplicated `QuickOpen.svelte` command
+  list with a single `commandRegistry` (`when: "global" | "editor" | "dashboard"`,
+  `isTyping` guard, modal suppression, conflict handling, free `Ctrl+K`
+  entries and future user-remappable bindings). Introduce reactive UI slot
+  registries for the home sidebar, editor toolbar and modals.
+- **Step 2 — Versioned `PluginAPI` facade** (M). Never expose raw singletons
+  (`tabManager`, `contentManager`, `canvasManager`): plugins read via
+  `$state.snapshot`, mutate through `tabManager.transact`-wrapped methods that
+  preserve the immutability rule and fresh UUIDs, store settings in a scoped
+  `plugins/<id>/data.json` via Rust, and register everything through tracked
+  disposables for clean unload/reload. Ship a types-only
+  `@rednotes-plus/plugin-api` package re-exporting `NoteData`/`Page`/`Block`
+  from `bindings.ts`.
+- **Step 3 — Declarative file handlers** (M). Plugins declare `fileHandlers`
+  (extensions, labels) in `manifest.json`, so Rust knows every supported format
+  before any JS runs: `open_notes_dialog` adds their filters,
+  `handle_drag_drop.rs` stages dropped files into a temporary `AssetStore`
+  session (like dropped PDFs) and emits `OpenForeignFile`, and `handle_args.rs`
+  routes CLI/"Open with" paths the same way. First-class v1 contract is
+  *import-to-notebook* (parse into `NoteData` + `api.assets.add` and open as a
+  tab, so undo, autosave, search and export all work immediately); optional
+  export handlers can follow later.
+- **Step 4 — Two-tier UI extensions** (M). Never share the host's Svelte 5
+  runtime with external plugins (minor Svelte upgrades would break them). Use:
+  1. *Declarative descriptors* for host chrome: home sidebar items
+     (`(dashboard)/+layout.svelte`, inheriting collapse and badges), editor
+     toolbar buttons (`Toolbar.svelte`, inheriting docking, `w-11 h-11` stylus
+     targets and text-focus preservation) and toasts (`popupManager`).
+  2. *Framework-agnostic `mount(container, ctx) => cleanup`* for custom modals
+     (`Overlay.svelte` + `<svelte:boundary>` + `data-ui="true"`) and custom
+     dashboard views (`/plugin/[id]`), styled with the app's Catppuccin CSS
+     custom properties so custom themes apply automatically.
+- **Step 5 — Dogfood before locking v1** (S). Build 1–2 real external plugins
+  (e.g. a `.xopp` or Markdown importer and a sidebar/toolbar utility) strictly
+  through the public API to shake out gaps before freezing `apiVersion: 1`.
+
+---
 
 ## Phase 7 — Under the hood
 
