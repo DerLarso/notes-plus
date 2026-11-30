@@ -34,9 +34,34 @@ impl EntryType {
             }
         }
 
+        Self::sort(&mut root_content);
         Self::Folder {
             content: root_content,
             name: "root".into(),
+        }
+    }
+
+    /// A stable order instead of `read_dir`'s: folders first, by name, then
+    /// notebooks by title (ties by path). The dashboard sorts again by what
+    /// the user picked; this keeps everything else (search, quick open) from
+    /// changing order between scans.
+    fn sort(content: &mut [EntryType]) {
+        content.sort_by(|a, b| match (a, b) {
+            (EntryType::Folder { name: x, .. }, EntryType::Folder { name: y, .. }) => {
+                x.to_lowercase().cmp(&y.to_lowercase()).then_with(|| x.cmp(y))
+            }
+            (EntryType::Folder { .. }, EntryType::File(_)) => std::cmp::Ordering::Less,
+            (EntryType::File(_), EntryType::Folder { .. }) => std::cmp::Ordering::Greater,
+            (EntryType::File(x), EntryType::File(y)) => x
+                .title
+                .to_lowercase()
+                .cmp(&y.title.to_lowercase())
+                .then_with(|| x.path.cmp(&y.path)),
+        });
+        for e in content.iter_mut() {
+            if let EntryType::Folder { content, .. } = e {
+                Self::sort(content);
+            }
         }
     }
 

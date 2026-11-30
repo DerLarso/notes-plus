@@ -4,6 +4,8 @@
   import { contextMenu, contextMenuState } from "#lib/state/contextMenu.svelte.ts";
   import { notebookMenu } from "#lib/library/menus.ts";
   import { isPinned, opening, setPinned } from "#lib/library/actions.svelte.ts";
+  import { draggable, libraryDrag } from "#lib/library/dragDrop.svelte.ts";
+  import { IconGripHorizontal } from "@tabler/icons-svelte";
 
   /**
    * Right-click, long-press or the ⋯ button open the notebook's menu.
@@ -16,6 +18,7 @@
     onclick,
     external = false,
     onremove,
+    canDrag = false,
   }: {
     file: File;
     onclick: () => void;
@@ -23,7 +26,12 @@
     external?: boolean;
     /** Shown in Recent files: a × removes it from there. */
     onremove?: () => void;
+    /** In the file browser: it can be dragged onto folders. */
+    canDrag?: boolean;
   } = $props();
+
+  const item = () => ({ kind: "notebook" as const, file });
+  const dragged = $derived(libraryDrag.item?.kind === "notebook" && libraryDrag.item.file.path === file.path);
 
   const menu = () => notebookMenu(file, { external, recent: !!onremove });
   const pinned = $derived(isPinned(file.path));
@@ -38,8 +46,9 @@
 </script>
 
 <div
-  class="group relative min-w-0"
+  class={["group relative min-w-0 transition-opacity", dragged && "opacity-40"]}
   use:contextMenu={menu}
+  use:draggable={{ item, grip: false, enabled: canDrag }}
 >
   <button
     class="w-full flex flex-col gap-2 p-2 rounded-xl bg-base-3 hover:bg-overlay/30 active:scale-95 transition-all text-left min-w-0"
@@ -109,6 +118,17 @@
   >
     {#if pinned}<IconPinFilled size={16} />{:else}<IconPin size={16} />{/if}
   </button>
+  {#if canDrag}
+    <!-- A pen or finger drags by this grip; a mouse can drag the whole card. -->
+    <button
+      class={[corner, "top-3 left-1/2 -translate-x-1/2 touch-none cursor-grab"]}
+      aria-label="Drag {file.title} to a folder"
+      title="Drag to a folder"
+      use:draggable={{ item, grip: true, enabled: true }}
+    >
+      <IconGripHorizontal size={16} />
+    </button>
+  {/if}
   {#if onremove}
     <button
       class={[corner, "top-3 right-3"]}

@@ -6,8 +6,10 @@ import { textEditor } from "#lib/editor/state/textEditor.svelte.ts";
 import { contentManager } from "#lib/state/contentManager.svelte.ts";
 import { commands, type OpenData } from "#lib/tauri/bindings.ts";
 
-export async function newNote() {
+/** A new notebook, in `folder` if given (the file browser's "New notebook here"). */
+export async function newNote(folder?: string | null) {
   const noteData = await commands.newNote();
+  if (folder) noteData.meta.folder = folder;
   tabManager.add(noteData, true);
 }
 
