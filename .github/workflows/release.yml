@@ -1,7 +1,7 @@
 name: Release
 
-# Pushing a tag such as v0.2.0 builds the installers for Windows (MSI,
-# NSIS) and Linux (AppImage, .deb, .rpm) and attaches them to a draft
+# Pushing a tag such as v0.2.0 builds the installers for Windows (NSIS)
+# and Linux (AppImage, .deb, .rpm) and attaches them to a draft
 # GitHub release, to be reviewed and published by hand. The installers are
 # not code-signed yet, so Windows SmartScreen will warn on first run.
 

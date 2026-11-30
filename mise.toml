@@ -15,6 +15,11 @@ description = "Build RedNotes Plus"
 run = "cd app && bun tauri build"
 alias = "b"
 
+[tasks.build-win]
+description = "Cross-compile RedNotes Plus for Windows (NSIS installer via cargo-xwin)"
+run = "cd app && bun tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc"
+alias = "bw"
+
 [tasks.check]
 description = "Check Rust code and frontend code for errors"
 alias = "c"
@@ -35,3 +40,8 @@ run = "cd app && cargo check && cargo clippy"
 description = "Check the frontend for type errors"
 run = "cd app && bun run check"
 alias = "cfr"
+
+[tasks.check-win]
+description = "Check Rust code for Windows using cargo-xwin"
+run = "cargo xwin check --workspace --target x86_64-pc-windows-msvc"
+alias = "cw"
