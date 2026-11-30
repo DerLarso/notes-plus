@@ -270,6 +270,8 @@
 
   let drag = $state<{
     ids: string[];
+    /** The element that captures the pointer once the drag is active. */
+    el: Element;
     pointer: number;
     sx: number;
     sy: number;
@@ -286,9 +288,14 @@
     // Away from the grip only a mouse drags; a finger or pen scrolls.
     if (!fromGrip && e.pointerType !== "mouse") return;
     e.stopPropagation();
-    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    // The card captures the pointer only once a drag has started: captured
+    // from the press, the click went to the card instead of the thumbnail's
+    // button, and a quick click (or one that slipped a few pixels) did not
+    // open or select the page.
+    const el = e.currentTarget as Element;
+    if (fromGrip) el.setPointerCapture(e.pointerId);
     const ids = selecting && selected.has(page.id) ? pages.filter((p) => selected.has(p.id)).map((p) => p.id) : [page.id];
-    drag = { ids, pointer: e.pointerId, sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY, active: fromGrip };
+    drag = { ids, el, pointer: e.pointerId, sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY, active: fromGrip };
     if (fromGrip) loop();
   }
 
@@ -298,6 +305,7 @@
     drag.y = e.clientY;
     if (!drag.active && Math.hypot(drag.x - drag.sx, drag.y - drag.sy) > THRESHOLD) {
       drag.active = true;
+      if (drag.el.isConnected) drag.el.setPointerCapture(e.pointerId);
       loop();
     }
     if (drag.active) drop = target(drag.x, drag.y) ?? drop;

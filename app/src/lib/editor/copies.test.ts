@@ -62,3 +62,23 @@ describe("withoutCoveredCopies", () => {
     expect(ids(withoutCoveredCopies(entries(copy, original)))).toEqual(["s"]);
   });
 });
+
+describe("withoutCoveredCopies with small identical strokes", () => {
+  const dot = (id: string, x: number): Block => ({
+    type: "Stroke",
+    id,
+    color: "#000",
+    thickness: 4,
+    opacity: 1,
+    points: [{ x, y: 0, pressure: 0.5 }, { x: x + 1, y: 1, pressure: 0.5 }],
+  });
+
+  it("selects identical dots that lie near each other", () => {
+    expect(withoutCoveredCopies(entries(dot("a", 0), dot("b", 20), dot("c", 10)))).toHaveLength(3);
+  });
+
+  it("still hides a dot under its duplicate", () => {
+    const a = dot("a", 0);
+    expect(ids(withoutCoveredCopies(entries(a, translateBlock(a, 16, 16))))).toHaveLength(1);
+  });
+});

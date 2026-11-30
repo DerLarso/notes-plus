@@ -463,7 +463,10 @@ export class LassoManager {
       this.#fromOutside = true;
       this.dragStart = point;
     } else {
+      // A press outside deselects and starts a new loop right away, so the
+      // same drag draws it (it used to take a second drag).
       this.reset();
+      this.points = [point];
     }
   }
 

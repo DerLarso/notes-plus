@@ -296,13 +296,16 @@ export function blockInPolygon(b: Block, polygon: Point[], mode: LassoMode = "to
         : b.points.some(inside) || polylineCrossesPolygon(b.points, polygon);
     case "Text":
     case "Image": {
-      // Touch: any corner or the centre inside. Contain: all four corners.
+      // Contain: all four corners inside, and the loop does not cut across
+      // the box. Touch: a corner inside, the loop crossing an edge, or the
+      // whole loop drawn inside the box (a small loop on a large image).
       const bounds = blockBounds(b);
       if (!bounds) return false;
       const { min, max } = bounds;
-      const corners: Point2D[] = [min, max, { x: min.x, y: max.y }, { x: max.x, y: min.y }];
-      if (mode === "contain") return corners.every(inside);
-      return [...corners, { x: (min.x + max.x) / 2, y: (min.y + max.y) / 2 }].some(inside);
+      const outline: Point2D[] = [min, { x: max.x, y: min.y }, max, { x: min.x, y: max.y }, min];
+      if (mode === "contain") return outline.every(inside) && !polylineCrossesPolygon(outline, polygon);
+      const inBox = (p: Point2D) => p.x >= min.x && p.x <= max.x && p.y >= min.y && p.y <= max.y;
+      return outline.some(inside) || polylineCrossesPolygon(outline, polygon) || (polygon.length > 0 && inBox(polygon[0]));
     }
     default:
       return assertNever(b);

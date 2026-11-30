@@ -18,7 +18,9 @@ const move: ToolHandler = (p) => {
   if (!lassoManager.isSelecting) return;
   lassoManager.points.push(p);
 };
-const up: ToolHandler = () => {
+const up: ToolHandler = (p) => {
+  // The lift point closes the loop: a quick loop has few move events.
+  if (lassoManager.isSelecting && lassoManager.points.length > 0) lassoManager.points.push(p);
   lassoManager.commit();
 };
 

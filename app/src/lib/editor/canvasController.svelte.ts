@@ -312,9 +312,10 @@ export function canvasController(
     if (e.buttons === 0) return; // hovering
     const tool = activeTool ?? canvasManager.tool;
 
-    // Coalesced events give the full pen sample rate; only drawing needs it.
+    // Coalesced events give the full pen sample rate; drawing needs it, and
+    // so does the lasso: a quick loop got too few points and was dropped.
     const events =
-      tool === "pen" || tool === "highlighter" || tool === "laser"
+      tool === "pen" || tool === "highlighter" || tool === "laser" || tool === "lasso"
         ? (e.getCoalescedEvents?.() ?? [e])
         : [e];
     for (const s of events.length ? events : [e]) callHandler(tool, "move", s);

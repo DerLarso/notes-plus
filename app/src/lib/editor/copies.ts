@@ -1,6 +1,5 @@
 import type { Block } from "#lib/tauri/bindings.ts";
-import { boundsIntersect, padBounds } from "#lib/util/canvasBounds.ts";
-import { assertNever, blockBounds } from "./blocks";
+import { assertNever } from "./blocks";
 
 /*
  * Lassoing a duplicate. Duplicate puts the copy slightly offset on top of
@@ -8,15 +7,17 @@ import { assertNever, blockBounds } from "./blocks";
  * be selected on its own once deselected. Among the blocks a lasso
  * catches, a block with an identical copy above it (same shape, colour and
  * size, only moved) lying on or right next to it is left out: the copy on
- * top is selected. ("Next to": Duplicate moves the copy by 16 units, which
- * takes a thin straight line clear of its original.) Nothing else
- * changes: different blocks overlapping (text on an image) are all
- * selected, and a copy moved away from its original is selected together
- * with it.
+ * top is selected. ("Next to": Duplicate and paste move the copy by 16
+ * units both ways, which takes a thin straight line clear of its original.)
+ * Only that exact offset (or none) counts: identical small strokes a user
+ * drew or pasted near each other (dots, dashes, ticks) are all selected.
+ * Nothing else changes: different blocks overlapping (text on an image)
+ * are all selected, and a copy moved away from its original is selected
+ * together with it.
  */
 
-/** Copies this close (content units, either way) count as lying on each other. */
-const NEAR = 24;
+/** The offset Duplicate and paste give a copy (content units, both axes). */
+const COPY_OFFSET = 16;
 
 /** Coordinates are compared to this precision (moving adds float noise). */
 const round = (v: number) => Math.round(v * 100) / 100;
@@ -36,6 +37,29 @@ export function shapeKey(b: Block): string {
     default:
       return assertNever(b);
   }
+}
+
+/** Where a block is: its first point, or its corner. */
+function origin(b: Block): { x: number; y: number } {
+  switch (b.type) {
+    case "Stroke":
+      return b.points[0] ?? { x: 0, y: 0 };
+    case "Text":
+    case "Image":
+      return { x: b.x, y: b.y };
+    default:
+      return assertNever(b);
+  }
+}
+
+/** Whether `top` lies where Duplicate or paste would put a copy of `below`. */
+function isCopyOffset(below: Block, top: Block): boolean {
+  const a = origin(below);
+  const b = origin(top);
+  const dx = Math.abs(b.x - a.x);
+  const dy = Math.abs(b.y - a.y);
+  const near = (v: number, to: number) => Math.abs(v - to) < 0.5;
+  return (near(dx, 0) && near(dy, 0)) || (near(dx, COPY_OFFSET) && near(dy, COPY_OFFSET));
 }
 
 /** Cheap pre-filter key so blocks with no possible match never serialize all points. */
@@ -69,11 +93,8 @@ export function withoutCoveredCopies<T extends { index: number; block: Block }>(
   for (const e of [...entries].sort((a, b) => b.index - a.index)) {
     if ((counts.get(coarseKey(e.block)) ?? 0) < 2) continue;
     const key = shapeKey(e.block);
-    const b = blockBounds(e.block);
-    const bounds = b && padBounds(b, NEAR);
     const same = above.get(key);
-    if (bounds && same?.some((c) => { const r = blockBounds(c); return !!r && boundsIntersect(r, bounds); }))
-      covered.add(e);
+    if (same?.some((c) => isCopyOffset(e.block, c))) covered.add(e);
     above.set(key, [...(same ?? []), e.block]);
   }
   return covered.size ? entries.filter((e) => !covered.has(e)) : entries;
