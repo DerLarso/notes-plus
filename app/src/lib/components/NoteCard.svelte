@@ -1,11 +1,10 @@
 <script lang="ts">
   import type { File } from "#lib/tauri/bindings.ts";
-  import { IconDots, IconLoader2, IconNotebook, IconPin, IconPinFilled, IconX } from "@tabler/icons-svelte";
+  import { IconCheck, IconDots, IconGripHorizontal, IconLoader2, IconNotebook, IconPin, IconPinFilled, IconX } from "@tabler/icons-svelte";
   import { contextMenu, contextMenuState } from "#lib/state/contextMenu.svelte.ts";
   import { notebookMenu } from "#lib/library/menus.ts";
   import { isPinned, opening, setPinned } from "#lib/library/actions.svelte.ts";
-  import { draggable, libraryDrag } from "#lib/library/dragDrop.svelte.ts";
-  import { IconGripHorizontal } from "@tabler/icons-svelte";
+  import { draggable, libraryDrag, type DragItem, type ReorderContext } from "#lib/library/dragDrop.svelte.ts";
 
   /**
    * Right-click, long-press or the ⋯ button open the notebook's menu.
@@ -19,19 +18,34 @@
     external = false,
     onremove,
     canDrag = false,
+    dragItem,
+    reorder,
+    onDrop,
+    notebookIndex,
+    selecting = false,
+    selected = false,
   }: {
     file: File;
-    onclick: () => void;
+    onclick: (e: MouseEvent) => void;
     /** Outside the notebooks folder: a badge, and a shorter menu. */
     external?: boolean;
     /** Shown in Recent files: a × removes it from there. */
     onremove?: () => void;
-    /** In the file browser: it can be dragged onto folders. */
+    /** In the file browser: it can be dragged onto folders or reordered. */
     canDrag?: boolean;
+    /** Override what dragging this card picks up (e.g. a multi-selection). */
+    dragItem?: () => DragItem;
+    /** Provided in Custom order to allow reordering cards within the folder. */
+    reorder?: () => ReorderContext | undefined;
+    onDrop?: () => void;
+    /** Index in the current folder list, for custom-order drop targeting. */
+    notebookIndex?: number;
+    selecting?: boolean;
+    selected?: boolean;
   } = $props();
 
-  const item = () => ({ kind: "notebook" as const, file });
-  const dragged = $derived(libraryDrag.item?.kind === "notebook" && libraryDrag.item.file.path === file.path);
+  const item = () => dragItem?.() ?? { kind: "notebooks" as const, files: [file] };
+  const dragged = $derived(libraryDrag.isDraggingNotebook(file.path));
 
   const menu = () => notebookMenu(file, { external, recent: !!onremove });
   const pinned = $derived(isPinned(file.path));
@@ -46,13 +60,21 @@
 </script>
 
 <div
-  class={["group relative min-w-0 transition-opacity", dragged && "opacity-40"]}
+  class={["group relative min-w-0 rounded-xl transition-opacity", dragged && "opacity-40"]}
+  data-notebook-index={notebookIndex}
+  data-notebook-layout={notebookIndex !== undefined ? "grid" : undefined}
   use:contextMenu={menu}
-  use:draggable={{ item, grip: false, enabled: canDrag }}
+  use:draggable={{ item, grip: false, enabled: canDrag, reorder, onDrop }}
 >
   <button
-    class="w-full flex flex-col gap-2 p-2 rounded-xl bg-base-3 hover:bg-overlay/30 active:scale-95 transition-all text-left min-w-0"
+    class={[
+      "w-full flex flex-col gap-2 p-2 rounded-xl active:scale-95 transition-all text-left min-w-0 border-2",
+      selected
+        ? "border-primary bg-primary/15"
+        : "border-transparent bg-base-3 hover:bg-overlay/30",
+    ]}
     {onclick}
+    aria-pressed={selecting ? selected : undefined}
     title={file.title}
   >
     <div
@@ -122,14 +144,23 @@
     <!-- A pen or finger drags by this grip; a mouse can drag the whole card. -->
     <button
       class={[corner, "top-3 left-1/2 -translate-x-1/2 touch-none cursor-grab"]}
-      aria-label="Drag {file.title} to a folder"
-      title="Drag to a folder"
-      use:draggable={{ item, grip: true, enabled: true }}
+      aria-label="Drag {file.title}"
+      title="Drag to move or reorder"
+      use:draggable={{ item, grip: true, enabled: true, reorder, onDrop }}
     >
       <IconGripHorizontal size={16} />
     </button>
   {/if}
-  {#if onremove}
+  {#if selecting}
+    <span
+      class={[
+        "absolute top-3 right-3 w-7 h-7 rounded-full grid place-items-center border-2 pointer-events-none",
+        selected ? "bg-primary border-primary text-base-1" : "bg-base-1/80 border-content-1/40",
+      ]}
+    >
+      {#if selected}<IconCheck size={16} stroke={3} />{/if}
+    </span>
+  {:else if onremove}
     <button
       class={[corner, "top-3 right-3"]}
       aria-label="Remove {file.title} from recent files"

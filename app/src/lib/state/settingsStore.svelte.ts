@@ -24,6 +24,7 @@ export const settingsStore = new Store<Settings>({
   compact_page_list: false,
   ruler_grid: true,
   touch_draw: false,
+  prompt_save_external: false,
 });
 
 /**

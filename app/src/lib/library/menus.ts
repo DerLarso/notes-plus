@@ -71,7 +71,7 @@ export function notebookMenu(file: File, { external = false, recent = false } = 
       label: "Move to folder…",
       icon: IconFolderSymlink,
       onSelect: () => {
-        libraryDialog.current = { kind: "move", file };
+        libraryDialog.current = { kind: "move", files: [file] };
       },
     },
     {

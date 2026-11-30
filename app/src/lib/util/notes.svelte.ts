@@ -4,6 +4,9 @@ import { tabManager } from "#lib/state/tabManager.svelte.ts";
 import { lassoManager } from "#lib/editor/state/lassoManager.svelte.ts";
 import { textEditor } from "#lib/editor/state/textEditor.svelte.ts";
 import { contentManager } from "#lib/state/contentManager.svelte.ts";
+import { settingsStore } from "#lib/state/settingsStore.svelte.ts";
+import { libraryDialog } from "#lib/library/actions.svelte.ts";
+import type { Tab } from "#lib/state/tab.svelte.ts";
 import { commands, type OpenData } from "#lib/tauri/bindings.ts";
 
 /** A new notebook, in `folder` if given (the file browser's "New notebook here"). */
@@ -13,16 +16,22 @@ export async function newNote(folder?: string | null) {
   tabManager.add(noteData, true);
 }
 
-export function openNotes(files?: OpenData[]) {
+export function openNotes(files?: OpenData[], opts?: { promptExternal?: boolean }) {
   if (!files?.length) return;
   // As when switching tabs: the open tab's selection and text box end here,
   // or the selection stayed drawn over the new tab.
   textEditor.commit();
   lassoManager.reset();
+  const added: Tab[] = [];
   files.forEach(({ note_data: d, path, assets, is_external }, i, a) => {
-    tabManager.add(d, i === a.length - 1, path, assets, is_external);
+    const tab = tabManager.add(d, i === a.length - 1, path || undefined, assets, is_external);
+    if (tab) added.push(tab);
     if (i === a.length - 1) goto(resolve("/edit/[id]", { id: d.meta.id }));
   });
+  if (opts?.promptExternal !== false && settingsStore.store.prompt_save_external && !libraryDialog.current) {
+    const external = [...added].reverse().find((t) => t.external);
+    if (external) libraryDialog.current = { kind: "saveToLibrary", tab: external };
+  }
 }
 
 /** Shows tab `i` (as clicking it in the tab bar does). */

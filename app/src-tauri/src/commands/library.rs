@@ -172,6 +172,9 @@ pub async fn rename_folder(app: tauri::AppHandle, from: String, to: String, skip
                 changed += 1;
             }
         }
+        if changed > 0 || !skip.is_empty() {
+            super::library_state::rebase_folder_orders(&app, &from, &to);
+        }
         changed
     })
     .await

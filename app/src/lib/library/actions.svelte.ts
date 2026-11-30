@@ -1,7 +1,7 @@
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { SvelteSet } from "svelte/reactivity";
 import { saveTab } from "#lib/editor/handleSave.svelte.ts";
-import { fsStore, loadLibraryLists, loadNotebooks, pinnedStore } from "#lib/state/fsStore.svelte.ts";
+import { folderOrdersStore, fsStore, loadLibraryLists, loadNotebooks, pinnedStore } from "#lib/state/fsStore.svelte.ts";
 import { popupManager } from "#lib/state/popupManager.svelte.ts";
 import type { Tab } from "#lib/state/tab.svelte.ts";
 import { tabManager } from "#lib/state/tabManager.svelte.ts";
@@ -18,11 +18,11 @@ import { shareCopy, type ShareOptions } from "./share";
  * would be overwritten by the tab's next save.
  */
 
-/** Which dialog is open: rename / move a notebook, or rename a folder. */
+/** Which dialog is open: rename / move notebooks, or rename a folder. */
 export const libraryDialog = $state<{
   current?:
     | { kind: "rename"; file: File }
-    | { kind: "move"; file: File }
+    | { kind: "move"; files: File[] }
     | { kind: "tags"; file: File }
     | { kind: "renameFolder"; folder: string }
     | { kind: "saveToLibrary"; tab: Tab }
@@ -40,13 +40,13 @@ async function viaTab(tab: Tab, change: () => void) {
 /** Notebooks being read from disk, by path; their cards show a spinner. */
 export const opening = new SvelteSet<string>();
 
-export async function openNotebook(file: File) {
+export async function openNotebook(file: File, opts?: { promptExternal?: boolean }) {
   // A second tap while a big note loads would open it twice.
   if (opening.has(file.path)) return;
   opening.add(file.path);
   try {
     const { openNotes } = await import("#lib/util/notes.svelte.ts");
-    openNotes(await commands.openNotes([file.path]));
+    openNotes(await commands.openNotes([file.path]), opts);
   } finally {
     opening.delete(file.path);
   }
@@ -63,18 +63,42 @@ export async function renameNotebook(file: File, title: string) {
 }
 
 export async function moveNotebook(file: File, folder: string | null) {
-  if ((folder ?? null) === (file.folder ?? null)) return;
-  const tab = openTab(file.path);
-  const ok = tab
-    ? await viaTab(tab, () => (tab.note.meta.folder = folder))
-    : await commands.moveNote(file.path, folder);
-  if (ok) {
+  await moveNotebooks([file], folder);
+}
+
+/** Moves one or several notebooks to `folder` (`null` = top level). */
+export async function moveNotebooks(files: File[], folder: string | null) {
+  const target = folder || null;
+  const toMove = files.filter((f) => (f.folder ?? null) !== target);
+  if (toMove.length === 0) return;
+  let moved = 0;
+  for (const file of toMove) {
+    const tab = openTab(file.path);
+    const ok = tab
+      ? await viaTab(tab, () => (tab.note.meta.folder = target))
+      : await commands.moveNote(file.path, target);
+    if (ok) moved++;
+  }
+  if (moved > 0) {
+    const where = target ?? "the top level";
     popupManager.add({
       type: "success",
-      message: `Moved "${file.title}" to ${folder ?? "the top level"}.`,
+      message:
+        moved === 1 && toMove.length === 1
+          ? `Moved "${toMove[0].title}" to ${where}.`
+          : `Moved ${moved} notebook${moved === 1 ? "" : "s"} to ${where}.`,
     });
     await loadNotebooks();
   }
+}
+
+/** Persists a folder's custom notebook order in `data.json`. */
+export async function setFolderOrder(folder: string, paths: string[]) {
+  const next = { ...folderOrdersStore.store };
+  if (paths.length === 0) delete next[folder];
+  else next[folder] = paths;
+  folderOrdersStore.store = next;
+  await commands.setFolderOrder(folder, paths);
 }
 
 /** Replaces a notebook's tags; an open one is changed in its tab. */
@@ -133,7 +157,7 @@ export async function clearRecent() {
 export async function openForDialog(file: File, kind: "saveToLibrary" | "share") {
   let tab = openTab(file.path);
   if (!tab) {
-    await openNotebook(file);
+    await openNotebook(file, { promptExternal: false });
     tab = openTab(file.path);
   }
   if (tab) libraryDialog.current = { kind, tab };

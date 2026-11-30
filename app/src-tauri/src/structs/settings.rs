@@ -101,6 +101,9 @@ pub struct Settings {
     /// still pan and zoom. For screens without a stylus. Toggled from the
     /// toolbar.
     pub touch_draw: bool,
+    /// Open the "Save to library…" dialog automatically when opening a
+    /// notebook from outside the notebooks folder.
+    pub prompt_save_external: bool,
 }
 
 impl Default for Settings {
@@ -128,6 +131,7 @@ impl Default for Settings {
             compact_page_list: false,
             ruler_grid: true,
             touch_draw: false,
+            prompt_save_external: false,
         }
     }
 }

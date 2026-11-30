@@ -20,11 +20,21 @@ export const recentStore = new Store<LibraryEntry[]>([]);
 /** Pinned notebooks, in the order they were pinned. */
 export const pinnedStore = new Store<LibraryEntry[]>([]);
 
-/** Reloads the recent and pinned lists. */
+/** Custom notebook order per folder (folder path -> ordered file paths). */
+export const folderOrdersStore = new Store<Record<string, string[]>>({});
+
+/** Reloads the recent, pinned and custom-order lists. */
 export async function loadLibraryLists() {
-  const [recent, pinned] = await Promise.all([commands.getRecentFiles(), commands.getPinnedFiles()]);
+  const [recent, pinned, orders] = await Promise.all([
+    commands.getRecentFiles(),
+    commands.getPinnedFiles(),
+    commands.getFolderOrders(),
+  ]);
   recentStore.store = recent;
   pinnedStore.store = pinned;
+  folderOrdersStore.store = Object.fromEntries(
+    Object.entries(orders).filter((e): e is [string, string[]] => Array.isArray(e[1])),
+  );
 }
 
 /** Note files in the notebooks folder that could not be read. */

@@ -13,8 +13,8 @@ class TabManager {
   /** Files of recently closed tabs, newest last, for Ctrl+Shift+T. */
   recentlyClosed: string[] = [];
 
-  /** `assets` is the attachment session of a note opened from a file. */
-  add(noteData: NoteData, setActive: boolean = false, path?: string, assets?: string, external = false) {
+  /** `assets` is the attachment session of a note opened from a file. Returns the new tab, or undefined if it was already open. */
+  add(noteData: NoteData, setActive: boolean = false, path?: string, assets?: string, external = false): Tab | undefined {
     const tabByID = this.#tabs.findIndex(
       (t) => t.note.meta.id === noteData.meta.id,
     );
@@ -30,15 +30,17 @@ class TabManager {
           message: `The notebook "${noteData.meta.title}" is already opened.`,
         });
       }
-      return;
+      return undefined;
     }
 
-    const l = this.#tabs.push(new Tab(noteData, path, assets, external));
+    const tab = new Tab(noteData, path, assets, external);
+    const l = this.#tabs.push(tab);
 
     if (setActive) {
       this.activeTab = l - 1;
       goto(resolve("/edit/[id]", { id: noteData.meta.id }));
     }
+    return tab;
   }
 
   remove(index: number, force = false) {

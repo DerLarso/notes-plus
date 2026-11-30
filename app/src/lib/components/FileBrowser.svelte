@@ -1,10 +1,12 @@
 <script lang="ts">
-  import { fsStore } from "#lib/state/fsStore.svelte.ts";
+  import { folderOrdersStore, fsStore } from "#lib/state/fsStore.svelte.ts";
   import {
     IconArrowUp,
+    IconCheck,
     IconChevronRight,
     IconFolder,
     IconFolderOpen,
+    IconFolderSymlink,
     IconGripHorizontal,
     IconHome,
     IconLayoutGrid,
@@ -13,12 +15,13 @@
     IconNotebook,
     IconPlus,
     IconSortDescending,
+    IconSquareCheck,
     IconTag,
   } from "@tabler/icons-svelte";
   import NoteCard from "./NoteCard.svelte";
   import { contextMenu, contextMenuState } from "#lib/state/contextMenu.svelte.ts";
   import { folderMenu, notebookMenu } from "#lib/library/menus.ts";
-  import { openNotebook } from "#lib/library/actions.svelte.ts";
+  import { libraryDialog, openNotebook } from "#lib/library/actions.svelte.ts";
   import { isFile, isFolder, type FolderEntry } from "#lib/util/fileSystem.svelte.ts";
   import { allTags, hasTag } from "#lib/library/tags.ts";
   import {
@@ -30,7 +33,7 @@
     sortFolderNames,
     type SortKey,
   } from "#lib/library/browser.ts";
-  import { draggable, libraryDrag } from "#lib/library/dragDrop.svelte.ts";
+  import { draggable, libraryDrag, type DragItem, type ReorderContext } from "#lib/library/dragDrop.svelte.ts";
   import { newNote } from "#lib/util/notes.svelte.ts";
   import type { File } from "#lib/tauri/bindings.ts";
 
@@ -39,9 +42,11 @@
    * it is a button, so moving around is tapping rather than typing a path.
    * Folders and notebooks have context menus (right-click or long-press).
    *
-   * Notebooks and folders can be dragged onto folders, breadcrumb parts, the
-   * Up button and the folder tree (dragDrop.svelte.ts). The order, grid or
-   * list view and the tree are remembered on this device (browser.ts).
+   * Notebooks (single or multi-selected) and folders can be dragged onto
+   * folders, breadcrumb parts, the Up button and the folder tree
+   * (dragDrop.svelte.ts). In "Custom order", notebooks can also be dragged
+   * between cards/rows to reorder them within the folder (saved in data.json).
+   * The sort key, grid or list view and the tree are remembered on this device.
    */
   const fs = $derived(fsStore.store);
   const crumbs = $derived(fs.path ? fs.path.split("/") : []);
@@ -54,7 +59,8 @@
   $effect(() => savePrefs($state.snapshot(prefs)));
 
   const folders = $derived(sortFolderNames(fs.folders));
-  const files = $derived(sortFiles(fs.files, prefs.sort));
+  const customOrder = $derived(folderOrdersStore.store[fs.path]);
+  const files = $derived(sortFiles(fs.files, prefs.sort, customOrder));
 
   /*
    * Tags: a row of every tag in use. Picking one shows the notebooks with it
@@ -62,11 +68,106 @@
    */
   const tags = $derived(allTags(fs.allFiles));
   let tag = $state<string>();
-  const tagged = $derived(tag ? sortFiles(fs.allFiles.filter((f) => hasTag(f, tag!)), prefs.sort) : []);
+  const tagged = $derived(
+    tag
+      ? sortFiles(
+          fs.allFiles.filter((f) => hasTag(f, tag!)),
+          prefs.sort === "custom" ? "edited" : prefs.sort,
+        )
+      : [],
+  );
   $effect(() => {
     // A tag no notebook carries any more (renamed or removed) ends the filter.
     if (tag && !tags.some((t) => t.toLowerCase() === tag!.toLowerCase())) tag = undefined;
   });
+
+  // --------------------------------------------------------- multi-select
+  let selecting = $state(false);
+  let selected = $state(new Set<string>());
+  let lastPicked = $state<string>();
+
+  const visibleFiles = $derived(tag ? tagged : files);
+  const selectedFiles = $derived(visibleFiles.filter((f) => selected.has(f.path)));
+
+  // Leaving a folder (outside a spring-loaded drag) clears the selection.
+  let seenView = "";
+  $effect(() => {
+    const view = `${fs.path}|${tag ?? ""}`;
+    if (view !== seenView) {
+      seenView = view;
+      if (!libraryDrag.item) {
+        selected = new Set();
+        lastPicked = undefined;
+      }
+    }
+  });
+
+  // Prune any paths that moved away or disappeared after a refresh.
+  $effect(() => {
+    if (selected.size === 0 || libraryDrag.item) return;
+    const valid = new Set(visibleFiles.map((f) => f.path));
+    if ([...selected].some((p) => !valid.has(p))) {
+      selected = new Set([...selected].filter((p) => valid.has(p)));
+    }
+  });
+
+  function clearSelection(exit = false) {
+    selected = new Set();
+    lastPicked = undefined;
+    if (exit) selecting = false;
+  }
+
+  function toggleSelected(path: string, shift = false) {
+    const next = new Set(selected);
+    if (shift && lastPicked) {
+      const a = visibleFiles.findIndex((f) => f.path === lastPicked);
+      const b = visibleFiles.findIndex((f) => f.path === path);
+      if (a !== -1 && b !== -1) {
+        const [lo, hi] = a < b ? [a, b] : [b, a];
+        for (let i = lo; i <= hi; i++) next.add(visibleFiles[i].path);
+        selected = next;
+        lastPicked = path;
+        return;
+      }
+    }
+    if (next.has(path)) next.delete(path);
+    else next.add(path);
+    selected = next;
+    lastPicked = path;
+  }
+
+  function onNotebookClick(file: File, e: MouseEvent) {
+    if (e.ctrlKey || e.metaKey) {
+      e.preventDefault();
+      selecting = true;
+      toggleSelected(file.path);
+      return;
+    }
+    if (selecting) {
+      toggleSelected(file.path, e.shiftKey);
+      return;
+    }
+    openNotebook(file);
+  }
+
+  /** Dragging a selected notebook carries the whole selection with it. */
+  function dragItemFor(file: File): DragItem {
+    if (selecting && selected.has(file.path)) {
+      const picked = selectedFiles;
+      if (picked.length > 0) return { kind: "notebooks", files: picked };
+    }
+    return { kind: "notebooks", files: [file] };
+  }
+
+  /** Card-to-card reordering is active in Custom order inside a folder view. */
+  function reorderCtx(): ReorderContext | undefined {
+    if (tag || prefs.sort !== "custom" || files.length < 2) return undefined;
+    return { folder: fs.path, order: files.map((f) => f.path) };
+  }
+
+  const afterDrop = () => {
+    if (selecting) clearSelection(true);
+  };
 
   /** Notebooks in a folder, including its subfolders. */
   function count(folder: FolderEntry): number {
@@ -109,18 +210,37 @@
     "h-11 shrink-0 flex flex-row items-center justify-center rounded-xl bg-base-3 text-content-3 hover:text-content-1 transition-all active:scale-95";
 </script>
 
-{#snippet row(file: File)}
+{#snippet row(file: File, index?: number)}
+  {@const isSelected = selected.has(file.path)}
+  {@const dragged = libraryDrag.isDraggingNotebook(file.path)}
   <!-- List view: one line per notebook. -->
   <div
-    class="group flex flex-row items-center gap-3 p-1.5 pr-2 rounded-xl bg-base-3 hover:bg-overlay/30 transition-all min-w-0"
+    class={[
+      "group flex flex-row items-center gap-3 p-1.5 pr-2 rounded-xl transition-all min-w-0 border-2",
+      isSelected ? "border-primary bg-primary/15" : "border-transparent bg-base-3 hover:bg-overlay/30",
+      dragged && "opacity-40",
+    ]}
+    data-notebook-index={index}
+    data-notebook-layout={index !== undefined ? "list" : undefined}
     use:contextMenu={() => notebookMenu(file)}
-    use:draggable={{ item: () => ({ kind: "notebook", file }), grip: false }}
+    use:draggable={{ item: () => dragItemFor(file), grip: false, reorder: reorderCtx, onDrop: afterDrop }}
   >
     <button
       class="flex-1 min-w-0 flex flex-row items-center gap-3 text-left active:scale-[0.99] transition-transform"
-      onclick={() => openNotebook(file)}
+      onclick={(e) => onNotebookClick(file, e)}
+      aria-pressed={selecting ? isSelected : undefined}
       title={file.title}
     >
+      {#if selecting}
+        <span
+          class={[
+            "w-6 h-6 shrink-0 rounded-full grid place-items-center border-2",
+            isSelected ? "bg-primary border-primary text-base-1" : "bg-base-1/80 border-content-1/40",
+          ]}
+        >
+          {#if isSelected}<IconCheck size={14} stroke={3} />{/if}
+        </span>
+      {/if}
       <span class="w-10 h-12 shrink-0 rounded-md overflow-hidden bg-base-1 grid place-items-center">
         {#if file.preview}
           <img src={file.preview} alt="" draggable="false" class="w-full h-full object-contain" />
@@ -140,9 +260,9 @@
     </button>
     <button
       class="w-9 h-9 grid place-items-center rounded-lg text-content-3 hover:text-content-1 hover:bg-overlay/30 touch-none cursor-grab shrink-0"
-      aria-label="Drag {file.title} to a folder"
-      title="Drag to a folder"
-      use:draggable={{ item: () => ({ kind: "notebook", file }), grip: true }}
+      aria-label="Drag {file.title}"
+      title="Drag to move or reorder"
+      use:draggable={{ item: () => dragItemFor(file), grip: true, reorder: reorderCtx, onDrop: afterDrop }}
     >
       <IconGripHorizontal size={18} />
     </button>
@@ -234,7 +354,21 @@
       >
         <IconPlus size={18} /> <span class="hidden sm:inline">New here</span>
       </button>
-      <button class={[tool, "w-11"]} onclick={sortMenu} aria-label="Sort by" title="Sort: {SORT_LABELS[prefs.sort]}">
+      {#if visibleFiles.length > 0}
+        <button
+          class={[tool, "w-11", selecting && "text-primary bg-primary/15"]}
+          onclick={() => {
+            if (selecting) clearSelection(true);
+            else selecting = true;
+          }}
+          aria-pressed={selecting}
+          aria-label="Select notebooks"
+          title={selecting ? "Stop selecting" : "Select several notebooks to move or reorder"}
+        >
+          <IconSquareCheck size={20} />
+        </button>
+      {/if}
+      <button class={[tool, "w-11", prefs.sort === "custom" && "text-primary"]} onclick={sortMenu} aria-label="Sort by" title="Sort: {SORT_LABELS[prefs.sort]}">
         <IconSortDescending size={20} />
       </button>
       <button
@@ -257,6 +391,45 @@
         </button>
       {/if}
     </nav>
+
+    {#if selecting}
+      <div class="flex flex-row flex-wrap items-center gap-2 px-3 py-2 rounded-xl bg-base-3 text-sm">
+        <span class="font-semibold">{selectedFiles.length} selected</span>
+        <span class="text-content-3 hidden md:inline">
+          Drag any selected notebook onto a folder to move them all{!tag && prefs.sort === "custom" ? ", or between cards to reorder" : ""}.
+        </span>
+        <div class="flex-1"></div>
+        <button
+          class="h-9 px-3 rounded-lg text-content-2 hover:text-content-1 hover:bg-overlay/30 active:scale-95 transition-all"
+          onclick={() => {
+            if (selectedFiles.length === visibleFiles.length) clearSelection(false);
+            else selected = new Set(visibleFiles.map((f) => f.path));
+          }}
+        >
+          {selectedFiles.length === visibleFiles.length ? "Select none" : "Select all"}
+        </button>
+        <button
+          class="h-9 px-3 flex flex-row items-center gap-1.5 rounded-lg text-content-1 hover:bg-overlay/30 active:scale-95 transition-all disabled:opacity-30 disabled:pointer-events-none"
+          disabled={selectedFiles.length === 0}
+          onclick={() => {
+            libraryDialog.current = { kind: "move", files: selectedFiles };
+            clearSelection(true);
+          }}
+        >
+          <IconFolderSymlink size={18} /> Move to…
+        </button>
+        <button
+          class="h-9 px-3 rounded-lg bg-primary/15 text-primary font-semibold hover:bg-primary/25 active:scale-95 transition-all"
+          onclick={() => clearSelection(true)}
+        >
+          Done
+        </button>
+      </div>
+    {:else if !tag && prefs.sort === "custom" && files.length > 1}
+      <p class="text-xs text-content-3 px-1">
+        Custom order: drag notebooks between cards to reorder this folder, or onto a folder to move them.
+      </p>
+    {/if}
 
     {#if tags.length}
       <div class="flex flex-row flex-wrap items-center gap-1.5" role="group" aria-label="Filter by tag">
@@ -285,7 +458,15 @@
       {:else}
         <div class="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-3">
           {#each tagged as file (file.path)}
-            <NoteCard {file} canDrag onclick={() => openNotebook(file)} />
+            <NoteCard
+              {file}
+              canDrag
+              dragItem={() => dragItemFor(file)}
+              onDrop={afterDrop}
+              {selecting}
+              selected={selected.has(file.path)}
+              onclick={(e) => onNotebookClick(file, e)}
+            />
           {/each}
         </div>
       {/if}
@@ -337,10 +518,20 @@
           </div>
         {/each}
         {#if prefs.view === "list"}
-          {#each files as file (file.path)}{@render row(file)}{/each}
+          {#each files as file, i (file.path)}{@render row(file, i)}{/each}
         {:else}
-          {#each files as file (file.path)}
-            <NoteCard {file} canDrag onclick={() => openNotebook(file)} />
+          {#each files as file, i (file.path)}
+            <NoteCard
+              {file}
+              canDrag
+              dragItem={() => dragItemFor(file)}
+              reorder={reorderCtx}
+              onDrop={afterDrop}
+              notebookIndex={i}
+              {selecting}
+              selected={selected.has(file.path)}
+              onclick={(e) => onNotebookClick(file, e)}
+            />
           {/each}
         {/if}
       </div>
@@ -353,18 +544,39 @@
   </div>
 </div>
 
+<!-- Reorder insertion bar in Custom order. -->
+{#if libraryDrag.reorder}
+  {@const b = libraryDrag.reorder.bar}
+  <div
+    class="fixed z-[55] rounded-full bg-primary pointer-events-none"
+    style:left="{b.x}px"
+    style:top="{b.y}px"
+    style:width="{b.w}px"
+    style:height="{b.h}px"
+  ></div>
+{/if}
+
 <!-- What is being dragged, under the pointer. -->
 {#if libraryDrag.item}
   {@const it = libraryDrag.item}
   <div
-    class="fixed z-[60] pointer-events-none -translate-x-1/2 -translate-y-[130%] flex flex-row items-center gap-2 px-3 h-10 rounded-xl bg-base-1/95 shadow-xl border border-content-1/10 font-semibold max-w-64"
+    class="fixed z-[60] pointer-events-none -translate-x-1/2 -translate-y-[130%] flex flex-row items-center gap-2 px-3 h-10 rounded-xl bg-base-1/95 shadow-xl border border-content-1/10 font-semibold max-w-72"
     style:left="{libraryDrag.x}px"
     style:top="{libraryDrag.y}px"
   >
-    {#if it.kind === "folder"}<IconFolder size={18} class="text-primary shrink-0" />{:else}<IconNotebook size={18} class="text-primary shrink-0" />{/if}
-    <span class="truncate">{it.kind === "folder" ? it.path.slice(it.path.lastIndexOf("/") + 1) : it.file.title}</span>
+    {#if it.kind === "folder"}
+      <IconFolder size={18} class="text-primary shrink-0" />
+      <span class="truncate">{it.path.slice(it.path.lastIndexOf("/") + 1)}</span>
+    {:else}
+      <IconNotebook size={18} class="text-primary shrink-0" />
+      <span class="truncate">
+        {it.files.length === 1 ? it.files[0].title : `${it.files.length} notebooks`}
+      </span>
+    {/if}
     {#if libraryDrag.target !== undefined}
       <span class="text-content-3 font-normal shrink-0">→ {libraryDrag.target || "All notebooks"}</span>
+    {:else if libraryDrag.reorder}
+      <span class="text-content-3 font-normal shrink-0">Reorder</span>
     {/if}
   </div>
 {/if}

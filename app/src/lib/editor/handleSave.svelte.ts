@@ -36,7 +36,10 @@ export async function saveTab(tab: Tab, { silent = false } = {}): Promise<boolea
         ok = await commands.saveNote(tab.assets, note, tab.path, image);
       } else {
         const path = await commands.saveNoteToStorage(tab.assets, note, image);
-        if (path) tab.path = path;
+        if (path) {
+          tab.path = path;
+          tab.external = false;
+        }
         ok = !!path;
       }
 

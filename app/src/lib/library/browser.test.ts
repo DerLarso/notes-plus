@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { File } from "#lib/tauri/bindings.ts";
-import { folderDropPath, notebookMoves, parentFolder, sortFiles, sortFolderNames } from "./browser";
+import { folderDropPath, notebookMoves, parentFolder, reorderPaths, sortFiles, sortFolderNames } from "./browser";
 
 const file = (title: string, edited: number, created: number, path = title): File => ({
   title,
@@ -31,6 +31,23 @@ describe("sorting", () => {
       "Week 9",
       "Week 10",
     ]);
+  });
+
+  it("custom order puts listed paths first and appends new ones by last edited", () => {
+    expect(sortFiles(files, "custom", ["Lecture 10", "Atoms"]).map((f) => f.title)).toEqual([
+      "Lecture 10",
+      "Atoms",
+      "lecture 2",
+    ]);
+    expect(sortFiles(files, "custom").map((f) => f.title)).toEqual(["lecture 2", "Atoms", "Lecture 10"]);
+  });
+
+  it("reorders single or multiple paths cleanly", () => {
+    expect(reorderPaths(["a", "b", "c", "d"], ["a"], 3)).toEqual(["b", "c", "a", "d"]);
+    expect(reorderPaths(["a", "b", "c", "d"], ["c", "a"], 4)).toEqual(["b", "d", "a", "c"]);
+    expect(reorderPaths(["a", "b", "c", "d"], ["c", "d"], 0)).toEqual(["c", "d", "a", "b"]);
+    expect(reorderPaths(["a", "b", "c"], ["b"], 1)).toEqual(["a", "b", "c"]);
+    expect(reorderPaths(["a", "b", "c"], ["b"], 2)).toEqual(["a", "b", "c"]);
   });
 });
 

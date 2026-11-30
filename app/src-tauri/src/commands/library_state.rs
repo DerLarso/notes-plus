@@ -6,20 +6,23 @@
 //! resolved with a header read (`index_file`) when listed; files that are
 //! gone drop out of the recent list.
 
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Mutex;
 
-use common::io::index::{File, build_index, index_file};
+use common::io::index::{File, build_index, index_file, normalize_folder};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use specta::Type;
 use tauri_plugin_store::StoreExt;
 
 use super::data::{checked_note_path, notebooks_dir};
+use super::library::rebase;
 
 const STORE: &str = "data.json";
 const RECENT_KEY: &str = "recentFiles";
 const PINNED_KEY: &str = "pinnedFiles";
+const FOLDER_ORDER_KEY: &str = "folderOrder";
 /// The recent list keeps this many files.
 const MAX_RECENT: usize = 20;
 /// A first run starts the recent list with the most recently edited notes.
@@ -178,6 +181,75 @@ pub fn set_pinned_file(app: tauri::AppHandle, path: String, pinned: bool) {
         list.push(path);
     }
     save(&app, PINNED_KEY, &list);
+}
+
+fn load_orders(app: &tauri::AppHandle) -> HashMap<String, Vec<String>> {
+    let Some(store) = app.store(STORE).ok() else {
+        return HashMap::new();
+    };
+    let orders = store
+        .get(FOLDER_ORDER_KEY)
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_default();
+    store.close_resource();
+    orders
+}
+
+fn save_orders(app: &tauri::AppHandle, orders: &HashMap<String, Vec<String>>) {
+    let Ok(store) = app.store(STORE) else {
+        return;
+    };
+    store.set(FOLDER_ORDER_KEY, json!(orders));
+    if let Err(e) = store.save() {
+        eprintln!("Could not save {FOLDER_ORDER_KEY}: {e}");
+    }
+    store.close_resource();
+}
+
+/// Custom notebook order per folder (folder path -> ordered file paths; `""` is
+/// the top level), kept in `data.json` so reordering never rewrites archives.
+#[tauri::command]
+#[specta::specta]
+pub fn get_folder_orders(app: tauri::AppHandle) -> HashMap<String, Vec<String>> {
+    let _guard = DATA_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    load_orders(&app)
+}
+
+/// Saves a folder's custom notebook order (empty list clears it).
+#[tauri::command]
+#[specta::specta]
+pub fn set_folder_order(app: tauri::AppHandle, folder: String, paths: Vec<String>) {
+    let _guard = DATA_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let key = normalize_folder(folder);
+    let mut orders = load_orders(&app);
+    if paths.is_empty() {
+        orders.remove(&key);
+    } else {
+        orders.insert(key, paths);
+    }
+    save_orders(&app, &orders);
+}
+
+/// Follows a folder rename so any custom order inside `from` moves to `to`.
+pub(crate) fn rebase_folder_orders(app: &tauri::AppHandle, from: &str, to: &str) {
+    let _guard = DATA_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let orders = load_orders(app);
+    if orders.is_empty() {
+        return;
+    }
+    let mut changed = false;
+    let mut next: HashMap<String, Vec<String>> = HashMap::with_capacity(orders.len());
+    for (folder, paths) in orders {
+        if let Some(rebased) = rebase(&folder, from, to) {
+            changed = true;
+            next.entry(rebased).or_default().extend(paths);
+        } else {
+            next.insert(folder, paths);
+        }
+    }
+    if changed {
+        save_orders(app, &next);
+    }
 }
 
 #[cfg(test)]

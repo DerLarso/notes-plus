@@ -3,7 +3,7 @@
   import { IconCheck } from "@tabler/icons-svelte";
   import {
     libraryDialog,
-    moveNotebook,
+    moveNotebooks,
     renameFolder,
     renameNotebook,
     saveToLibrary,
@@ -50,7 +50,7 @@
     } else if (d.kind === "share") {
       allPages = true;
       range = formatPageRanges(Array.from({ length: d.tab.note.content.pages.length }, (_, i) => i + 1));
-    } else folder = d.file.folder;
+    } else folder = d.files[0]?.folder ?? null;
     tick().then(() => input?.select());
   });
 
@@ -61,7 +61,7 @@
     busy = true;
     try {
       if (d.kind === "rename") await renameNotebook(d.file, text);
-      else if (d.kind === "move") await moveNotebook(d.file, folder);
+      else if (d.kind === "move") await moveNotebooks(d.files, folder);
       else if (d.kind === "tags") await setNotebookTags(d.file, tags);
       else if (d.kind === "saveToLibrary") {
         if (!(await saveToLibrary(d.tab, { title: text, folder, tags }))) return;
@@ -180,7 +180,11 @@
         </div>
       {:else if d.kind === "move"}
         <p class="text-content-2">
-          Where should <span class="font-semibold text-content-1">{d.file.title}</span> go?
+          {#if d.files.length === 1}
+            Where should <span class="font-semibold text-content-1">{d.files[0].title}</span> go?
+          {:else}
+            Where should these <span class="font-semibold text-content-1">{d.files.length} notebooks</span> go?
+          {/if}
         </p>
         <FolderPicker id="move-folder" bind:value={folder} />
       {:else if d.kind === "tags"}
