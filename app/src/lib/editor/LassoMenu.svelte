@@ -37,39 +37,43 @@
   let height = $state(0);
   let width = $state(0);
 
-  let position = $derived(
-    lassoManager.boundingBox
-      ? canvasManager.translateToAbsolute({
-          x: lassoManager.boundingBox.x,
-          y: lassoManager.boundingBox.y,
-        }).y -
-          height <
-        0
-        ? "bottom"
-        : "top"
-      : "top",
+  /** Distance kept from the edges of the view. */
+  const GAP = 8;
+  const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+
+  /** The selection's box on screen. */
+  const box = $derived.by(() => {
+    const b = lassoManager.boundingBox;
+    if (!b) return { x: 0, y: 0, w: 0, h: 0 };
+    const p = canvasManager.translateToAbsolute({ x: b.x, y: b.y });
+    return { x: p.x, y: p.y, w: b.width * contentManager.zoom, h: b.height * contentManager.zoom };
+  });
+  /** How far down the menu and its popovers may reach: not over the zoom
+   *  and page controls. */
+  const floor = $derived(canvasManager.height - canvasManager.bottomInset);
+
+  /*
+   * The menu sits above the selection, centred on it; where that leaves the
+   * view, below it; where neither fits (a selection taller than the view,
+   * or one scrolled half out of it), over the selection at the nearest edge
+   * of the view. Whatever the case it stays inside the view (a selection
+   * scrolled out of sight keeps its menu at the edge it went past), and it
+   * wraps into rows when the view is narrower than the menu.
+   */
+  const position = $derived.by((): "top" | "bottom" | "over" => {
+    if (box.y - height >= GAP) return "top";
+    if (box.y + box.h + height <= floor) return "bottom";
+    return "over";
+  });
+  const topOffset = $derived(
+    clamp(
+      position === "top" ? box.y - height : position === "bottom" ? box.y + box.h : box.y - height,
+      GAP,
+      Math.max(GAP, floor - height),
+    ),
   );
-  let additionalOffset = $derived(
-    position == "bottom" ? (lassoManager.boundingBox?.height ?? 0) * contentManager.zoom + height : 0,
-  );
-  let topOffset = $derived(
-    lassoManager.boundingBox
-      ? canvasManager.translateToAbsolute({
-          x: lassoManager.boundingBox.x,
-          y: lassoManager.boundingBox.y,
-        }).y -
-          height +
-          additionalOffset
-      : 0,
-  );
-  let leftOffset = $derived(
-    lassoManager.boundingBox
-      ? canvasManager.translateToAbsolute({
-          x: lassoManager.boundingBox.x,
-          y: lassoManager.boundingBox.y,
-        }).x +
-          (lassoManager.boundingBox.width * contentManager.zoom - width) / 2
-      : 0,
+  const leftOffset = $derived(
+    clamp(box.x + (box.w - width) / 2, GAP, Math.max(GAP, canvasManager.width - width - GAP)),
   );
 
   /*
@@ -178,23 +182,28 @@
   // The popover never covers the ink it changes, nor sits under the main
   // toolbar: with the menu above the selection it goes below the selection,
   // with the menu below it, below the menu.
-  const below = $derived(
-    position === "top"
-      ? height + (lassoManager.boundingBox?.height ?? 0) * contentManager.zoom + 8
-      : height + 8,
-  );
-  // Where that runs past the page bar at the bottom, it opens above the
-  // menu instead, and failing that it is kept on screen.
-  /** Height of the open popover (only one is open at a time). */
+  const below = $derived(position === "top" ? height + box.h + GAP : height + GAP);
+  // Where that runs past the page controls at the bottom, it opens above
+  // the menu instead, and failing that it is kept on screen (scrolling if
+  // the view is too short for it). Sideways it is centred under the menu
+  // and kept inside the view.
+  /** Size of the open popover (only one is open at a time). */
   let popoverHeight = $state(0);
-  const BOTTOM_BAR = 72;
+  let popoverWidth = $state(0);
+  const maxPopover = $derived(Math.max(120, floor - 2 * GAP));
   const popoverTop = $derived.by(() => {
-    const limit = canvasManager.height - BOTTOM_BAR;
-    if (topOffset + below + popoverHeight <= limit) return below;
-    const above = -popoverHeight - 8;
-    if (topOffset + above >= 8) return above;
-    return Math.max(8 - topOffset, limit - popoverHeight - topOffset);
+    if (topOffset + below + popoverHeight <= floor) return below;
+    const above = -popoverHeight - GAP;
+    if (topOffset + above >= GAP) return above;
+    return Math.max(GAP - topOffset, floor - popoverHeight - topOffset);
   });
+  const popoverLeft = $derived(
+    clamp(
+      (width - popoverWidth) / 2,
+      GAP - leftOffset,
+      Math.max(GAP - leftOffset, canvasManager.width - GAP - popoverWidth - leftOffset),
+    ),
+  );
 
   // Close the popovers with the selection.
   $effect(() => {
@@ -215,13 +224,14 @@
   <div
     data-ui="true"
     transition:fade={{ duration: 100 }}
-    class="absolute z-10 pointer-events-none"
+    class="absolute z-40 pointer-events-none"
     style="top: {topOffset}px; left: {leftOffset}px"
   >
     <div
       bind:clientHeight={height}
       bind:clientWidth={width}
-      class="p-2 rounded-xl bg-base-1/80 backdrop-blur-md shadow-lg border border-content-1/10 pointer-events-auto flex flex-row gap-1 items-center"
+      style:max-width="{Math.max(0, canvasManager.width - 2 * GAP)}px"
+      class="p-2 rounded-xl bg-base-1/80 backdrop-blur-md shadow-lg border border-content-1/10 pointer-events-auto flex flex-row flex-wrap gap-1 items-center w-max"
       role="group"
     >
     <!--
@@ -369,9 +379,12 @@
       {@const row =
         "flex flex-row items-center gap-3 px-3 h-11 rounded-lg text-left hover:bg-overlay/30 active:scale-95 transition-all disabled:opacity-30 disabled:pointer-events-none"}
       <div
-        class="absolute left-1/2 -translate-x-1/2 w-64 p-1 rounded-xl bg-base-1/85 backdrop-blur-md shadow-lg border border-content-1/10 pointer-events-auto flex flex-col"
+        class="absolute w-64 p-1 rounded-xl bg-base-1/85 backdrop-blur-md shadow-lg border border-content-1/10 pointer-events-auto flex flex-col overflow-y-auto"
         style:top="{popoverTop}px"
+        style:left="{popoverLeft}px"
+        style:max-height="{maxPopover}px"
         bind:clientHeight={popoverHeight}
+        bind:clientWidth={popoverWidth}
         role="group"
         aria-label="Move to page"
         onpointerdown={(e) => e.stopPropagation()}
@@ -407,9 +420,12 @@
     {#if colorOpen}
       {@const swatch = "w-11 h-11 shrink-0 grid place-items-center rounded-xl hover:bg-overlay/30 active:scale-90 transition-all"}
       <div
-        class="absolute left-1/2 -translate-x-1/2 w-72 p-2 rounded-xl bg-base-1/85 backdrop-blur-md shadow-lg border border-content-1/10 pointer-events-auto flex flex-col gap-2"
+        class="absolute w-72 p-2 rounded-xl bg-base-1/85 backdrop-blur-md shadow-lg border border-content-1/10 pointer-events-auto flex flex-col gap-2 overflow-y-auto"
         style:top="{popoverTop}px"
+        style:left="{popoverLeft}px"
+        style:max-height="{maxPopover}px"
         bind:clientHeight={popoverHeight}
+        bind:clientWidth={popoverWidth}
         role="group"
         aria-label="Colour"
         onpointerdown={(e) => e.stopPropagation()}
@@ -445,7 +461,7 @@
             onpointercancel={() => lassoManager.endRecolor()}
             role="presentation"
           >
-            <ColorPicker bind:value={() => custom, pickCustom} />
+            <ColorPicker compact bind:value={() => custom, pickCustom} />
             <button
               class="flex flex-row items-center justify-center gap-2 h-11 rounded-xl border-2 border-content-1/10 bg-base-2 text-content-2 hover:bg-overlay/30 hover:text-content-1 active:scale-95 transition-all disabled:opacity-30 disabled:pointer-events-none"
               disabled={palette.includes(custom)}
@@ -459,9 +475,12 @@
     {/if}
     {#if arrangeOpen}
       <div
-        class="absolute left-1/2 -translate-x-1/2 w-56 p-1 rounded-xl bg-base-1/85 backdrop-blur-md shadow-lg border border-content-1/10 pointer-events-auto flex flex-col"
+        class="absolute w-56 p-1 rounded-xl bg-base-1/85 backdrop-blur-md shadow-lg border border-content-1/10 pointer-events-auto flex flex-col overflow-y-auto"
         style:top="{popoverTop}px"
+        style:left="{popoverLeft}px"
+        style:max-height="{maxPopover}px"
         bind:clientHeight={popoverHeight}
+        bind:clientWidth={popoverWidth}
         role="group"
         aria-label="Arrange"
         onpointerdown={(e) => e.stopPropagation()}
@@ -479,9 +498,12 @@
     {/if}
     {#if widthOpen && hasInk}
       <div
-        class="absolute left-1/2 -translate-x-1/2 w-64 p-3 rounded-xl bg-base-1/85 backdrop-blur-md shadow-lg border border-content-1/10 pointer-events-auto flex flex-col gap-1"
+        class="absolute w-64 p-3 rounded-xl bg-base-1/85 backdrop-blur-md shadow-lg border border-content-1/10 pointer-events-auto flex flex-col gap-1 overflow-y-auto"
         style:top="{popoverTop}px"
+        style:left="{popoverLeft}px"
+        style:max-height="{maxPopover}px"
         bind:clientHeight={popoverHeight}
+        bind:clientWidth={popoverWidth}
         role="group"
         aria-label="Line width"
         onpointerdown={(e) => e.stopPropagation()}

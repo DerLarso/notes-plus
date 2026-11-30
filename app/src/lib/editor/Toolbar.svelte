@@ -62,12 +62,23 @@
 
   const PLACEMENT: Record<ToolbarDock, string> = {
     top: "top-3 left-1/2 -translate-x-1/2 max-w-[calc(100%-1.5rem)]",
-    // Above the page/zoom controls.
-    bottom: "bottom-20 left-1/2 -translate-x-1/2 max-w-[calc(100%-1.5rem)]",
-    // Clear of the zoom controls in the bottom-left corner.
-    left: "left-3 top-1/2 -translate-y-1/2 max-h-[calc(100%-10rem)]",
-    right: "right-3 top-1/2 -translate-y-1/2 max-h-[calc(100%-10rem)]",
+    bottom: "left-1/2 -translate-x-1/2 max-w-[calc(100%-1.5rem)]",
+    left: "left-3 top-1/2 -translate-y-1/2",
+    right: "right-3 top-1/2 -translate-y-1/2",
   };
+  /*
+   * Clear of the zoom/page controls at the bottom, whose height changes
+   * when they wrap on a narrow window: docked at the bottom the bar sits
+   * above them; docked at a side, centred, it leaves that much room at
+   * both ends.
+   */
+  const placementStyle = $derived(
+    dock === "bottom"
+      ? `bottom: ${canvasManager.bottomInset}px;`
+      : vertical
+        ? `max-height: calc(100% - ${2 * canvasManager.bottomInset}px);`
+        : "",
+  );
   /** The tool's options bar, beside the main bar on the side away from the edge. */
   const OPTIONS: Record<ToolbarDock, string> = {
     top: "top-full mt-2 left-1/2 -translate-x-1/2",
@@ -382,11 +393,11 @@
 <div
   bind:this={root}
   class={[
-    "z-20 flex",
+    "z-30 flex",
     vertical ? "flex-col" : "flex-row",
     moving ? "fixed opacity-90" : `absolute ${PLACEMENT[dock]}`,
   ]}
-  style={moving ? `left: ${moving.x - moving.dx}px; top: ${moving.y - moving.dy}px;` : undefined}
+  style={moving ? `left: ${moving.x - moving.dx}px; top: ${moving.y - moving.dy}px;` : placementStyle}
   role="toolbar"
   aria-label="Editor tools"
   aria-orientation={vertical ? "vertical" : "horizontal"}
@@ -524,9 +535,10 @@
         class={[
           "flex items-center gap-1 p-1.5 rounded-2xl bg-base-1/80 backdrop-blur-md shadow-lg border border-content-1/10 hide-scrollbars",
           vertical
-            ? "flex-col overflow-y-auto max-h-[calc(100vh-10rem)]"
+            ? "flex-col overflow-y-auto"
             : "flex-row overflow-x-auto max-w-[calc(100vw-1.5rem)]",
         ]}
+        style:max-height={vertical ? `calc(100vh - ${2 * canvasManager.bottomInset + 96}px)` : undefined}
         role="group"
         aria-label="{def.label} options"
       >

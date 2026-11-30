@@ -19,6 +19,7 @@
     step = 1,
     label,
     track,
+    thumb,
     onchange,
     oncommit,
   }: {
@@ -30,6 +31,9 @@
     label: string;
     /** CSS background for the track (e.g. a colour gradient); default is a filled bar. */
     track?: string;
+    /** Fill of the thumb, for colour tracks: it then shows the picked
+     *  colour in a white ring, like the colour picker's area. */
+    thumb?: string;
     onchange: (v: number) => void;
     oncommit?: (v: number) => void;
   } = $props();
@@ -122,7 +126,10 @@
   onkeydown={key}
 >
   <div
-    class="absolute inset-x-0 top-1/2 -translate-y-1/2 h-2 rounded-full bg-overlay/30 overflow-hidden"
+    class={[
+      "absolute inset-x-0 top-1/2 -translate-y-1/2 rounded-full bg-overlay/30 overflow-hidden",
+      track ? "h-3" : "h-2",
+    ]}
     style:background={track}
   >
     {#if !track}
@@ -131,10 +138,12 @@
   </div>
   <div
     class={[
-      "absolute top-1/2 w-6 h-6 -translate-x-1/2 -translate-y-1/2 rounded-full bg-content-1 border-2 border-primary shadow transition-transform",
+      "absolute top-1/2 w-6 h-6 -translate-x-1/2 -translate-y-1/2 rounded-full transition-transform",
+      thumb === undefined ? "bg-content-1 border-2 border-primary shadow" : "color-thumb",
       "group-focus-visible:ring-2 group-focus-visible:ring-primary group-focus-visible:ring-offset-2 group-focus-visible:ring-offset-base-1",
       dragging ? "scale-125" : "",
     ]}
     style:left="{fraction * 100}%"
+    style:background-color={thumb}
   ></div>
 </div>

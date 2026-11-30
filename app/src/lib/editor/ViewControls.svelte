@@ -18,6 +18,7 @@
   import { overlayManager } from "#lib/state/overlayManager.svelte.ts";
   import { canvasManager } from "./state/canvasManager.svelte";
   import { isInfinite } from "./pageFormats";
+  import PresenterBar from "#lib/present/PresenterBar.svelte";
 
   const btn =
     "w-11 h-11 grid place-items-center rounded-xl text-content-2 transition-all hover:bg-overlay/30 hover:text-content-1 active:scale-90 disabled:opacity-30 disabled:pointer-events-none";
@@ -71,11 +72,26 @@
   function focusField(node: HTMLInputElement) {
     node.focus();
   }
+
+  /*
+   * Zoom (left), pages (centre) and the presenter bar (right) share one
+   * bottom row, so they never overlap. The right slot is at least as wide
+   * as the zoom bar, which keeps the pages centred while there is room;
+   * when there is not, the slot wraps away first, then the pages bar moves
+   * above the zoom bar. The row's height is `canvasManager.controlsHeight`,
+   * which the toolbar, the page rail and the lasso menu keep clear of.
+   */
+  let zoomWidth = $state(0);
 </script>
 
+<div
+  class="absolute bottom-3 left-3 right-3 z-20 flex flex-row flex-wrap-reverse items-end justify-between gap-2 pointer-events-none"
+  bind:clientHeight={canvasManager.controlsHeight}
+>
 <!-- Zoom: always visible, so "where did my page go" always has an answer. -->
 <div
-  class="absolute bottom-3 left-3 z-20 flex flex-row items-center gap-0.5 p-1 rounded-2xl bg-base-1/80 backdrop-blur-md shadow-lg border border-content-1/10"
+  class="flex flex-row items-center gap-0.5 p-1 rounded-2xl bg-base-1/80 backdrop-blur-md shadow-lg border border-content-1/10 pointer-events-auto"
+  bind:clientWidth={zoomWidth}
 >
   <button class={btn} onclick={() => zoomBy(1 / 1.25)} aria-label="Zoom out" title="Zoom out">
     <IconMinus size={20} />
@@ -144,7 +160,7 @@
 
 <!-- Pages: previous / where am I / next (or add, on the last page). -->
 <div
-  class="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex flex-row items-center gap-0.5 p-1 rounded-2xl bg-base-1/80 backdrop-blur-md shadow-lg border border-content-1/10"
+  class="flex flex-row items-center gap-0.5 p-1 rounded-2xl bg-base-1/80 backdrop-blur-md shadow-lg border border-content-1/10 pointer-events-auto"
 >
   <button
     class={btn}
@@ -215,5 +231,11 @@
       <IconChevronRight />
     </button>
   {/if}
+</div>
+
+<!-- Right slot: the presenter bar while presenting, else empty. -->
+<div class="flex flex-row justify-end" style:min-width="{zoomWidth}px">
+  <PresenterBar />
+</div>
 </div>
 

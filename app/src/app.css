@@ -97,13 +97,21 @@ textarea,
     cursor: crosshair;
   }
 
+  /* The handles of the colour picker: the colour in a white ring with a
+     thin dark outline, visible on any colour. */
+  .sv-thumb,
+  .color-thumb {
+    border: 3px solid #fff;
+    box-shadow:
+      0 0 0 1px rgba(0, 0, 0, 0.45),
+      0 1px 4px rgba(0, 0, 0, 0.35);
+  }
+
   .sv-thumb {
     position: absolute;
-    width: 14px;
-    height: 14px;
+    width: 22px;
+    height: 22px;
     border-radius: 9999px;
-    border: 2px solid #fff;
-    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
     transform: translate(-50%, -50%);
     pointer-events: none;
   }

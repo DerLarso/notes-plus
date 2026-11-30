@@ -4,9 +4,13 @@
 
   let {
     value = $bindable("#000000"),
+    compact = false,
   }: {
     /** The picked color as a `#rrggbb` hex string. Two-way bindable. */
     value: string;
+    /** Only the saturation/brightness area and hue (for small popovers):
+     *  the separate saturation and value sliders repeat what the area does. */
+    compact?: boolean;
   } = $props();
 
   // Hue (0-360), saturation (0-1) and value (0-1) are the source of truth
@@ -95,15 +99,14 @@
   );
 </script>
 
-<div class="flex w-full flex-col gap-3 text-content-1">
-  <!-- Saturation / value gradient area -->
+<div class={["flex w-full flex-col text-content-1", compact ? "gap-2" : "gap-3"]}>
+  <!--
+    Saturation / value gradient area. The gradient is clipped to the rounded
+    box, the thumb is not, so it stays whole at the edges and corners.
+  -->
   <div
     bind:this={svArea}
-    class="sv-area relative h-40 w-full overflow-hidden rounded-xl border-2 border-base-3"
-    style="background:
-      linear-gradient(to top, #000, transparent),
-      linear-gradient(to right, #fff, transparent),
-      {hueColor};"
+    class={["sv-area relative w-full rounded-xl", compact ? "h-32" : "h-40"]}
     onpointerdown={onSvDown}
     onpointermove={onSvMove}
     onpointerup={onSvUp}
@@ -116,6 +119,13 @@
     aria-valuenow={Math.round(s * 100)}
     aria-valuetext={value}
   >
+    <div
+      class="absolute inset-0 rounded-xl border-2 border-base-3"
+      style="background:
+        linear-gradient(to top, #000, transparent),
+        linear-gradient(to right, #fff, transparent),
+        {hueColor};"
+    ></div>
     <div
       class="sv-thumb"
       style="left: {s * 100}%; top: {(1 - v) * 100}%; background-color: {value};"
@@ -130,6 +140,7 @@
       max={360}
       value={h}
       track="linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00)"
+      thumb={hueColor}
       onchange={(x) => {
         h = x;
         commit();
@@ -137,6 +148,7 @@
     />
   </div>
 
+  {#if !compact}
   <div class="flex flex-col">
     <span class="text-sm text-content-2">Saturation</span>
     <Slider
@@ -146,6 +158,7 @@
       step={0.001}
       value={s}
       track={satTrack}
+      thumb={value}
       onchange={(x) => {
         s = x;
         commit();
@@ -162,12 +175,14 @@
       step={0.001}
       value={v}
       track={valTrack}
+      thumb={value}
       onchange={(x) => {
         v = x;
         commit();
       }}
     />
   </div>
+  {/if}
 
   <!-- Hex input with live preview swatch -->
   <div class="flex w-full flex-row items-center gap-2 rounded-xl bg-base-3 px-3 py-2">

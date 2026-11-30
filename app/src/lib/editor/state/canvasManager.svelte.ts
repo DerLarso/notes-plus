@@ -125,6 +125,13 @@ class CanvasManager {
 
   width = $state(0);
   height = $state(0);
+  /** Height of the zoom/page controls row (`ViewControls`), 12 px above
+   *  the bottom edge; overlays keep clear of it. */
+  controlsHeight = $state(52);
+  /** Screen pixels at the bottom taken by the controls row, with a gap. */
+  get bottomInset() {
+    return this.controlsHeight + 20;
+  }
   layerCtx: Record<string, CanvasRenderingContext2D> = {};
 
   dpr = $state(typeof window !== "undefined" ? window.devicePixelRatio : 1);

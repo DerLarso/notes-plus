@@ -3,6 +3,7 @@
   import { contentManager } from "#lib/state/contentManager.svelte.ts";
   import { settingsStore } from "#lib/state/settingsStore.svelte.ts";
   import { pageDateLabel } from "./pageDate";
+  import { canvasManager } from "./state/canvasManager.svelte";
 
   /*
    * A page rail along the side of the editor: one tick per page (longer at
@@ -57,7 +58,8 @@
 
 {#if n > 1}
   <div
-    class={["absolute top-20 bottom-20 z-20 w-8 flex justify-center group", left ? "left-1" : "right-1"]}
+    class={["absolute top-20 z-20 w-8 flex justify-center group", left ? "left-1" : "right-1"]}
+    style:bottom="{canvasManager.bottomInset + 8}px"
     role="slider"
     aria-label="Pages"
     aria-orientation="vertical"
