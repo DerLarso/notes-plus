@@ -72,7 +72,9 @@ NoteData { meta, content, state }
              smoothed (optional: points are the drawn centre line, as left
              by the eraser; drawn without smoothing again, see `strokeToPath`),
              thinning (optional: pressure response it was drawn with, from
-             the `pen_pressure` setting; absent = even width)
+             the `pen_pressure` setting; absent = even width),
+             fill / fill_opacity (optional: a closed shape's fill, drawn
+             behind the outline along its points; see `editor/fills.ts`)
   State   -> zoom, pan_x, pan_y, current_page, current_layer,
              collapsed_sections  (persisted per note)
   attachments are not in NoteData: blocks/pages hold an asset id, and the
@@ -86,8 +88,9 @@ A zip archive (`common/src/io/archive.rs`) containing `meta`, `data`, `state`,
 (what search reads, written on every save; absent in older files), and an
 optional `preview` (PNG of the first page, rewritten on every save, read by the
 file browser; absent in older files, which show an icon). Current
-version is **6** (v5 added page ids and sections; v6 the paper patterns
-Isometric, Staff, Cornell and Margin, with no data change). `common/src/io/migrate.rs` upgrades older `data` JSON step by
+version is **7** (v5 added page ids and sections; v6 the paper patterns
+Isometric, Staff, Cornell and Margin; v7 shape fills; v6 and v7 with no
+data change). `common/src/io/migrate.rs` upgrades older `data` JSON step by
 step before deserializing; to change the format, bump `CURRENT_VERSION` and add
 a `vN_to_vN+1`.
 
@@ -365,6 +368,25 @@ per setting, the missing format migration, and the `contentManager` ↔
 4. **Every page is still kept in the frontend** as JSON (strokes, text,
    asset ids). Attachments are not, but a note with thousands of strokes per
    page is loaded and saved whole.
+
+## Recent, pinned and external notebooks
+
+Recent and pinned notebooks are lists of paths in `data.json`
+(`commands/library_state.rs`), not in the notes, so pinning never rewrites
+an archive and works for files outside the library. Opening or saving any
+note puts it at the top of the recent list (in Rust, `touch_recent`); the
+lists are resolved with `index_file` when the dashboard loads and missing
+files drop out. `OpenData.is_external` marks a note outside the notebooks
+folder: the editor shows a "Save to library…" banner, which saves it into
+the library under a fresh id (`saveToLibrary`, the original stays).
+"Share .rnpf…" writes a clean copy (`library/share.ts`) with
+`AssetStore::write_copy`, which leaves the tab's own file alone. Export's
+Copy and the lasso menu's "Copy as image" go through `arboard`
+(`commands/clipboard.rs`), whose clipboard lives as long as the app (on
+Linux the app serves what it copied).
+
+The file browser drags with pointer events (`library/dragDrop.svelte.ts`):
+drop targets carry `data-drop-folder`, folder cards also `data-spring`.
 
 ## File problems
 

@@ -169,7 +169,7 @@ say why.
 - **Lasso modes** (done). Select what the loop touches or only what it
   contains (toolbar, remembered), e.g. text over an image without it. A
   rotation lock for two-finger gestures sits in the selection menu.
-- **Fix selection sometimes not selecting** (S). Known gaps to audit and fix
+- **Fix selection sometimes not selecting** (done). Known gaps to audit and fix
   across both the canvas lasso and the page overview:
   - *Text and image blocks in `"touch"` mode* (`blocks.ts`): `blockInPolygon`
     currently checks only the four corners and centre; a loop crossing an edge
@@ -200,7 +200,7 @@ say why.
   (snaps to 45°), a mouse drags it and the wheel turns it; a pen stroke
   starting on or next to it runs along the nearer edge. View state, not
   saved. Still to do: arrows.
-- **Shape fills** (M). Background fill for closed shapes (rectangles,
+- **Shape fills** (done). Background fill for closed shapes (rectangles,
   ellipses, triangles — both from the shape tool and hold-to-snap). Store as
   optional `fill` and `fill_opacity` on `Stroke` (bump format to v7 so older
   builds do not drop fills on save) rather than introducing a separate
@@ -301,7 +301,7 @@ say why.
   counter, the Pages panel or the overview's page menu; `Page.bookmarked`)
   and jump to it from "Bookmarks" at the top of the Pages panel. Sections
   are the outline.
-- **Export selected pages** (S). Extend `ExportOptions.pages` (`export.ts`)
+- **Export selected pages** (done). Extend `ExportOptions.pages` (`export.ts`)
   beyond `"all" | "current"` to an explicit page selection, reachable from two
   places:
   - *In the Export UI* (`routes/export/[id]`): add a "Pick pages" mode where
@@ -312,7 +312,7 @@ say why.
   - *From Page Overview* (`PageOverview.svelte`): add "Export" to the
     multi-select bar (and "Export section…" to a section's menu), jumping
     straight to `/export/[id]` with those pages pre-selected.
-- **Copy export to clipboard** (S). Add a "Copy" action alongside "Export" on
+- **Copy export to clipboard** (done; `arboard`, desktop only). Add a "Copy" action alongside "Export" on
   the export page for single-item exports (PNG bitmap; SVG as text/vector,
   ideally with a PNG fallback; disabled or clearly labelled for multi-page
   PDFs), plus a one-tap "Copy as image" action in `LassoMenu` for pasting a
@@ -320,7 +320,8 @@ say why.
   throwaway file. Write clipboard images through Rust (e.g.
   `tauri-plugin-clipboard-manager` or `arboard`) rather than relying only on
   the webview's `ClipboardItem`, which is unreliable on WebKitGTK / Wayland.
-- **Save external `.rnpf` files to the library** (S). Notes opened from
+- **Save external `.rnpf` files to the library** (done; still open: the
+  setting to prompt on opening). Notes opened from
   outside `<app_data_dir>/notebooks/` (Downloads, drag-and-drop, "Open with")
   never appear on the dashboard or in `Ctrl+K` search, and editing their
   folder in `NotebookSettings` is misleading today. Have Rust flag external
@@ -332,7 +333,7 @@ say why.
   the open tab to the library path, and refresh `fsStore`. Optionally offer a
   setting to prompt automatically on opening an external `.rnpf` (this same
   flow also handles Android's share-sheet imports later).
-- **Share `.rnpf` notebooks** (S). A "Share `.rnpf`…" dialog in
+- **Share `.rnpf` notebooks** (done). A "Share `.rnpf`…" dialog in
   `NotebookSettings` and the dashboard card menu that exports a clean copy for
   someone else (fresh `meta.id`, reset view `State` so it opens on page 1 at
   default zoom). Options: strip `folder` (on by default), strip `tags` (on by
@@ -340,7 +341,7 @@ say why.
   bookmarks or export regions, and optionally share only selected pages
   (copying only their `used_assets`). Pairs naturally with the external-file
   library prompt on the receiving device.
-- **Recent files: external files and cleanup** (S). Today `recentStore`
+- **Recent files: external files and cleanup** (done). Today `recentStore`
   (`fsStore.svelte.ts`) is not a persisted open history — it just sorts
   `notebooks/` by `edited_at` and takes the top 6, so external `.rnpf` files
   never appear, opening a note read-only does not bump it, and items cannot be
@@ -353,7 +354,7 @@ say why.
   prune missing files cleanly. Add "Remove from recent" (card menu + hover `×`)
   and "Clear recent" in the section header — removing only drops the MRU entry
   and never deletes the notebook. `QuickOpen` picks this up automatically.
-- **Pinned notebooks** (S). Pin active semester notebooks (library or external)
+- **Pinned notebooks** (done). Pin active semester notebooks (library or external)
   to a "Pinned" section at the top of the Home dashboard (hidden when empty)
   and at the top of empty-query `Ctrl+K` Quick Open, with a pin toggle in
   `notebookMenu`, on card hover and in `NotebookSettings`. Store pinned
@@ -361,7 +362,8 @@ say why.
   toggling is instant, avoids rewriting large zip archives, never marks an open
   tab dirty, works for external files, and avoids leaking pin state when
   sharing.
-- **Dashboard file browser revamp** (M). Upgrade `FileBrowser.svelte` into a
+- **Dashboard file browser revamp** (done; still open: dragging several
+  selected notebooks at once, and a custom manual order). Upgrade `FileBrowser.svelte` into a
   tactile, pen-friendly organiser:
   - *Drag and drop* using pointer events (like `PageOverview.svelte`, not HTML5
     DnD, so pen/touch work reliably and Tauri's native drop handler does not
