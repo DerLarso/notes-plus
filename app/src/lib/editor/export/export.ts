@@ -28,10 +28,12 @@ export interface ExportJob {
   only?: Set<string>;
 }
 
+/** For "pages": every page, the open one, or the pages with these ids. */
+export type PageChoice = "all" | "current" | string[];
+
 export interface ExportOptions {
   mode: ExportMode;
-  /** For "pages": every page, or just the open one. */
-  pages: "all" | "current";
+  pages: PageChoice;
   format: ExportFormat;
   /** Pixels per CSS pixel (96 per inch) for PNG/JPG/PDF. */
   scale: number;
@@ -55,8 +57,13 @@ export function planJobs(opts: Pick<ExportOptions, "mode" | "pages">): ExportJob
 
   switch (opts.mode) {
     case "pages": {
+      const choice = opts.pages;
       const indices =
-        opts.pages === "all" ? pages.map((_, i) => i) : [contentManager.currentPage];
+        choice === "all"
+          ? pages.map((_, i) => i)
+          : choice === "current"
+            ? [contentManager.currentPage]
+            : pages.flatMap((p, i) => (choice.includes(p.id) ? [i] : []));
       return indices.flatMap((i) => {
         const area = pageArea(pages[i]);
         return area
@@ -90,6 +97,25 @@ export function planJobs(opts: Pick<ExportOptions, "mode" | "pages">): ExportJob
         })),
       );
   }
+}
+
+/*
+ * Pages picked elsewhere (the page overview's selection, a section) for the
+ * export page to start with. Handed over in memory: the export page takes
+ * them once when it opens.
+ */
+let requestedPages: string[] | undefined;
+
+/** Opens the export page with these pages picked. */
+export function exportPages(ids: string[]) {
+  requestedPages = ids;
+}
+
+/** The pages `exportPages` asked for, once. */
+export function takeRequestedPages(): string[] | undefined {
+  const ids = requestedPages;
+  requestedPages = undefined;
+  return ids;
 }
 
 function toBase64(bytes: Uint8Array) {

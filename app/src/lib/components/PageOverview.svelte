@@ -18,6 +18,7 @@
     IconCursorText,
     IconDots,
     IconExternalLink,
+    IconFileExport,
     IconGripVertical,
     IconPlus,
     IconSettings,
@@ -37,6 +38,9 @@
     type PageGroup,
   } from "#lib/editor/sections.ts";
   import { contentManager } from "#lib/state/contentManager.svelte.ts";
+  import { exportPages } from "#lib/editor/export/export.ts";
+  import { goto } from "$app/navigation";
+  import { resolve } from "$app/paths";
   import { pageDateLabel } from "#lib/editor/pageDate.ts";
   import { pageClipboard } from "#lib/state/pageClipboard.svelte.ts";
   import { contextMenu, contextMenuState, type MenuItem } from "#lib/state/contextMenu.svelte.ts";
@@ -83,6 +87,13 @@
   });
 
   const close = () => overlayManager.close();
+
+  /** Opens Export with these pages picked. */
+  function exportIds(ids: string[]) {
+    exportPages(ids);
+    close();
+    goto(resolve("/export/[id]", { id: contentManager.id }));
+  }
 
   /** Focuses a name field with its text selected, so typing replaces it. */
   function selectAll(node: HTMLInputElement) {
@@ -233,6 +244,11 @@
           selecting = true;
           selected = new Set(g.pages.map((p) => p.id));
         },
+      },
+      {
+        label: "Export section…",
+        icon: IconFileExport,
+        onSelect: () => exportIds(g.pages.map((p) => p.id)),
       },
       {
         label: "Remove section (keep pages)",
@@ -488,6 +504,13 @@
           title="Put everything on the selected pages onto the first of them"
         >
           <IconArrowMerge size={20} /> Merge
+        </button>
+        <button
+          class={barBtn}
+          disabled={!selected.size}
+          onclick={() => exportIds(pages.filter((p) => selected.has(p.id)).map((p) => p.id))}
+        >
+          <IconFileExport size={20} /> Export
         </button>
         <button class={[barBtn, "text-destructive"]} disabled={!selected.size} onclick={deleteSelection}>
           <IconTrash size={20} /> Delete
