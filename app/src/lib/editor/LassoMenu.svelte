@@ -33,7 +33,8 @@
   import { untrack } from "svelte";
   import { blockClipboard } from "#lib/state/blockClipboard.svelte.ts";
   import FillPicker from "./FillPicker.svelte";
-  import { IconBucketDroplet } from "@tabler/icons-svelte";
+  import { IconBucketDroplet, IconPhoto } from "@tabler/icons-svelte";
+  import { copySelectionImage } from "./export/export";
 
 
   let height = $state(0);
@@ -267,6 +268,15 @@
       title="Copy (Ctrl+C), also to paste into another notebook"
     >
       <IconClipboard />
+    </button>
+    <button
+      class="cursor-pointer p-2 rounded-lg hover:bg-overlay/30 active:scale-90 transition-all"
+      onpointerdown={(e) => e.stopPropagation()}
+      onclick={() => copySelectionImage()}
+      aria-label="Copy as image"
+      title="Copy as image, to paste into another app"
+    >
+      <IconPhoto />
     </button>
     <button
       class="cursor-pointer p-2 rounded-lg hover:bg-overlay/30 active:scale-90 transition-all"

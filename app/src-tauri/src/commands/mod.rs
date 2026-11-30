@@ -6,6 +6,7 @@
 //! dialog or window, is `async` and runs on a worker thread. Only trivial
 //! ones (settings, `new_note`, `quit`) stay synchronous.
 
+mod clipboard;
 mod data;
 mod export;
 mod jot_down;
@@ -15,6 +16,7 @@ mod notes;
 mod present;
 mod settings;
 
+pub use clipboard::*;
 pub use data::*;
 pub use export::*;
 pub use jot_down::*;

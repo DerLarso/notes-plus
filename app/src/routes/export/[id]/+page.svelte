@@ -10,6 +10,8 @@
     FORMAT_INFO,
     planJobs,
     runExport,
+    canCopy,
+    copyExport,
     takeRequestedPages,
     type ExportFormat,
     type ExportMode,
@@ -40,6 +42,7 @@
     IconBookmark,
     IconChevronLeft,
     IconChevronRight,
+    IconClipboard,
     IconLayoutGrid,
     IconLoader2,
     IconPlus,
@@ -188,6 +191,17 @@
       await runExport({ mode, pages, format, scale, paper });
     } finally {
       busy = false;
+    }
+  }
+
+  let copying = $state(false);
+  const copyable = $derived(canCopy({ mode, pages, format }));
+  async function doCopy() {
+    copying = true;
+    try {
+      await copyExport({ mode, pages, format, scale, paper });
+    } finally {
+      copying = false;
     }
   }
 
@@ -445,17 +459,35 @@
             </button>
           {/each}
         </div>
-        <button
-          class="h-14 rounded-2xl border-2 border-success text-success hover:bg-success hover:text-success-content font-bold tracking-wide flex flex-row gap-2 items-center justify-center transition-all active:scale-95 disabled:opacity-40 disabled:pointer-events-none"
-          disabled={count === 0 || busy}
-          onclick={doExport}
-        >
-          {#if busy}
-            <IconLoader2 class="animate-spin" /> Exporting…
-          {:else}
-            <IconCheck /> {summary}
-          {/if}
-        </button>
+        <div class="flex flex-row gap-2">
+          <button
+            class="flex-1 min-w-0 h-14 px-2 rounded-2xl border-2 border-success text-success hover:bg-success hover:text-success-content font-bold tracking-wide flex flex-row gap-2 items-center justify-center transition-all active:scale-95 disabled:opacity-40 disabled:pointer-events-none"
+            disabled={count === 0 || busy}
+            onclick={doExport}
+          >
+            {#if busy}
+              <IconLoader2 class="animate-spin" /> Exporting…
+            {:else}
+              <IconCheck /> <span class="truncate">{summary}</span>
+            {/if}
+          </button>
+          <!-- One image can go to the clipboard instead of a file. -->
+          <button
+            class="h-14 px-4 shrink-0 rounded-2xl border-2 border-content-1/10 text-content-2 hover:bg-overlay/30 hover:text-content-1 font-semibold flex flex-row gap-2 items-center justify-center transition-all active:scale-95 disabled:opacity-40 disabled:pointer-events-none"
+            disabled={!copyable || copying}
+            onclick={doCopy}
+            title={copyable
+              ? format === "svg"
+                ? "Copy the SVG code"
+                : "Copy as an image, to paste into another app"
+              : format === "pdf"
+                ? "PDFs can only be saved"
+                : "Only a single image can be copied"}
+          >
+            {#if copying}<IconLoader2 class="animate-spin" />{:else}<IconClipboard />{/if}
+            Copy
+          </button>
+        </div>
       </div>
     </aside>
 

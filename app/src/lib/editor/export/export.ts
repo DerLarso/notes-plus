@@ -12,6 +12,7 @@ import { areaToSvg } from "../render/svg";
 import { buildPdf, type PdfPage } from "./pdfWriter";
 import { nominalSize, regionBounds } from "./regions";
 import { CSS_PX_PER_UNIT, UNITS_PER_INCH } from "../pageFormats";
+import { isDarkPaper } from "../inkColor";
 
 export type ExportMode = "pages" | "selection" | "regions";
 export type ExportFormat = "pdf" | "png" | "jpg" | "svg";
@@ -231,6 +232,59 @@ export async function runExport(o: ExportOptions): Promise<boolean> {
   if (files.length === 1)
     return done(await commands.exportFile(files[0].data_base64, files[0].name, info.filter, ext));
   return done(await commands.exportFiles(files), files.length);
+}
+
+/** Whether `copyExport` can copy these options: one image, not a PDF. */
+export function canCopy(o: Pick<ExportOptions, "mode" | "pages" | "format">): boolean {
+  return o.format !== "pdf" && planJobs(o).length === 1;
+}
+
+/**
+ * Copies a single-image export to the clipboard instead of saving it: a
+ * bitmap for PNG and JPG (always as PNG, which every app pastes), the
+ * markup for SVG. Returns whether it was copied.
+ */
+export async function copyExport(o: ExportOptions): Promise<boolean> {
+  const jobs = planJobs(o);
+  if (jobs.length !== 1 || o.format === "pdf") {
+    popupManager.add({ type: "warning", message: "Only a single image can be copied." });
+    return false;
+  }
+  const job = jobs[0];
+  let result;
+  if (o.format === "svg") {
+    const svg = areaToSvg(job.page, await embeddedAssets(job.page), job.area, {
+      paper: o.paper,
+      only: job.only,
+      size: { width: job.size.width * CSS_PX_PER_UNIT, height: job.size.height * CSS_PX_PER_UNIT },
+      dateLabel: settingsStore.store.page_dates ? pageDateLabel(job.page) : undefined,
+    });
+    result = await commands.copyText(svg);
+  } else {
+    const canvas = await raster(job, o, o.format === "jpg");
+    if (!canvas) return false;
+    result = await commands.copyImage(toBase64(await canvasBytes(canvas, "image/png")));
+  }
+  if (result.status === "error") {
+    popupManager.add({ type: "destructive", message: result.error });
+    return false;
+  }
+  popupManager.add({
+    type: "success",
+    message: o.format === "svg" ? "SVG code copied" : "Image copied",
+  });
+  return true;
+}
+
+/**
+ * The lasso menu's "Copy as image": the selection as a PNG, on white (or
+ * on its paper, for dark paper, whose ink is lightened to suit it), at
+ * twice the size for sharp text when pasted.
+ */
+export function copySelectionImage() {
+  const dark = isDarkPaper(contentManager.page.background_color);
+  // "jpg" only makes the background opaque white; the clipboard gets a PNG.
+  return copyExport({ mode: "selection", pages: "current", format: dark ? "png" : "jpg", scale: 2, paper: dark });
 }
 
 function done(path: string | null, count = 1) {

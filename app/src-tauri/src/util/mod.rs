@@ -37,6 +37,8 @@ pub(crate) fn get_builder() -> tauri_specta::Builder {
             set_jot_notes,
             export_file,
             export_files,
+            copy_image,
+            copy_text,
             trash_note_file,
             rename_note,
             move_note,
