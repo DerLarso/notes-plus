@@ -8,6 +8,7 @@ import { strokeToPath } from "../svg";
 import { layoutText, TEXT_FONT_FAMILY, TEXT_LINE_HEIGHT } from "../text";
 import type { Assets, InkColor } from "./draw";
 import { adaptInk } from "../inkColor";
+import { fillPathData, strokeFill } from "../fills";
 
 /*
  * Vector export. Mirrors `drawBlock`/`drawPaper` in draw.ts, but produces an
@@ -39,7 +40,11 @@ function blockSvg(b: Block, assets: Assets, ink: InkColor): string {
   switch (b.type) {
     case "Stroke": {
       const opacity = b.opacity < 1 ? ` fill-opacity="${b.opacity}"` : "";
-      return `<path d="${strokeToPath(b)}" fill="${esc(ink(b.color))}"${opacity}/>`;
+      const f = strokeFill(b);
+      const area = f
+        ? `<path d="${fillPathData(b.points)}" fill="${esc(ink(f.color))}"${f.opacity < 1 ? ` fill-opacity="${n(f.opacity)}"` : ""}/>`
+        : "";
+      return `${area}<path d="${strokeToPath(b)}" fill="${esc(ink(b.color))}"${opacity}/>`;
     }
     case "Text": {
       const lh = b.font_size * TEXT_LINE_HEIGHT;

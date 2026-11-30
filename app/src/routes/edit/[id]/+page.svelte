@@ -190,6 +190,14 @@
         <rect x={clip.min.x} y={clip.min.y} width={clip.width} height={clip.height} />
       </clipPath>
     {/if}
+    {#each canvasManager.liveFills() as f, i (i)}
+      <path
+        d={f.d}
+        fill={canvasManager.inkShown(f.color)}
+        fill-opacity={f.opacity}
+        clip-path={clip ? "url(#page-clip)" : undefined}
+      />
+    {/each}
     <g
       fill={canvasManager.inkShown(canvasManager.inkColor)}
       fill-opacity={canvasManager.opacity}

@@ -2,6 +2,7 @@
 // so the caller passes the tool list in and this stays testable.
 import type { SizeSpec, Tool } from "../tools/registry";
 import { FIGURES, type Figure } from "../figures";
+import { parseShapeFill, type ShapeFill } from "../fills";
 
 /** What the loader needs to know about the tools. */
 export interface ToolInfo {
@@ -33,6 +34,8 @@ export interface Workspace {
   rotationLock: boolean;
   /** What the shape tool draws. */
   figure: Figure;
+  /** How new closed shapes are filled. */
+  shapeFill: ShapeFill;
 }
 
 /** The saved workspace, with every invalid field left out. */
@@ -56,6 +59,8 @@ export function loadWorkspace(tools: ToolInfo): Partial<Workspace> {
   if (w.lassoMode === "touch" || w.lassoMode === "contain") out.lassoMode = w.lassoMode;
   if (typeof w.rotationLock === "boolean") out.rotationLock = w.rotationLock;
   if (FIGURES.includes(w.figure as Figure)) out.figure = w.figure as Figure;
+  const fill = parseShapeFill(w.shapeFill);
+  if (fill) out.shapeFill = fill;
 
   if (w.colors && typeof w.colors === "object") {
     out.colors = {};

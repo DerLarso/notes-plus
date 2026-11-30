@@ -268,6 +268,9 @@ export function blockColor(b: Block): string | null {
 export function recolorBlock(b: Block, color: string): Block {
   switch (b.type) {
     case "Stroke":
+      // A tint (fill in the ink's colour) follows the ink.
+      if (b.color === color) return b;
+      return { ...b, id: newId(), color, ...(b.fill === b.color ? { fill: color } : {}) };
     case "Text":
       return b.color === color ? b : { ...b, id: newId(), color };
     case "Image":
@@ -290,10 +293,13 @@ export function blockInPolygon(b: Block, polygon: Point[], mode: LassoMode = "to
   switch (b.type) {
     // Points and segments: a ruler line or a shape edge has few points,
     // so a lasso across the middle of it contains none of them.
+    // A filled shape is also hit by a loop drawn inside its area.
     case "Stroke":
       return mode === "contain"
         ? b.points.every(inside) && !polylineCrossesPolygon(b.points, polygon)
-        : b.points.some(inside) || polylineCrossesPolygon(b.points, polygon);
+        : b.points.some(inside) ||
+            polylineCrossesPolygon(b.points, polygon) ||
+            (!!b.fill && polygon.length > 0 && isPointInPolygon(polygon[0], b.points));
     case "Text":
     case "Image": {
       // Contain: all four corners inside, and the loop does not cut across

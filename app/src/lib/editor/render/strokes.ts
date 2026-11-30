@@ -1,4 +1,5 @@
 import type { StrokeBlock } from "../blocks";
+import { fillPathData } from "../fills";
 import { strokeToPath } from "../svg";
 
 /*
@@ -8,6 +9,17 @@ import { strokeToPath } from "../svg";
  */
 
 const paths = new Map<string, Path2D>();
+const fills = new Map<string, Path2D>();
+
+/** The area a filled stroke encloses (its points, closed), cached like the outline. */
+export function fillPath(s: StrokeBlock): Path2D {
+  let p = fills.get(s.id);
+  if (!p) {
+    p = new Path2D(fillPathData(s.points));
+    fills.set(s.id, p);
+  }
+  return p;
+}
 
 export function strokePath(s: StrokeBlock): Path2D {
   let p = paths.get(s.id);
@@ -21,4 +33,5 @@ export function strokePath(s: StrokeBlock): Path2D {
 /** Drops cached paths whose id is not in `live`. */
 export function prunePaths(live: Set<string>) {
   for (const id of paths.keys()) if (!live.has(id)) paths.delete(id);
+  for (const id of fills.keys()) if (!live.has(id)) fills.delete(id);
 }

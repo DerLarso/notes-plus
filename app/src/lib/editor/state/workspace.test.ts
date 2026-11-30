@@ -32,6 +32,7 @@ describe("workspace", () => {
       lassoMode: "contain" as const,
       rotationLock: true,
       figure: "axes-3d" as const,
+      shapeFill: { mode: "custom" as const, color: "#89b4fa", opacity: 0.4 },
     };
     saveWorkspace(w);
     expect(loadWorkspace()).toEqual(w);
@@ -50,6 +51,7 @@ describe("workspace", () => {
         lassoMode: "around",
         rotationLock: "no",
         figure: "hexagon",
+        shapeFill: { mode: "solid", color: "#000", opacity: 2 },
       }),
     );
     expect(loadWorkspace()).toEqual({

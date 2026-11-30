@@ -13,7 +13,7 @@ use serde_json::{Map, Value, json};
 
 use crate::io::archive::RnpfError;
 
-pub const CURRENT_VERSION: u32 = 6;
+pub const CURRENT_VERSION: u32 = 7;
 /// The oldest version that can still be upgraded.
 pub const OLDEST_SUPPORTED_VERSION: u32 = 2;
 
@@ -37,6 +37,7 @@ pub fn migrate_content(mut content: Value, from: u32) -> Result<Value, RnpfError
             3 => v3_to_v4(content)?,
             4 => v4_to_v5(content)?,
             5 => v5_to_v6(content),
+            6 => v6_to_v7(content),
             _ => return Err(RnpfError::InvalidVersion),
         };
         version += 1;
@@ -121,6 +122,13 @@ fn v5_to_v6(content: Value) -> Value {
     content
 }
 
+/// v6 -> v7: strokes gain the optional `fill` and `fill_opacity` (filled
+/// shapes). Nothing to rewrite: v6 data is valid v7. The bump keeps older
+/// builds from opening a v7 file and dropping its fills on the next save.
+fn v6_to_v7(content: Value) -> Value {
+    content
+}
+
 fn retag_block(block: Value) -> Result<Value, RnpfError> {
     let Value::Object(outer) = block else {
         return Err(RnpfError::InvalidFile);
@@ -154,6 +162,7 @@ mod tests {
         assert_eq!(parse_version("3\n").unwrap(), 3);
         assert_eq!(parse_version("4").unwrap(), 4);
         assert_eq!(parse_version("5").unwrap(), 5);
+        assert_eq!(parse_version("7").unwrap(), 7);
         assert!(parse_version("1").is_err());
         assert!(matches!(parse_version("99"), Err(RnpfError::NewerVersion(99))));
         assert!(parse_version("abc").is_err());
@@ -220,5 +229,25 @@ mod tests {
     fn v5_files_open_unchanged() {
         let v5 = json!({ "pages": [{ "id": "p", "section": null, "pattern": "Lines" }] });
         assert_eq!(migrate_content(v5.clone(), 5).unwrap(), v5);
+    }
+
+    #[test]
+    fn filled_strokes_round_trip() {
+        let v7 = json!({ "pages": [{
+            "id": "p", "section": null, "pattern": null, "pattern_scale": 24,
+            "width": -1.0, "height": -1.0, "background_color": "#ffffff",
+            "pattern_color": "#dddddd", "name": "Page 1", "regions": [],
+            "layers": [{ "id": "l", "visible": true, "locked": false, "name": "L",
+                "blocks": [{ "type": "Stroke", "id": "s", "points": [], "color": "#000000",
+                    "thickness": 2.0, "opacity": 1.0, "fill": "#89b4fa", "fill_opacity": 0.2 }] }]
+        }] });
+        let content: Content = serde_json::from_value(migrate_content(v7, 7).unwrap()).unwrap();
+        let Block::Stroke(s) = &content.pages[0].layers[0].blocks[0] else {
+            panic!("expected a stroke");
+        };
+        assert_eq!(s.fill.as_deref(), Some("#89b4fa"));
+        assert_eq!(s.fill_opacity, Some(0.2));
+        let back = serde_json::to_value(s).unwrap();
+        assert_eq!(back["fill"], "#89b4fa");
     }
 }

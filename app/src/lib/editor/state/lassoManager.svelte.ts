@@ -9,6 +9,7 @@ import {
 } from "#lib/editor/tools/lasso.ts";
 import type { Block, Point } from "#lib/tauri/bindings.ts";
 import { tabManager } from "#lib/state/tabManager.svelte.ts";
+import { DEFAULT_FILL, fillFields, isClosedStroke, TINT_OPACITY, withoutFill, type ShapeFill } from "#lib/editor/fills.ts";
 import { popupManager } from "#lib/state/popupManager.svelte.ts";
 import { settingsStore } from "#lib/state/settingsStore.svelte.ts";
 import { unionBounds, type ContentBounds, type Point2D } from "#lib/util/canvasBounds.ts";
@@ -174,6 +175,46 @@ export class LassoManager {
         else if (c !== color) return null;
       }
     return color;
+  }
+
+  /** Whether the selection has a closed shape, which a fill applies to. */
+  get canFill(): boolean {
+    return Object.values(this.selection ?? {}).some((e) =>
+      e.some(({ block }) => block.type === "Stroke" && isClosedStroke(block)),
+    );
+  }
+
+  /** The fill of the first closed shape in the selection, as a `ShapeFill`. */
+  get selectionFill(): ShapeFill {
+    for (const entries of Object.values(this.selection ?? {}))
+      for (const { block: b } of entries) {
+        if (b.type !== "Stroke" || !isClosedStroke(b)) continue;
+        if (!b.fill) return { ...DEFAULT_FILL, mode: "none" };
+        if (b.fill === b.color && Math.abs((b.fill_opacity ?? 1) - TINT_OPACITY) < 1e-3)
+          return { ...DEFAULT_FILL, mode: "tint" };
+        return { mode: "custom", color: b.fill, opacity: b.fill_opacity ?? 1 };
+      }
+    return { ...DEFAULT_FILL };
+  }
+
+  /**
+   * Fills (or unfills) the closed shapes in the selection. Live while the
+   * opacity is dragged: like `previewColor`, the drag is one undo step,
+   * which `endRecolor` closes; `commit` ends it at once (a tap).
+   */
+  fillSelection(f: ShapeFill, commit: boolean) {
+    if (!this.selection) return;
+    if (!this.#recoloring) {
+      this.#recoloring = true;
+      tabManager.tab?.history.begin("Change fill");
+    }
+    this.mapSelection((b) => {
+      if (b.type !== "Stroke" || !isClosedStroke(b)) return b;
+      const fields = fillFields(f, b.color);
+      if (b.fill === fields.fill && b.fill_opacity === fields.fill_opacity) return b;
+      return { ...withoutFill(b), ...fields, id: newId() };
+    });
+    if (commit) this.endRecolor();
   }
 
   /** Widths of the selected strokes (text and images have none). */

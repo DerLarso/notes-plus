@@ -31,6 +31,7 @@ import { rulerManager } from "./rulerManager.svelte";
 import { PRESSURE_THINNING } from "../pressure";
 import { lassoManager } from "./lassoManager.svelte";
 import { loadWorkspace, saveWorkspace } from "./workspace";
+import { DEFAULT_FILL, fillFields, fillPathData, isClosedShape, withoutFill, type ShapeFill } from "../fills";
 import { textEditor } from "./textEditor.svelte";
 import {
   columnBounds,
@@ -105,6 +106,8 @@ class CanvasManager {
   shapes = $state<Shape[]>();
   /** The figure the shape tool draws. */
   figure = $state<Figure>("rectangle");
+  /** How new closed shapes (shape tool and hold-to-snap) are filled (fills.ts). */
+  shapeFill = $state<ShapeFill>({ ...DEFAULT_FILL });
   /** A snapped closed shape as recognised, and where the pen was then. */
   #snap: { base: Shape; anchor: Point2D; moved: boolean } | undefined;
   /** Where the shape tool's drag began. */
@@ -153,6 +156,7 @@ class CanvasManager {
     if (w.lassoMode) lassoManager.lassoMode = w.lassoMode;
     if (w.rotationLock !== undefined) lassoManager.rotationLock = w.rotationLock;
     if (w.figure) this.figure = w.figure;
+    if (w.shapeFill) this.shapeFill = w.shapeFill;
 
     $effect.root(() => {
       $effect(() => {
@@ -167,6 +171,7 @@ class CanvasManager {
           lassoMode: lassoManager.lassoMode,
           rotationLock: lassoManager.rotationLock,
           figure: this.figure,
+          shapeFill: $state.snapshot(this.shapeFill),
         };
         // Sliders change sizes many times a second; write once they settle.
         const timer = setTimeout(() => saveWorkspace(next), 500);
@@ -731,6 +736,16 @@ class CanvasManager {
     this.shapes = [shape];
   }
 
+  /** Fills of the shape being drawn, for its preview: path data and colour. */
+  liveFills(): { d: string; color: string; opacity: number }[] {
+    if (!this.shapes || this.shapeFill.mode === "none") return [];
+    const f = fillFields(this.shapeFill, this.inkColor);
+    if (!f.fill) return [];
+    return this.shapes
+      .filter(isClosedShape)
+      .map((s) => ({ d: fillPathData(shapePoints(s)), color: f.fill!, opacity: f.fill_opacity ?? 1 }));
+  }
+
   /** The strokes being drawn, as points: the free stroke, or each shape's outline. */
   liveStrokes(): Point[][] {
     return this.shapes ? this.shapes.map((s) => shapePoints(s)) : [$state.snapshot(this.points)];
@@ -815,7 +830,8 @@ class CanvasManager {
         else fullRepaint = true;
         if (whole) continue;
         for (const points of pieces)
-          next.push(eraseEntry({ ...s, id: newId(), points, smoothed: true }));
+          // An open piece must not fill: the pieces lose the fill.
+          next.push(eraseEntry({ ...withoutFill(s), id: newId(), points, smoothed: true }));
       }
 
       if (changed) {
@@ -865,6 +881,9 @@ class CanvasManager {
     // Each shape is its own clean outline, drawn as it is, at an even width.
     const strokes = shapes ? shapes.map((s) => shapePoints(s)) : [points];
     if (!strokes.some((s) => s.length)) return;
+    // Closed shapes get the fill of the shape options; lines, arrows and
+    // free strokes never do.
+    const fills = shapes ? shapes.map((s) => (isClosedShape(s) ? fillFields(this.shapeFill, this.inkColor) : {})) : [{}];
 
     const layer = contentManager.layers[contentManager.activeLayer];
     if (!layer) return;
@@ -880,12 +899,14 @@ class CanvasManager {
     layer.blocks = [
       ...layer.blocks,
       ...strokes
-        .filter((s) => s.length)
+        .map((points, i) => ({ points, fill: fills[i] }))
+        .filter((s) => s.points.length)
         .map(
-          (points): Block => ({
+          ({ points, fill }): Block => ({
             type: "Stroke",
             id: newId(),
             ...base,
+            ...fill,
             points,
             ...(shapes ? { smoothed: true } : {}),
             // Stored with the stroke, so a later change of the setting keeps it.

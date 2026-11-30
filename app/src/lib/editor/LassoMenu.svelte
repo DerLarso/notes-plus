@@ -32,6 +32,8 @@
   import ColorPicker from "#lib/components/ColorPicker.svelte";
   import { untrack } from "svelte";
   import { blockClipboard } from "#lib/state/blockClipboard.svelte.ts";
+  import FillPicker from "./FillPicker.svelte";
+  import { IconBucketDroplet } from "@tabler/icons-svelte";
 
 
   let height = $state(0);
@@ -95,8 +97,18 @@
 
   function openColor() {
     colorOpen = !colorOpen;
-    widthOpen = arrangeOpen = moveOpen = false;
+    widthOpen = arrangeOpen = moveOpen = fillOpen = false;
   }
+
+  // Fill of the closed shapes in the selection (fills.ts).
+  let fillOpen = $state(false);
+  function openFill() {
+    fillOpen = !fillOpen;
+    widthOpen = arrangeOpen = moveOpen = colorOpen = false;
+  }
+  $effect(() => {
+    if (!fillOpen) untrack(() => lassoManager.endRecolor());
+  });
   function openCustom() {
     customOpen = !customOpen;
     if (customOpen) custom = color ?? "#000000";
@@ -139,7 +151,7 @@
 
   function openWidth() {
     widthOpen = !widthOpen;
-    arrangeOpen = moveOpen = colorOpen = false;
+    arrangeOpen = moveOpen = colorOpen = fillOpen = false;
   }
 
   // Drawing order within the layer (see arrange.ts).
@@ -152,7 +164,7 @@
   ];
   function openArrange() {
     arrangeOpen = !arrangeOpen;
-    widthOpen = moveOpen = colorOpen = false;
+    widthOpen = moveOpen = colorOpen = fillOpen = false;
   }
 
   // Moving the selection to another page (see movePage.ts).
@@ -161,7 +173,7 @@
   const here = $derived(contentManager.currentPage);
   function openMove() {
     moveOpen = !moveOpen;
-    widthOpen = arrangeOpen = colorOpen = false;
+    widthOpen = arrangeOpen = colorOpen = fillOpen = false;
   }
   function moveTo(to: number | "new") {
     moveOpen = false;
@@ -207,7 +219,7 @@
 
   // Close the popovers with the selection.
   $effect(() => {
-    if (!lassoManager.selection) widthOpen = arrangeOpen = moveOpen = colorOpen = false;
+    if (!lassoManager.selection) widthOpen = arrangeOpen = moveOpen = colorOpen = fillOpen = false;
   });
 </script>
 
@@ -284,6 +296,21 @@
         style:background={color ?? "conic-gradient(#f38ba8, #f9e2af, #a6e3a1, #89b4fa, #cba6f7, #f38ba8)"}
       ></span>
     </button>
+    {#if lassoManager.canFill}
+      <button
+        class={[
+          "cursor-pointer p-2 rounded-lg active:scale-90 transition-all",
+          fillOpen ? "bg-primary text-base-1" : "hover:bg-overlay/30",
+        ]}
+        onpointerdown={(e) => e.stopPropagation()}
+        onclick={openFill}
+        aria-label="Fill"
+        aria-expanded={fillOpen}
+        title="Fill of closed shapes"
+      >
+        <IconBucketDroplet />
+      </button>
+    {/if}
     {#if hasInk}
       <button
         class={[
@@ -471,6 +498,29 @@
             </button>
           </div>
         {/if}
+      </div>
+    {/if}
+    {#if fillOpen && lassoManager.canFill}
+      <div
+        class="absolute w-64 p-2 rounded-xl bg-base-1/85 backdrop-blur-md shadow-lg border border-content-1/10 pointer-events-auto flex flex-col gap-2 overflow-y-auto"
+        style:top="{popoverTop}px"
+        style:left="{popoverLeft}px"
+        style:max-height="{maxPopover}px"
+        bind:clientHeight={popoverHeight}
+        bind:clientWidth={popoverWidth}
+        role="group"
+        aria-label="Fill"
+        onpointerdown={(e) => e.stopPropagation()}
+        onpointerup={() => lassoManager.endRecolor()}
+        onpointercancel={() => lassoManager.endRecolor()}
+      >
+        <FillPicker
+          value={lassoManager.selectionFill}
+          palette={settingsStore.store.colors ?? []}
+          ink={color ?? "#000000"}
+          onchange={(f) => lassoManager.fillSelection(f, false)}
+          oncommit={(f) => lassoManager.fillSelection(f, true)}
+        />
       </div>
     {/if}
     {#if arrangeOpen}

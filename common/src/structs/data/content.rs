@@ -28,6 +28,14 @@ pub struct Stroke {
     /// setting later does not alter existing ink. Absent means 0: even width.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thinning: Option<f32>,
+    /// Colour filling a closed shape (rectangle, ellipse, triangle), drawn
+    /// behind its outline. Absent: not filled. Only closed strokes get one;
+    /// the eraser drops it from the pieces it leaves.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fill: Option<String>,
+    /// Opacity of `fill` (0..1). Absent means 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fill_opacity: Option<f32>,
 }
 
 /// A block of plain text, wrapped to `width`. `(x, y)` is the top-left corner.

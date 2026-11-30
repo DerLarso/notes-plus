@@ -28,7 +28,7 @@ export function shapeKey(b: Block): string {
     case "Stroke": {
       const o = b.points[0] ?? { x: 0, y: 0 };
       const rel = b.points.map((p) => `${round(p.x - o.x)},${round(p.y - o.y)},${round(p.pressure)}`).join(";");
-      return `S|${b.color}|${round(b.thickness)}|${b.opacity}|${b.thinning ?? 0}|${!!b.smoothed}|${rel}`;
+      return `S|${b.color}|${round(b.thickness)}|${b.opacity}|${b.thinning ?? 0}|${!!b.smoothed}|${b.fill ?? ""}|${b.fill_opacity ?? ""}|${rel}`;
     }
     case "Text":
       return `T|${b.color}|${round(b.font_size)}|${round(b.width)}|${b.text}`;

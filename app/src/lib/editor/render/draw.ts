@@ -5,7 +5,8 @@ import { layoutText, textFont, TEXT_LINE_HEIGHT } from "../text";
 import { getImage } from "./images";
 import { PAGE_DATE } from "../pageDate";
 import { lineBand, paperGuides, paperTile } from "../paper";
-import { strokePath } from "./strokes";
+import { fillPath, strokePath } from "./strokes";
+import { strokeFill } from "../fills";
 
 /*
  * Pure drawing functions. The caller sets up the context transform so that
@@ -28,12 +29,20 @@ export function drawBlock(
   ink: InkColor = asIs,
 ) {
   switch (b.type) {
-    case "Stroke":
+    case "Stroke": {
+      // A filled shape: the area first, the outline over it.
+      const fill = strokeFill(b);
+      if (fill) {
+        ctx.globalAlpha = fill.opacity;
+        ctx.fillStyle = ink(fill.color);
+        ctx.fill(fillPath(b), "nonzero");
+      }
       ctx.globalAlpha = b.opacity;
       ctx.fillStyle = ink(b.color);
       ctx.fill(strokePath(b));
       ctx.globalAlpha = 1;
       return;
+    }
     case "Text": {
       const { lines } = layoutText(b.text, b.width, b.font_size);
       ctx.font = textFont(b.font_size);

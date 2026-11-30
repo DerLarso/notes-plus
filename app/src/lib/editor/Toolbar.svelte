@@ -35,6 +35,8 @@
   import { contextMenu, type MenuItem } from "#lib/state/contextMenu.svelte.ts";
   import { isCurrentPreset, MAX_PRESETS, presetDot, withoutPreset, withPreset } from "./presets";
   import { FIGURE_LABELS, FIGURES, figureIcon, type Figure } from "./figures";
+  import FillPicker from "./FillPicker.svelte";
+  import { TINT_OPACITY } from "./fills";
 
   /*
    * A horizontal bar at the top centre: away from the palm of a right-handed
@@ -210,12 +212,13 @@
   let editingIndex = $state<number | null>(null);
   let sizeOpen = $state(false);
   let figureOpen = $state(false);
+  let fillOpen = $state(false);
   /** The active tool has something to set (the laser has nothing). */
   const hasOptions = $derived(!!palette || !!def.size || canvasManager.tool === "lasso");
 
   function selectTool(t: Tool) {
     canvasManager.tool = t;
-    sizeOpen = figureOpen = false;
+    sizeOpen = figureOpen = fillOpen = false;
     // The palette changes with the tool, so an open swatch editor would
     // point at the wrong list.
     if (editingIndex !== null) closeEditor();
@@ -552,7 +555,7 @@
             ]}
             onclick={() => {
               figureOpen = !figureOpen;
-              sizeOpen = false;
+              sizeOpen = fillOpen = false;
             }}
             aria-label="Shape: {FIGURE_LABELS[f]}"
             aria-expanded={figureOpen}
@@ -560,6 +563,27 @@
           >
             {@render figureGlyph(f)}
             {#if !vertical}<IconChevronDown size={14} />{/if}
+          </button>
+          <!-- Fill of new rectangles, ellipses and triangles (also hold-to-snap ones). -->
+          {@const fill = canvasManager.shapeFill}
+          {@const fillColor = fill.mode === "custom" ? fill.color : canvasManager.color}
+          <button
+            class={btnOn(fillOpen)}
+            onclick={() => {
+              fillOpen = !fillOpen;
+              sizeOpen = figureOpen = false;
+            }}
+            aria-label="Fill: {fill.mode === 'none' ? 'none' : fill.mode === 'tint' ? 'tint' : 'colour'}"
+            aria-expanded={fillOpen}
+            title="Fill of closed shapes"
+          >
+            <span
+              class={["w-6 h-6 rounded-md border-2", fill.mode === "none" && "border-dashed opacity-60"]}
+              style:border-color={fill.mode === "none" ? "currentColor" : canvasManager.color}
+              style:background-color={fill.mode === "none"
+                ? undefined
+                : `color-mix(in srgb, ${fillColor} ${(fill.mode === "tint" ? TINT_OPACITY : fill.opacity) * 100}%, transparent)`}
+            ></span>
           </button>
           {@render sep()}
         {/if}
@@ -711,6 +735,24 @@
             step={spec.step ?? 1}
             value={canvasManager.size}
             onchange={setSize}
+          />
+        </div>
+      {/if}
+
+      {#if fillOpen && canvasManager.tool === "shape"}
+        <div
+          transition:fade={{ duration: 100 }}
+          class="absolute {POPOVER[dock]} p-2 w-64 rounded-xl bg-base-1/85 backdrop-blur-md shadow-lg border border-content-1/10"
+          role="group"
+          aria-label="Fill"
+        >
+          <FillPicker
+            value={canvasManager.shapeFill}
+            palette={settingsStore.store.colors ?? []}
+            ink={canvasManager.color}
+            onchange={(f) => {
+              canvasManager.shapeFill = f;
+            }}
           />
         </div>
       {/if}
