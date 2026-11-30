@@ -99,6 +99,7 @@ pub(crate) fn open_single(path: &Path) -> Result<OpenData, RnpfError> {
     crate::commands::touch_recent(app, &path_str);
 
     Ok(OpenData {
+        is_external: !crate::commands::is_in_library(app, path),
         path: path_str,
         note_data: data,
         assets,
@@ -296,4 +297,14 @@ fn save(
         .save(session, path, note_data, preview.as_deref())?;
     crate::commands::touch_recent(app, &path.to_string_lossy());
     Ok(())
+}
+
+/// Whether `path` is a note in the notebooks folder (a library note) rather
+/// than an external file. For a tab whose file changed (Save As).
+#[tauri::command]
+#[specta::specta]
+pub async fn is_library_note(app: tauri::AppHandle, path: String) -> bool {
+    tauri::async_runtime::spawn_blocking(move || crate::commands::is_in_library(&app, Path::new(&path)))
+        .await
+        .unwrap_or(false)
 }

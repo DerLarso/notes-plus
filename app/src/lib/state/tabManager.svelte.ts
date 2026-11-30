@@ -14,7 +14,7 @@ class TabManager {
   recentlyClosed: string[] = [];
 
   /** `assets` is the attachment session of a note opened from a file. */
-  add(noteData: NoteData, setActive: boolean = false, path?: string, assets?: string) {
+  add(noteData: NoteData, setActive: boolean = false, path?: string, assets?: string, external = false) {
     const tabByID = this.#tabs.findIndex(
       (t) => t.note.meta.id === noteData.meta.id,
     );
@@ -33,7 +33,7 @@ class TabManager {
       return;
     }
 
-    const l = this.#tabs.push(new Tab(noteData, path, assets));
+    const l = this.#tabs.push(new Tab(noteData, path, assets, external));
 
     if (setActive) {
       this.activeTab = l - 1;

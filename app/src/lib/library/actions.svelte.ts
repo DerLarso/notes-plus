@@ -21,7 +21,8 @@ export const libraryDialog = $state<{
     | { kind: "rename"; file: File }
     | { kind: "move"; file: File }
     | { kind: "tags"; file: File }
-    | { kind: "renameFolder"; folder: string };
+    | { kind: "renameFolder"; folder: string }
+    | { kind: "saveToLibrary"; tab: Tab };
 }>({});
 
 const openTab = (path: string) => tabManager.tabs.find((t) => t.path === path);
@@ -114,6 +115,51 @@ export async function removeRecent(path: string) {
 export async function clearRecent() {
   await commands.clearRecentFiles();
   await loadLibraryLists();
+}
+
+// ---------------------------------------------------- external files
+
+/**
+ * Opens a notebook (or finds its tab) and then a dialog about it: what
+ * "Save to library…" does from a card, since it works on the note as it
+ * is open.
+ */
+export async function openForDialog(file: File, kind: "saveToLibrary") {
+  let tab = openTab(file.path);
+  if (!tab) {
+    await openNotebook(file);
+    tab = openTab(file.path);
+  }
+  if (tab) libraryDialog.current = { kind, tab };
+}
+
+/**
+ * "Save to library…": the open external note becomes a library note, saved
+ * into the notebooks folder under a fresh id (an imported copy can never
+ * overwrite a note that has the same id). The original file is left as it
+ * is; the tab continues with the library copy.
+ */
+export async function saveToLibrary(
+  tab: Tab,
+  { title, folder, tags }: { title: string; folder: string | null; tags: string[] },
+) {
+  if (tab.savePromise) await tab.savePromise;
+  const before = { meta: $state.snapshot(tab.note.meta), path: tab.path };
+  tab.note.meta.id = crypto.randomUUID();
+  tab.note.meta.title = title.trim() || before.meta.title;
+  tab.note.meta.folder = folder;
+  tab.note.meta.tags = normalizeTags(tags);
+  tab.path = undefined;
+  tab.markEdited();
+  if (await saveTab(tab, { silent: true })) {
+    tab.external = false;
+    popupManager.add({ type: "success", message: `Saved "${tab.note.meta.title}" to your library.` });
+    await loadNotebooks(tab.note.meta.folder ?? "");
+    return true;
+  }
+  tab.note.meta = before.meta;
+  tab.path = before.path;
+  return false;
 }
 
 export async function revealNotebook(file: File) {

@@ -1,4 +1,5 @@
 import {
+  IconBooks,
   IconClockX,
   IconCopy,
   IconPin,
@@ -16,6 +17,7 @@ import {
   duplicateNotebook,
   isPinned,
   libraryDialog,
+  openForDialog,
   openNotebook,
   removeRecent,
   revealNotebook,
@@ -25,17 +27,35 @@ import {
 
 /**
  * The context menu of a notebook (right-click, long-press, or ⋯).
- * `recent`: shown in Recent files, so it can be removed from there.
+ * `external`: a file outside the notebooks folder, which the library
+ * commands (rename, move, tags, duplicate, trash) do not touch; it gets a
+ * shorter menu with "Save to library…". `recent`: shown in Recent files,
+ * so it can be removed from there.
  */
-export function notebookMenu(file: File, { recent = false } = {}) {
+export function notebookMenu(file: File, { external = false, recent = false } = {}) {
   const pinned = isPinned(file.path);
-  const items: MenuItem[] = [
+  const common: MenuItem[] = [
     { label: "Open", icon: IconExternalLink, onSelect: () => openNotebook(file) },
     {
       label: pinned ? "Unpin" : "Pin to Home",
       icon: pinned ? IconPinnedOff : IconPin,
       onSelect: () => setPinned(file.path, !pinned),
     },
+  ];
+  const tail: MenuItem[] = recent
+    ? [{ label: "Remove from recent", icon: IconClockX, onSelect: () => removeRecent(file.path) }]
+    : [];
+  if (external) {
+    const items: MenuItem[] = [
+      ...common,
+      { label: "Save to library…", icon: IconBooks, onSelect: () => openForDialog(file, "saveToLibrary") },
+      ...tail,
+      { label: "Show in file manager", icon: IconFolderOpen, onSelect: () => revealNotebook(file), separator: true },
+    ];
+    return { title: file.title, items };
+  }
+  const items: MenuItem[] = [
+    ...common,
     {
       label: "Rename…",
       icon: IconCursorText,
@@ -58,9 +78,7 @@ export function notebookMenu(file: File, { recent = false } = {}) {
       },
     },
     { label: "Duplicate", icon: IconCopy, onSelect: () => duplicateNotebook(file) },
-    ...(recent
-      ? [{ label: "Remove from recent", icon: IconClockX, onSelect: () => removeRecent(file.path) }]
-      : []),
+    ...tail,
     {
       label: "Show in file manager",
       icon: IconFolderOpen,

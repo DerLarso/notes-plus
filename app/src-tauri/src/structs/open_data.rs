@@ -9,4 +9,7 @@ pub struct OpenData {
     /// The note's attachment session: its attachments are served at
     /// `rnasset://localhost/<assets>/<asset id>`, and saves name it.
     pub assets: String,
+    /// The file is outside the notebooks folder (Downloads, a USB stick,
+    /// "Open with"): it is not on the dashboard and not searched.
+    pub is_external: bool,
 }

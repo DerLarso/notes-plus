@@ -193,8 +193,9 @@
     await commands.quit();
   }
 
+  /** A file dropped on the window or passed on the command line. */
   function openNote(data: OpenData) {
-    tabManager.add(data.note_data, true, data.path, data.assets);
+    openNotes([data]);
   }
 </script>
 

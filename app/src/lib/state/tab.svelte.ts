@@ -10,6 +10,13 @@ export interface SaveToken {
 export class Tab {
   note = $state<NoteData>()!;
   path = $state<string>();
+  /**
+   * The file is outside the notebooks folder (opened from Downloads, a
+   * drop, "Open with"): the editor offers to save it to the library.
+   */
+  external = $state(false);
+  /** The "save to library" banner was closed for this tab. */
+  externalDismissed = $state(false);
   history = new HistoryManager();
   /** True while a save of this tab is in flight. */
   saving = $state(false);
@@ -25,10 +32,11 @@ export class Tab {
   #edits = $state(0);
   #savedEdits = $state(0);
 
-  constructor(data: NoteData, path?: string, assets: string = crypto.randomUUID()) {
+  constructor(data: NoteData, path?: string, assets: string = crypto.randomUUID(), external = false) {
     this.note = data;
     this.path = path;
     this.assets = assets;
+    this.external = external;
   }
 
   get unsaved() {

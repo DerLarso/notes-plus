@@ -12,9 +12,13 @@ export async function newNote() {
 }
 
 export function openNotes(files?: OpenData[]) {
-  if (!files) return;
-  files.forEach(({ note_data: d, path, assets }, i, a) => {
-    tabManager.add(d, i === a.length - 1, path, assets);
+  if (!files?.length) return;
+  // As when switching tabs: the open tab's selection and text box end here,
+  // or the selection stayed drawn over the new tab.
+  textEditor.commit();
+  lassoManager.reset();
+  files.forEach(({ note_data: d, path, assets, is_external }, i, a) => {
+    tabManager.add(d, i === a.length - 1, path, assets, is_external);
     if (i === a.length - 1) goto(resolve("/edit/[id]", { id: d.meta.id }));
   });
 }

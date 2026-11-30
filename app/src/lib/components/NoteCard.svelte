@@ -19,13 +19,13 @@
   }: {
     file: File;
     onclick: () => void;
-    /** Outside the notebooks folder: shown with a badge. */
+    /** Outside the notebooks folder: a badge, and a shorter menu. */
     external?: boolean;
     /** Shown in Recent files: a × removes it from there. */
     onremove?: () => void;
   } = $props();
 
-  const menu = () => notebookMenu(file, { recent: !!onremove });
+  const menu = () => notebookMenu(file, { external, recent: !!onremove });
   const pinned = $derived(isPinned(file.path));
   /** Corner buttons: on hover/focus with a mouse, always on touch screens. */
   const corner =
@@ -69,7 +69,7 @@
       {#if external}
         <span
           class="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-base-2/90 text-[0.65rem] font-semibold uppercase tracking-wide text-content-2"
-          title="A file outside your library: not on Home or in search"
+          title="A file outside your library: not on Home or in search until you save it to the library"
         >
           External
         </span>

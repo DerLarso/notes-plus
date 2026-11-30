@@ -39,6 +39,7 @@ pub(crate) fn get_builder() -> tauri_specta::Builder {
             export_files,
             copy_image,
             copy_text,
+            is_library_note,
             get_recent_files,
             remove_recent_file,
             clear_recent_files,

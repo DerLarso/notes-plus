@@ -82,6 +82,7 @@ export async function handleSave(saveAs: boolean) {
 
       if (path) {
         tab.path = path;
+        tab.external = !(await commands.isLibraryNote(path));
         tab.markSaved(token);
         return true;
       } else {

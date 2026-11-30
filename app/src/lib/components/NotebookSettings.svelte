@@ -1,9 +1,9 @@
 <script lang="ts">
   import { contentManager } from "#lib/state/contentManager.svelte.ts";
   import { overlayManager } from "#lib/state/overlayManager.svelte.ts";
-  import { IconFileExport, IconPin, IconPinFilled } from "@tabler/icons-svelte";
+  import { IconBooks, IconFileExport, IconPin, IconPinFilled } from "@tabler/icons-svelte";
   import { tabManager } from "#lib/state/tabManager.svelte.ts";
-  import { isPinned, setPinned } from "#lib/library/actions.svelte.ts";
+  import { isPinned, libraryDialog, setPinned } from "#lib/library/actions.svelte.ts";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import Input from "./Input.svelte";
@@ -18,6 +18,12 @@
   const pinned = $derived(!!tab?.path && isPinned(tab.path));
   const secondary =
     "border-2 flex flex-row gap-2 items-center justify-center w-full border-content-1/10 text-content-2 hover:bg-overlay/30 hover:text-content-1 p-3 rounded-xl font-semibold transition-all active:scale-95 disabled:opacity-40 disabled:pointer-events-none";
+
+  function openDialog(kind: "saveToLibrary") {
+    if (!tab) return;
+    overlayManager.close();
+    libraryDialog.current = { kind, tab };
+  }
 
   let titleSnapshot = $state(contentManager.title);
 
@@ -56,10 +62,23 @@
     />
   </div>
 
-  <FolderPicker
-    id="folder-picker-notebook"
-    bind:value={contentManager.folder}
-  />
+  {#if tab?.external}
+    <!-- The folder only means something inside the library. -->
+    <div class="flex flex-col gap-2 p-3 rounded-xl bg-base-3">
+      <p class="text-sm text-content-2">
+        This notebook is a file outside your library, so it is not on Home or
+        in search, and folders and tags only apply once it is in the library.
+      </p>
+      <button class={secondary} onclick={() => openDialog("saveToLibrary")}>
+        <IconBooks /> Save to library…
+      </button>
+    </div>
+  {:else}
+    <FolderPicker
+      id="folder-picker-notebook"
+      bind:value={contentManager.folder}
+    />
+  {/if}
 
   <TagInput
     id="notebook-settings-tags"
