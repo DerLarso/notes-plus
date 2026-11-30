@@ -24,7 +24,9 @@
         </span>
         <button
           class="h-8 px-3 rounded-lg font-semibold text-info hover:bg-info/20 active:scale-95 transition-all shrink-0"
-          onclick={() => tab && (libraryDialog.current = { kind: "saveToLibrary", tab })}
+          onclick={() => {
+            if (tab) libraryDialog.current = { kind: "saveToLibrary", tab };
+          }}
         >
           Save to library…
         </button>
