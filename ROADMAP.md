@@ -453,8 +453,11 @@ Features the big apps charge for.
   merging feasible. Watching works differently per platform (the `notify`
   crate covers Windows and Linux); on Android, sync goes through a folder
   chosen in the system picker or through the sync app itself.
-- **Version history and backups** (M). Keep the last N saves of each note
-  inside the app's data folder; "Restore an earlier version".
+- **Version history and backups** (done). Earlier saves in the app's data
+  folder (one per 10 minutes, thinned to hourly and daily, 30 days, a size
+  budget per note); "Version history…" opens one as a copy or restores it.
+  Still open: a setting to turn it off or change how long versions stay,
+  and versions that share attachments instead of copying them.
 - **Vector PDF export** (M). Today PDF export is raster (JPEG). Vector ink
   keeps files small and sharp and makes exports usable elsewhere.
 - **Import from other apps** (L, research first). Realistic routes: PDFs

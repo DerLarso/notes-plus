@@ -9,6 +9,7 @@ import {
   IconExternalLink,
   IconFolderOpen,
   IconFolderSymlink,
+  IconHistory,
   IconTag,
   IconTrash,
 } from "@tabler/icons-svelte";
@@ -25,6 +26,7 @@ import {
   setPinned,
   trashNotebook,
 } from "./actions.svelte.ts";
+import { showVersionHistory } from "./versions.svelte.ts";
 
 /**
  * The context menu of a notebook (right-click, long-press, or ⋯).
@@ -44,6 +46,7 @@ export function notebookMenu(file: File, { external = false, recent = false } = 
     },
   ];
   const tail: MenuItem[] = [
+    { label: "Version history…", icon: IconHistory, onSelect: () => showVersionHistory(file.path, file.title) },
     { label: "Share .rnpf…", icon: IconShare, onSelect: () => openForDialog(file, "share") },
     ...(recent
       ? [{ label: "Remove from recent", icon: IconClockX, onSelect: () => removeRecent(file.path) }]

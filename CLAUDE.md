@@ -152,6 +152,18 @@ a CSS transform; the frame and the lasso loop stay SVG. Gestures that change
 many blocks (eraser, lasso drop) work outside the note's deep `$state` and
 assign once at the end; per-move writes into it were the cause of their lag.
 
+Hot paths never read blocks through the note's proxies (about 40 times
+slower): `plainBlocks` / `plainBlock` (`editor/plain.svelte.ts`) keep plain
+copies by block id, which painting, the lasso, the eraser and saves
+(`snapshotNote`) use. Each layer canvas and the selection canvas copy a
+bitmap of their ink (`render/inkCache.ts`) that covers the view plus a
+margin: panning moves the picture instead of having the GPU draw every
+stroke again (65-375 ms a frame on a 7000-stroke page). Appended strokes and
+the eraser's area are drawn into it in place; during a zoom it is shown
+scaled and drawn sharp once the zoom rests. Anything that changes how the
+same blocks draw without a state change (an image or font loading) calls
+`invalidateInk()`.
+
 Ink: stored points are the input as recorded. At render time `denoise`
 (`lib/editor/denoise.ts`) removes the device-pixel staircase WebView2 puts
 into pen positions, then perfect-freehand outlines the stroke
@@ -392,6 +404,20 @@ drop targets carry `data-drop-folder`, folder cards also `data-spring`, and
 custom-ordered notebooks carry `data-notebook-index` (manual order per folder
 stored under `folderOrder` in `data.json`, rebased on folder rename). Multi-select
 mode (or Ctrl/Shift-click) lets several notebooks be moved or reordered at once.
+
+## Version history
+
+Before a save replaces a note, `keep_version` (`commands/versions.rs`)
+copies the file as it was to `<app data>/versions/<note id>/<saved at ms>.rnpf`
+(`common::io::versions`): at most one per 10 minutes, both since the last
+version was taken and between the saves they hold. They are thinned to all
+from the last hour, one per hour for a day, one per day for 30 days, within
+a size budget per note (copies carry their attachments); `prune_all` runs at
+startup, so versions of deleted notes age out too. "Version history…" (notebook
+menu, notebook settings; `VersionHistory.svelte`) lists them with previews:
+"Open copy" puts one into the library as a new note, "Restore" closes the
+note's tab, keeps the current file as a version, writes the old one over it
+with today's title, folder and tags, and reopens it.
 
 ## File problems
 

@@ -293,6 +293,7 @@ fn save(
     note_data: &NoteData,
     preview: Option<String>,
 ) -> Result<(), RnpfError> {
+    crate::commands::keep_version(app, path, false);
     app.state::<AssetStore>()
         .save(session, path, note_data, preview.as_deref())?;
     crate::commands::touch_recent(app, &path.to_string_lossy());

@@ -1,9 +1,10 @@
 <script lang="ts">
   import { contentManager } from "#lib/state/contentManager.svelte.ts";
   import { overlayManager } from "#lib/state/overlayManager.svelte.ts";
-  import { IconBooks, IconFileExport, IconPin, IconPinFilled, IconShare } from "@tabler/icons-svelte";
+  import { IconBooks, IconFileExport, IconHistory, IconPin, IconPinFilled, IconShare } from "@tabler/icons-svelte";
   import { tabManager } from "#lib/state/tabManager.svelte.ts";
   import { isPinned, libraryDialog, setPinned } from "#lib/library/actions.svelte.ts";
+  import { showVersionHistory } from "#lib/library/versions.svelte.ts";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import Input from "./Input.svelte";
@@ -107,6 +108,18 @@
       onclick={() => tab?.path && setPinned(tab.path, !pinned)}
     >
       {#if pinned}<IconPinFilled /> Unpin{:else}<IconPin /> Pin to Home{/if}
+    </button>
+    <button
+      class="{secondary} col-span-2"
+      disabled={!tab?.path}
+      title={tab?.path ? undefined : "Save the notebook first"}
+      onclick={() => {
+        if (!tab?.path) return;
+        overlayManager.close();
+        showVersionHistory(tab.path, tab.note.meta.title);
+      }}
+    >
+      <IconHistory /> Version history…
     </button>
   </div>
 </Overlay>

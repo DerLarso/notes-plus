@@ -92,6 +92,10 @@ pub fn run() {
             }
             store.close_resource();
 
+            // Old note versions age out even for notes that are never saved again.
+            let handle = app.handle().clone();
+            std::thread::spawn(move || commands::prune_versions(&handle));
+
             create_main_window(app)?;
 
             Ok(())

@@ -55,6 +55,9 @@ pub(crate) fn get_builder() -> tauri_specta::Builder {
             rename_folder,
             start_presenting,
             stop_presenting,
+            list_versions,
+            open_version_copy,
+            restore_version,
         ])
         .events(collect_events![
             events::Open,

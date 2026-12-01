@@ -7,6 +7,7 @@
   import { popupManager } from "#lib/state/popupManager.svelte.ts";
   import ErrorPanel from "./ErrorPanel.svelte";
   import NotebookDialogs from "./NotebookDialogs.svelte";
+  import VersionHistory from "./VersionHistory.svelte";
   import ContextMenu from "./ContextMenu.svelte";
   import Tabs from "#lib/components/Tabs.svelte";
   import { tabManager } from "#lib/state/tabManager.svelte.ts";
@@ -204,6 +205,7 @@
   <QuickOpen />
   <Modals />
   <NotebookDialogs />
+  <VersionHistory />
   <ContextMenu />
   <div class="flex flex-col h-full">
     <Tabs />
