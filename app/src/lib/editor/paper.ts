@@ -99,6 +99,19 @@ export function paperTile(pattern: BackgroundPattern | null, s: number): PaperTi
   }
 }
 
+/**
+ * The line spacing range offered for a page, scaled with its width: a page
+ * from before the units doubled (A4 = 794 wide) gets 8–64, and an imported
+ * PDF page of any size gets ruling that fits it. Infinite pages use the A4
+ * range (16–128, about 2–17 mm). `fallback` is the spacing a new page of
+ * this width gets.
+ */
+export function spacingRange(page: Pick<Page, "width">) {
+  const k = page.width > 0 ? page.width / 1587 : 1;
+  const at = (v: number) => Math.max(1, Math.round(v * k));
+  return { min: at(16), max: at(128), step: at(4), fallback: at(48) };
+}
+
 /** A line placed relative to the page. */
 export interface PaperGuide {
   x1: number;

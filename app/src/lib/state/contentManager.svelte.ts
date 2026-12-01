@@ -2,6 +2,7 @@ import { sessionAssets } from "#lib/editor/assets.ts";
 import { startSection } from "#lib/editor/sections.ts";
 import { mergePages } from "#lib/editor/movePage.ts";
 import { resizePage } from "#lib/editor/resizePage.ts";
+import { spacingRange } from "#lib/editor/paper.ts";
 import { commands, type ExportRegion, type Layer, type Page } from "#lib/tauri/bindings.ts";
 import { defaultsStore } from "./defaultsStore.svelte";
 import { settingsStore } from "./settingsStore.svelte";
@@ -43,8 +44,13 @@ class ContentManager {
   /** A blank page in the style of `source` (or the defaults). */
   #blankPage(source: Page | undefined, name: string): Page {
     const base = source ?? $state.snapshot(defaultsStore.store.page);
+    // A spacing out of range for the page (e.g. a scaled-down PDF page's)
+    // would give the new page tiny ruling.
+    const spacing = spacingRange(base);
+    const s = base.pattern_scale;
     return {
       ...$state.snapshot(base),
+      pattern_scale: s < spacing.min || s > spacing.max ? spacing.fallback : s,
       id: crypto.randomUUID(),
       // An imported PDF background, its searchable text, bookmarks and export
       // regions belong to their page only.

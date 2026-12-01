@@ -27,6 +27,7 @@
   import ColorInput from "./ColorInput.svelte";
   import Slider from "./Slider.svelte";
   import { factorFor } from "#lib/editor/resizePage.ts";
+  import { spacingRange } from "#lib/editor/paper.ts";
   import { UNITS_PER_INCH } from "#lib/editor/pageFormats.ts";
   import { canvasManager } from "#lib/editor/state/canvasManager.svelte.ts";
 
@@ -73,9 +74,17 @@
 
   /** Line spacing while its slider is being dragged; applied on release. */
   let scaleDraft = $state<number>();
+  const spacing = $derived(page ? spacingRange(page) : undefined);
 
   function set(props: PageProps) {
     contentManager.setPageProps(pageIndex, props);
+  }
+
+  /** A spacing outside the slider's range (e.g. from a scaled PDF page) is reset, or the ruling comes out tiny. */
+  function choosePattern(pattern: BackgroundPattern | null) {
+    const s = page?.pattern_scale ?? 0;
+    const off = pattern && spacing && (s < spacing.min || s > spacing.max);
+    set(off ? { pattern, pattern_scale: spacing.fallback } : { pattern });
   }
 
   function chooseFormat(f: PageFormat) {
@@ -314,7 +323,7 @@
           {@const active = page.pattern === p.id}
           <button
             class={[chip(active), "flex-col p-1 gap-1"]}
-            onclick={() => set({ pattern: p.id })}
+            onclick={() => choosePattern(p.id)}
             aria-pressed={active}
           >
             <div
@@ -361,7 +370,7 @@
         />
       </div>
 
-      {#if page.pattern}
+      {#if page.pattern && spacing}
         <div class="flex flex-col gap-1">
           <span class="flex flex-row justify-between text-sm text-content-2">
             <span>Line spacing</span>
@@ -370,9 +379,9 @@
           <!-- Shown while dragging, applied (one undo step) on release. -->
           <Slider
             label="Line spacing"
-            min={24}
-            max={128}
-            step={4}
+            min={spacing.min}
+            max={spacing.max}
+            step={spacing.step}
             value={scaleDraft ?? page.pattern_scale}
             onchange={(v) => (scaleDraft = v)}
             oncommit={(v) => {

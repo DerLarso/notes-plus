@@ -41,7 +41,9 @@
   let el = $state<HTMLDivElement>();
   let dragging = $state(false);
 
-  const fraction = $derived(max > min ? (value - min) / (max - min) : 0);
+  // Clamped: a value outside the range (e.g. stored before the range
+  // changed) would put the thumb past the end of the track.
+  const fraction = $derived(max > min ? Math.min(1, Math.max(0, (value - min) / (max - min))) : 0);
   const decimals = $derived((String(step).split(".")[1] ?? "").length);
 
   function snap(v: number) {

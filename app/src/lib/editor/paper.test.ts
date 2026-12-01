@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { lineCopies, paperGuides, paperLabels, paperTile, SQRT3 } from "./paper";
+import { lineCopies, paperGuides, paperLabels, paperTile, spacingRange, SQRT3 } from "./paper";
+
+describe("line spacing range", () => {
+  it("scales with the page width", () => {
+    expect(spacingRange({ width: 1587 })).toEqual({ min: 16, max: 128, step: 4, fallback: 48 });
+    // A page from before the units doubled.
+    expect(spacingRange({ width: 794 })).toEqual({ min: 8, max: 64, step: 2, fallback: 24 });
+    expect(spacingRange({ width: -1 })).toEqual(spacingRange({ width: 1587 }));
+    expect(spacingRange({ width: 10 }).min).toBe(1);
+  });
+});
 
 describe("paper patterns", () => {
   it("ruled patterns share the lines tile", () => {
