@@ -335,7 +335,7 @@ it works in both modes.
 `lib/palette/`: `QuickOpen.svelte` (mounted in `AppShell`) lists the current
 note's pages and sections, open tabs, all notebooks (`FileSystemNavigator.
 allFiles`) and context commands, ranked by `fuzzy.ts` (tested). App-wide
-shortcuts (Ctrl+K/P, Ctrl+Tab, Ctrl+1-9, Ctrl+W, Ctrl+Shift+T) are one
+shortcuts (Ctrl+K/P, Ctrl+Tab, Ctrl+1-9, Ctrl+W, Ctrl+Shift+T, Ctrl+, for settings) are one
 keydown listener in `AppShell`; editor shortcuts stay in
 `editor/shortcuts.svelte.ts`. Tab switching goes through `switchTab` /
 `cycleTab` in `util/notes.svelte.ts`; `tabManager.recentlyClosed` keeps the

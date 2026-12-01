@@ -25,6 +25,7 @@
     IconStar,
   } from "@tabler/icons-svelte";
   import { handleSave } from "#lib/editor/handleSave.svelte.ts";
+  import { SETTINGS_CATEGORIES } from "#lib/library/settingsCategories.ts";
   import { pickFiles } from "#lib/editor/import/image.ts";
   import { pdfImport } from "#lib/editor/import/pdfImport.svelte.ts";
   import { groups } from "#lib/editor/sections.ts";
@@ -91,7 +92,10 @@
     const always = [
       c("new-note", "New notebook", IconPlus, newNote),
       c("home", "Home", IconHome, () => goto(resolve("/(dashboard)"))),
-      c("settings", "Settings", IconSettings, () => goto(resolve("/(dashboard)/settings"))),
+      c("settings", "Settings", IconSettings, () => goto(resolve("/(dashboard)/settings")), "Ctrl+,"),
+      ...SETTINGS_CATEGORIES.map((s) =>
+        c(`settings-${s.route}`, `Settings: ${s.label}`, s.icon, () => goto(resolve(s.route))),
+      ),
     ];
     if (!inEditor) return always;
     const cur = contentManager.currentPage;

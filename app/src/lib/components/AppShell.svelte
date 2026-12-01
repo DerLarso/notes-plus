@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { goto } from "$app/navigation";
+  import { resolve } from "$app/paths";
   import { commands, events, type OpenData } from "#lib/tauri/bindings.ts";
   import { timeout } from "#lib/util/timeout.ts";
   import { overlayManager } from "#lib/state/overlayManager.svelte.ts";
@@ -63,7 +65,7 @@
 
   /*
    * App-wide shortcuts: quick open (Ctrl+K / Ctrl+P) and tabs (Ctrl+Tab,
-   * Ctrl+Shift+Tab, Ctrl+1-9 with 9 the last, Ctrl+W, Ctrl+Shift+T). The
+   * Ctrl+Shift+Tab, Ctrl+1-9 with 9 the last, Ctrl+W, Ctrl+Shift+T) and settings (Ctrl+,). The
    * editor's own shortcuts live in editor/shortcuts.svelte.ts.
    */
   $effect(() => {
@@ -76,6 +78,7 @@
       else if (/^[1-9]$/.test(e.key) && n) switchTab(e.key === "9" ? n - 1 : Number(e.key) - 1);
       else if (key === "w" && !e.shiftKey && tabManager.activeTab !== -1) tabManager.remove(tabManager.activeTab);
       else if (key === "t" && e.shiftKey) reopenClosedTab();
+      else if (e.key === ",") goto(resolve("/(dashboard)/settings"));
       else return;
       e.preventDefault();
     };
