@@ -104,6 +104,10 @@ pub struct Settings {
     /// Open the "Save to library…" dialog automatically when opening a
     /// notebook from outside the notebooks folder.
     pub prompt_save_external: bool,
+    /// Check for updates on start. `None` until the user has been asked
+    /// (once, on the home page); off, the app never contacts the network by
+    /// itself, and "Check for updates" in About still works.
+    pub update_checks: Option<bool>,
 }
 
 impl Default for Settings {
@@ -132,6 +136,7 @@ impl Default for Settings {
             ruler_grid: true,
             touch_draw: false,
             prompt_save_external: false,
+            update_checks: None,
         }
     }
 }

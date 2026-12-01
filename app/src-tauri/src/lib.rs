@@ -45,6 +45,12 @@ pub fn run() {
                     .expect("no main window")
                     .set_focus();
             }));
+
+        // Updates (see `commands::update_support` and `updater.svelte.ts`);
+        // process restarts the app after an AppImage update.
+        tauri_builder = tauri_builder
+            .plugin(tauri_plugin_updater::Builder::new().build())
+            .plugin(tauri_plugin_process::init());
     }
 
     tauri_builder = tauri_builder

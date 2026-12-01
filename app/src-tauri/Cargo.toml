@@ -40,4 +40,6 @@ tauri-plugin-single-instance = "2"
 # Clipboard images (export Copy, Copy as image). Desktop only for now.
 arboard = { version = "3.7.0", features = ["wayland-data-control"] }
 image = { version = "0.25.10", default-features = false, features = ["png"] }
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
 

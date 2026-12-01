@@ -15,7 +15,10 @@
     IconPencil,
     IconPinFilled,
     IconPlus,
+    IconRefresh,
   } from "@tabler/icons-svelte";
+  import { updater } from "#lib/library/updater.svelte.ts";
+  import { settingsStore, updateSettings } from "#lib/state/settingsStore.svelte.ts";
 
   const recentNotes = $derived(recentStore.store);
   const pinnedNotes = $derived(pinnedStore.store);
@@ -32,6 +35,45 @@
 </script>
 
 <div class="container mx-auto flex flex-col gap-4 h-full">
+  {#if updater.supported && settingsStore.store.update_checks === null}
+    <!-- Asked once; the answer can be changed in Settings > About. -->
+    <div class="flex flex-row flex-wrap gap-3 items-center p-3 rounded-xl border-2 border-primary/50 bg-primary/10">
+      <IconRefresh class="text-primary shrink-0" />
+      <span class="flex-1 min-w-60">
+        <span class="font-semibold">Check for updates when the app starts?</span>
+        <span class="text-content-2">
+          One small request to GitHub; nothing is installed without you. You can change this in Settings > About.
+        </span>
+      </span>
+      <button
+        class="h-10 px-4 rounded-xl bg-primary text-base-1 font-semibold active:scale-95 transition-all"
+        onclick={async () => {
+          await updateSettings({ update_checks: true });
+          updater.check(false);
+        }}
+      >
+        Check automatically
+      </button>
+      <button
+        class="h-10 px-4 rounded-xl text-content-2 hover:bg-overlay/30 font-semibold active:scale-95 transition-all"
+        onclick={() => updateSettings({ update_checks: false })}
+      >
+        Don't check
+      </button>
+    </div>
+  {:else if updater.status === "available" && updater.update}
+    <button
+      class="flex flex-row gap-3 items-center p-3 rounded-xl border-2 border-primary/50 bg-primary/10 text-left hover:bg-primary/20 active:scale-[0.99] transition-all"
+      onclick={() => goto(resolve("/(dashboard)/settings/about"))}
+    >
+      <IconRefresh class="text-primary shrink-0" />
+      <span class="flex-1">
+        <span class="font-semibold">RedNotes Plus {updater.update.version} is available.</span>
+        <span class="text-content-2">See what's new and install it.</span>
+      </span>
+      <IconChevronRight class="text-content-3 shrink-0" />
+    </button>
+  {/if}
   {#if pinnedNotes.length > 0}
     <div class="flex flex-col gap-4 p-4 rounded-xl bg-base-2">
       <h3 class="text-xl flex flex-row gap-2 items-center font-semibold">

@@ -58,6 +58,7 @@ pub(crate) fn get_builder() -> tauri_specta::Builder {
             list_versions,
             open_version_copy,
             restore_version,
+            update_support,
         ])
         .events(collect_events![
             events::Open,

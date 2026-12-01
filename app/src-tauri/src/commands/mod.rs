@@ -16,6 +16,7 @@ mod lifecycle;
 mod notes;
 mod present;
 mod settings;
+mod updates;
 mod versions;
 
 pub use clipboard::*;
@@ -28,4 +29,5 @@ pub use lifecycle::*;
 pub use notes::*;
 pub use present::*;
 pub use settings::*;
+pub use updates::*;
 pub use versions::*;

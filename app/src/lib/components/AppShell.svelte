@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { updater } from "#lib/library/updater.svelte.ts";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { commands, events, type OpenData } from "#lib/tauri/bindings.ts";
@@ -115,6 +116,7 @@
       await commands.ready();
       defaultsStore.store = await commands.getDefaults();
       await jotStore.load();
+      await updater.init();
     })();
 
     return listeners.stop;

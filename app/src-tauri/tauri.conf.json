@@ -53,5 +53,16 @@
         "role": "Editor"
       }
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDNBQjYwNkNDQzA2RUY2QjkKUldTNTltN0F6QWEyT2lESE5JQ0xDM0JUbW5MUzJld2EwSTAxVmkrRTQ5U2tYMURoS0I3V3lvV2YK",
+      "endpoints": [
+        "https://github.com/RedCrafter07/notes-plus/releases/download/updater/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

@@ -144,7 +144,7 @@ In order:
   commit from `git rev-parse --short HEAD` through a Vite `define`
   (`-dirty` with local changes). Shown in Settings → About with "Copy debug
   info" (version, commit, OS, webview version), and small in `ErrorPanel`.
-- **Auto-updater** (M). Only helps from the first build that ships it, hence
+- **Auto-updater** (M, done; first real update with alpha.4 → alpha.5). Only helps from the first build that ships it, hence
   now. `tauri-plugin-updater` with a free updater signing key (secrets
   `TAURI_SIGNING_PRIVATE_KEY` / `_PASSWORD`; losing it strands every
   install) and `latest.json` from tauri-action. GitHub's

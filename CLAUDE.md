@@ -423,6 +423,25 @@ menu, notebook settings; `VersionHistory.svelte`) lists them with previews:
 note's tab, keeps the current file as a version, writes the old one over it
 with today's title, folder and tags, and reopens it.
 
+## Updates
+
+`tauri-plugin-updater` (desktop) checks the `latest.json` of the GitHub
+release tagged `updater`, signed with the updater key (public key in
+`tauri.conf.json`, private key and password only in the repo secrets
+`TAURI_SIGNING_PRIVATE_KEY` / `_PASSWORD`; losing it strands every
+install). `release.yml` builds with `tauri.release.conf.json`
+(`createUpdaterArtifacts`, so local builds need no key) and uploads
+`latest.json` to the draft; publishing it runs `updater.yml`, which copies
+that file into the `updater` release. Drafts never reach users;
+pre-releases do.
+
+`update_support` says whether this copy can replace itself: the NSIS
+installer and the AppImage (`APPIMAGE` set) can; dev builds and
+`.deb`/`.rpm` installs cannot, and show no update UI. `updater.svelte.ts`
+checks on start only with the `update_checks` setting (`null` until the
+home page has asked once), and installs only from Settings → About, after
+saving every tab; it then restarts (on Windows the installer does).
+
 ## File problems
 
 `get_notebooks` returns the folder tree **and** `problems`: files that could
