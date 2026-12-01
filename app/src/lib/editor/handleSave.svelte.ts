@@ -4,6 +4,7 @@ import { tabManager } from "#lib/state/tabManager.svelte.ts";
 import { commands, type NoteData } from "#lib/tauri/bindings.ts";
 import { sessionAssets } from "./assets.ts";
 import { notePreview } from "./render/page";
+import { snapshotNote } from "./plain.svelte";
 
 /*
  * A save sends the note without attachments: those live in the backend (the
@@ -11,25 +12,56 @@ import { notePreview } from "./render/page";
  * there.
  */
 
-/** The first-page preview, rendered with the tab's attachments. */
-function preview(tab: Tab, note: NoteData) {
-  return notePreview(note, sessionAssets(tab.assets));
+/** The last preview of each tab, and what its first page was then. */
+const previews = new WeakMap<Tab, { key: unknown[]; image: Promise<string | null>; at: number }>();
+
+/**
+ * An autosave keeps a preview up to this old (ms) even if the first page
+ * changed since: encoding one blocks the UI for a third of a second on a
+ * busy page, and it only feeds the file browser's thumbnail. Explicit
+ * saves, closing and quitting always draw a fresh one.
+ */
+const QUICK_PREVIEW_MAX_AGE = 60_000;
+
+/*
+ * What the first page is drawn from, by identity: pages, layer lists and
+ * block arrays are replaced, never edited in place, when they change.
+ */
+function previewKey(tab: Tab): unknown[] {
+  const page = tab.note.content.pages[0];
+  if (!page) return [];
+  return [page, page.layers, ...page.layers.flatMap((l) => [l.blocks, l.visible])];
+}
+
+/**
+ * The first-page preview, rendered with the tab's attachments; the last one
+ * again while the first page is unchanged (or, with `quick`, recent).
+ */
+function preview(tab: Tab, note: NoteData, quick: boolean) {
+  const key = previewKey(tab);
+  const last = previews.get(tab);
+  if (last && last.key.length === key.length && last.key.every((k, i) => k === key[i])) return last.image;
+  if (last && quick && Date.now() - last.at < QUICK_PREVIEW_MAX_AGE) return last.image;
+  const image = notePreview(note, sessionAssets(tab.assets));
+  previews.set(tab, { key, image, at: Date.now() });
+  return image;
 }
 
 /**
  * Saves a tab to its file, or into app storage if it has none yet.
- * `silent` skips the success toast (autosave). Errors are always reported by
- * the backend. Returns whether the save succeeded.
+ * `silent` skips the success toast (autosave). `quick` (autosave) may keep a
+ * slightly older preview (see `QUICK_PREVIEW_MAX_AGE`). Errors are always
+ * reported by the backend. Returns whether the save succeeded.
  */
-export async function saveTab(tab: Tab, { silent = false } = {}): Promise<boolean> {
+export async function saveTab(tab: Tab, { silent = false, quick = false } = {}): Promise<boolean> {
   if (tab.saving) return false;
   tab.saving = true;
 
   const work = (async () => {
     try {
       const token = tab.saveToken();
-      const note = $state.snapshot(tab.note);
-      const image = await preview(tab, note);
+      const note = snapshotNote(tab.note);
+      const image = await preview(tab, note, quick);
 
       let ok: boolean;
       if (tab.path) {
@@ -80,8 +112,8 @@ export async function handleSave(saveAs: boolean) {
       tab.note.meta.id = id;
 
       const token = tab.saveToken();
-      const note = $state.snapshot(tab.note);
-      const path = await commands.saveNoteDialog(tab.assets, note, await preview(tab, note));
+      const note = snapshotNote(tab.note);
+      const path = await commands.saveNoteDialog(tab.assets, note, await preview(tab, note, false));
 
       if (path) {
         tab.path = path;

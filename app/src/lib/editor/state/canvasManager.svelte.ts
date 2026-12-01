@@ -20,7 +20,9 @@ import {
   sheetBounds,
 } from "../pageFormats";
 import { drawBlocks } from "../render/draw";
-import { onPaint, requestRedraw } from "../render/scheduler";
+import { plainBlocks } from "../plain.svelte";
+import { inkGeneration, onPaint, requestRedraw } from "../render/scheduler";
+import { InkCache, type InkLook } from "../render/inkCache";
 import {
   defaultColors,
   defaultSizes,
@@ -80,6 +82,10 @@ const BAR_MARGIN = 88;
 const OPTIONS_MARGIN = 64;
 /** Never zoom past this when fitting a page; huge zoom on a big screen is unpleasant. */
 const MAX_FIT_ZOOM = 1.6;
+/** The ink is drawn sharp again once the zoom has not changed for this long (ms). */
+const ZOOM_SETTLE_MS = 150;
+/** How far down an endless page's ink may reach (content units): further than anyone writes. */
+const ENDLESS_CLIP_HEIGHT = 1e7;
 /** Screen pixels of a fixed page that always stay on screen while panning. */
 const KEEP_VISIBLE = 64;
 
@@ -274,9 +280,12 @@ class CanvasManager {
     const assets = contentManager.assets;
     const view = this.viewBounds();
     const rawClip = this.sheet;
+    // An endless page clips only at its sides and top. (Not at the view's
+    // bottom: a clip that moved with the view would redraw the ink bitmaps
+    // on every step of a pan.)
     const clip =
       rawClip && isEndless(page)
-        ? boundsFromRect(rawClip.min.x, rawClip.min.y, rawClip.width, Math.max(rawClip.height, view.max.y))
+        ? boundsFromRect(rawClip.min.x, rawClip.min.y, rawClip.width, ENDLESS_CLIP_HEIGHT)
         : rawClip;
 
     // The eraser only changes ink where it is: unless something else asked
@@ -287,62 +296,61 @@ class CanvasManager {
     this.#dirty = undefined;
     this.#dirtyLayers = new Set();
 
-    const skip = new Set(lassoManager.selectedIds);
-    if (textEditor.hiddenId) skip.add(textEditor.hiddenId);
+    const skip = this.#skipSet();
     const paper = this.paperShown.background;
     const ink = (c: string) => adaptInk(c, paper);
+    const zoom = contentManager.zoom;
+    // On a fixed page, ink past the edge is kept but not shown, like paper.
+    const look: InkLook = { zoom, dpr: this.dpr, clip, skip, style: `${paper}|${inkGeneration()}` };
+    const at = {
+      originX: this.width / 2 + contentManager.panX * zoom,
+      originY: this.height / 2 + contentManager.panY * zoom,
+      zoom,
+      dpr: this.dpr,
+    };
+    const sharp = this.#sharpen;
+    this.#sharpen = false;
+    let scaled = false;
 
     for (const l of page.layers) {
       const ctx = this.layerCtx[l.id];
       if (!ctx) continue;
       if (area && !touched.has(l.id)) continue;
-
-      ctx.resetTransform();
-      if (!area) ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-      ctx.save();
-      ctx.scale(this.dpr, this.dpr);
-      if (area) {
-        const r = this.#screenRect(area);
-        ctx.beginPath();
-        ctx.rect(r.x, r.y, r.w, r.h);
-        ctx.clip();
-        ctx.clearRect(r.x, r.y, r.w, r.h);
-      }
       if (!l.visible) {
-        ctx.restore();
+        ctx.resetTransform();
+        ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
         continue;
       }
-      this.#viewTransform(ctx);
-
-      // On a fixed page, ink past the edge is kept but not shown, like paper.
-      if (clip) {
-        ctx.beginPath();
-        ctx.rect(clip.min.x, clip.min.y, clip.width, clip.height);
-        ctx.clip();
-      }
-
-      const blocks = this.#erasing.get(l.id)?.blocks ?? l.blocks;
-      drawBlocks(ctx, blocks, assets, area ?? view, skip, ink);
-      ctx.restore();
+      let cache = this.#inkCaches.get(l.id);
+      if (!cache) this.#inkCaches.set(l.id, (cache = new InkCache()));
+      const blocks = this.#erasing.get(l.id)?.blocks ?? plainBlocks(l.blocks);
+      if (cache.paint(ctx, blocks, look, view, at, assets, ink, { area, sharp })) scaled = true;
     }
-    if (area) return; // the selection did not change
+    // The eraser does not change the selection, and never runs while zooming.
+    if (area) return;
 
     // The selection, on its own canvas above the layers. Dragging moves that
     // canvas with a CSS transform, so a drag repaints nothing. (It used to be
     // one SVG component per selected block, rebuilt on every drop.) Not
     // culled or clipped, so what is dragged in from off screen is there.
+    // Cached like a layer, so a large selection does not slow panning down.
+    // The cache reaches past the view, so blocks a drag brings in from off
+    // screen are there unless they come from far away.
     const sel = this.selectionCtx;
     if (sel) {
-      sel.resetTransform();
-      sel.clearRect(0, 0, sel.canvas.width, sel.canvas.height);
       const selected = Object.values(lassoManager.selection ?? {}).flatMap((e) =>
         e.map((s) => s.block),
       );
-      if (selected.length) {
-        this.#toContent(sel);
-        const hidden = textEditor.hiddenId ? new Set([textEditor.hiddenId]) : undefined;
-        drawBlocks(sel, selected, assets, undefined, hidden, ink);
-      }
+      const selLook = { ...look, clip: null, skip: this.#hiddenSet() };
+      if (this.#selectionCache.paint(sel, selected, selLook, view, at, assets, ink, { sharp })) scaled = true;
+    }
+    // Shown scaled while the zoom changes: drawn sharp once it rests.
+    if (scaled) {
+      clearTimeout(this.#sharpenTimer);
+      this.#sharpenTimer = setTimeout(() => {
+        this.#sharpen = true;
+        requestRedraw();
+      }, ZOOM_SETTLE_MS);
     }
   }
 
@@ -359,13 +367,37 @@ class CanvasManager {
     ctx.translate(contentManager.panX, contentManager.panY);
   }
 
-  /** A content area on screen, in CSS pixels, rounded outwards with a margin for anti-aliasing. */
-  #screenRect(b: ContentBounds) {
-    const tl = this.translateToAbsolute(b.min);
-    const br = this.translateToAbsolute(b.max);
-    const x = Math.floor(tl.x) - 2;
-    const y = Math.floor(tl.y) - 2;
-    return { x, y, w: Math.ceil(br.x) - x + 2, h: Math.ceil(br.y) - y + 2 };
+
+  /** Each layer's ink as a bitmap, by layer id (see inkCache.ts). */
+  #inkCaches = new Map<string, InkCache>();
+  /** The next paint draws the ink sharp at the current zoom. */
+  #sharpen = false;
+  #sharpenTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /*
+   * The blocks the layers leave out, as one set that stays the same object
+   * while its contents do: the ink bitmaps are drawn anew when it changes.
+   */
+  #skip: { ids: ReadonlySet<string>; hidden: string | undefined; set: ReadonlySet<string> } | undefined;
+  #skipSet(): ReadonlySet<string> {
+    const ids = lassoManager.selectedIds;
+    const hidden = textEditor.hiddenId;
+    if (this.#skip?.ids !== ids || this.#skip.hidden !== hidden) {
+      const set = new Set(ids);
+      if (hidden) set.add(hidden);
+      this.#skip = { ids, hidden, set };
+    }
+    return this.#skip.set;
+  }
+
+  /** The selection canvas's bitmap. */
+  #selectionCache = new InkCache();
+  #hidden: { id: string | undefined; set: ReadonlySet<string> } | undefined;
+  /** The text block being edited, which the selection leaves out (a stable set, like `#skipSet`). */
+  #hiddenSet(): ReadonlySet<string> {
+    const id = textEditor.hiddenId;
+    if (!this.#hidden || this.#hidden.id !== id) this.#hidden = { id, set: new Set(id ? [id] : []) };
+    return this.#hidden.set;
   }
 
   /** Area the eraser changed since the last paint, and on which layers. */
@@ -411,7 +443,10 @@ class CanvasManager {
     }
     return {
       destroy: () => {
-        if (this.layerCtx[id]?.canvas === element) delete this.layerCtx[id];
+        if (this.layerCtx[id]?.canvas === element) {
+          delete this.layerCtx[id];
+          this.#inkCaches.delete(id);
+        }
       },
     };
   }
@@ -834,7 +869,7 @@ class CanvasManager {
       // gesture; every later step only touches this plain list.
       let work = this.#erasing.get(l.id);
       if (!work) {
-        work = { entries: l.blocks.map(eraseEntry) };
+        work = { entries: plainBlocks(l.blocks).map(eraseEntry) };
         this.#erasing.set(l.id, work);
       }
 

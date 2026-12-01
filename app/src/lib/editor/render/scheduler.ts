@@ -32,6 +32,23 @@ export function requestRedraw(partial = false) {
   });
 }
 
+let generation = 0;
+
+/**
+ * Something changed how blocks draw without changing any state the editor
+ * watches (an image or the font finished loading): bitmaps of the ink
+ * (inkCache.ts) are drawn anew. Also requests a redraw.
+ */
+export function invalidateInk() {
+  generation++;
+  requestRedraw();
+}
+
+/** Changes on every `invalidateInk`. */
+export function inkGeneration() {
+  return generation;
+}
+
 /** Registers a painter. Returns an unsubscribe function. */
 export function onPaint(paint: Painter) {
   painters.add(paint);

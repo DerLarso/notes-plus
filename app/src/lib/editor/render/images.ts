@@ -1,4 +1,4 @@
-import { requestRedraw } from "./scheduler";
+import { invalidateInk } from "./scheduler";
 
 /*
  * Decoded <img> elements for note assets, keyed by their URL: the same
@@ -36,7 +36,7 @@ export function getImage(src: string | undefined): HTMLImageElement | undefined 
     // Served from another origin (the rnasset scheme); without CORS the
     // canvases drawing it could no longer be exported.
     img.crossOrigin = "anonymous";
-    img.onload = () => requestRedraw();
+    img.onload = () => invalidateInk();
     // Evict failed loads so a transient error does not stick forever.
     img.onerror = () => {
       if (images.get(src) === img) images.delete(src);

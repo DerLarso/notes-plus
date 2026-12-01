@@ -29,7 +29,7 @@
   import { clearTextLayouts } from "#lib/editor/text.ts";
   import { clearTextBounds } from "#lib/editor/blocks.ts";
   import { textEditor } from "#lib/editor/state/textEditor.svelte.ts";
-  import { requestRedraw } from "#lib/editor/render/scheduler.ts";
+  import { invalidateInk } from "#lib/editor/render/scheduler.ts";
   import { enablePenWindowDrag } from "#lib/util/penWindowDrag.ts";
 
   const { children } = $props();
@@ -87,7 +87,7 @@
     document.fonts?.ready.then(() => {
       clearTextLayouts();
       clearTextBounds();
-      requestRedraw();
+      invalidateInk();
     });
   });
 

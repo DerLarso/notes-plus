@@ -5,8 +5,9 @@ import {
   type ContentBounds,
   type Point2D,
 } from "#lib/util/canvasBounds.ts";
-import { isPointInPolygon, polylineCrossesPolygon } from "#lib/util/geometry.ts";
+import { edgesNear, isPointInPolygon, polylineCrossesPolygon, polylineCrossesSegments } from "#lib/util/geometry.ts";
 import { prunePaths } from "./render/strokes";
+import { prunePlain } from "./plain.svelte";
 import { layoutText } from "./text";
 
 /*
@@ -51,6 +52,7 @@ export function blockBounds(b: Block): ContentBounds | null {
 export function pruneBlockCaches(live: Set<string>) {
   for (const id of boundsCache.keys()) if (!live.has(id)) boundsCache.delete(id);
   prunePaths(live);
+  prunePlain(live);
 }
 
 /** Forgets cached text bounds, e.g. once the real font has loaded. */
@@ -294,12 +296,22 @@ export function blockInPolygon(b: Block, polygon: Point[], mode: LassoMode = "to
     // Points and segments: a ruler line or a shape edge has few points,
     // so a lasso across the middle of it contains none of them.
     // A filled shape is also hit by a loop drawn inside its area.
-    case "Stroke":
+    case "Stroke": {
+      // The loop's edges that come near the stroke. With none, the loop
+      // cannot cross it and is not inside its box: the stroke lies wholly
+      // inside or wholly outside, and one point tells which. Most strokes
+      // on a page are like that, and testing every point against every
+      // edge of a long loop was the slow part.
+      const bounds = blockBounds(b);
+      if (!bounds) return false;
+      const near = edgesNear(polygon, bounds);
+      if (near.length === 0) return inside(b.points[0]);
       return mode === "contain"
-        ? b.points.every(inside) && !polylineCrossesPolygon(b.points, polygon)
+        ? b.points.every(inside) && !polylineCrossesSegments(b.points, near)
         : b.points.some(inside) ||
-            polylineCrossesPolygon(b.points, polygon) ||
+            polylineCrossesSegments(b.points, near) ||
             (!!b.fill && polygon.length > 0 && isPointInPolygon(polygon[0], b.points));
+    }
     case "Text":
     case "Image": {
       // Contain: all four corners inside, and the loop does not cut across

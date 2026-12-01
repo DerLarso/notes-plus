@@ -73,7 +73,7 @@ export function drawBlocks(
   blocks: Block[],
   assets: Assets,
   view?: ContentBounds,
-  skip?: Set<string>,
+  skip?: ReadonlySet<string>,
   ink?: InkColor,
 ) {
   for (const b of blocks) {

@@ -53,7 +53,9 @@ const TAP_MOVE_PX = 8;
 export class LassoManager {
   isSelecting = $state(true);
   points = $state<Point[]>([]);
-  selection = $state<LassoSelection>();
+  /** Always replaced whole, never edited in place; raw, so its blocks
+   *  (often thousands of strokes) are not wrapped in proxies again. */
+  selection = $state.raw<LassoSelection>();
 
   dragOffsetX = $state(0);
   dragOffsetY = $state(0);

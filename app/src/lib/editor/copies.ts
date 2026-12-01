@@ -22,8 +22,20 @@ const COPY_OFFSET = 16;
 /** Coordinates are compared to this precision (moving adds float noise). */
 const round = (v: number) => Math.round(v * 100) / 100;
 
+/** Keys already built, by block object: a stroke's key spells out every point. */
+const keys = new WeakMap<Block, string>();
+
 /** What a block looks like, independent of where it is. */
 export function shapeKey(b: Block): string {
+  let k = keys.get(b);
+  if (k === undefined) {
+    k = computeShapeKey(b);
+    keys.set(b, k);
+  }
+  return k;
+}
+
+function computeShapeKey(b: Block): string {
   switch (b.type) {
     case "Stroke": {
       const o = b.points[0] ?? { x: 0, y: 0 };
@@ -62,11 +74,18 @@ function isCopyOffset(below: Block, top: Block): boolean {
   return (near(dx, 0) && near(dy, 0)) || (near(dx, COPY_OFFSET) && near(dy, COPY_OFFSET));
 }
 
-/** Cheap pre-filter key so blocks with no possible match never serialize all points. */
+/**
+ * Cheap pre-filter key so blocks with no possible match never serialize all
+ * points. Everything in it is part of `shapeKey` too, so blocks with the
+ * same shape key always share it.
+ */
 function coarseKey(b: Block): string {
   switch (b.type) {
-    case "Stroke":
-      return `S|${b.color}|${b.points.length}`;
+    case "Stroke": {
+      const o = b.points[0] ?? { x: 0, y: 0 };
+      const e = b.points[b.points.length - 1] ?? o;
+      return `S|${b.color}|${round(b.thickness)}|${b.points.length}|${round(e.x - o.x)},${round(e.y - o.y)}`;
+    }
     case "Text":
       return `T|${b.color}|${b.text.length}`;
     case "Image":

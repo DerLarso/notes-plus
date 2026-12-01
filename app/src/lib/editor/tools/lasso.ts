@@ -2,16 +2,21 @@ import { contentManager } from "#lib/state/contentManager.svelte.ts";
 import type { Block, Point } from "#lib/tauri/bindings.ts";
 import { blockBounds, blockInPolygon, type LassoMode } from "../blocks";
 import { withoutCoveredCopies } from "../copies";
+import { plainBlocks } from "../plain.svelte";
 import { BLOCK_TYPES, type BlockType } from "../lassoFilter";
 
 export type LassoSelection = Record<string, { index: number; block: Block }[]>;
 
 export function runSelection(
-  lassoPoints: Point[],
+  loop: Point[],
   mode: LassoMode = "touch",
   types: readonly BlockType[] = BLOCK_TYPES,
 ): LassoSelection | undefined {
-  if (lassoPoints.length < 3) return undefined;
+  if (loop.length < 3) return undefined;
+  // A plain copy: the loop is usually the lasso's `$state`, and each of its
+  // points is read for every point of every stroke near it, which through
+  // the proxies took most of a second on a full page.
+  const lassoPoints: Point[] = loop.map((p) => ({ x: p.x, y: p.y, pressure: p.pressure }));
 
   const selection: LassoSelection = {};
 
@@ -34,7 +39,7 @@ export function runSelection(
 
     const selectedInLayer: { index: number; block: Block }[] = [];
 
-    layer.blocks.forEach((block, index) => {
+    plainBlocks(layer.blocks).forEach((block, index) => {
       if (types.includes(block.type) && nearLoop(block) && blockInPolygon(block, lassoPoints, mode))
         selectedInLayer.push({ index, block });
     });
@@ -58,7 +63,7 @@ export function selectionFromIds(blockIds: string[]): LassoSelection | null {
   contentManager.layers.forEach((l) => {
     const layerSelection: { index: number; block: Block }[] = [];
 
-    l.blocks.forEach((block, index) => {
+    plainBlocks(l.blocks).forEach((block, index) => {
       if (wanted.has(block.id)) layerSelection.push({ index, block });
     });
 

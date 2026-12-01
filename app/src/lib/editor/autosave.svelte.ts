@@ -25,7 +25,7 @@ export function useAutosave() {
     if (pending.length === 0) return;
 
     const timer = setTimeout(() => {
-      for (const tab of pending) if (tab.unsaved) saveTab(tab, { silent: true });
+      for (const tab of pending) if (tab.unsaved) saveTab(tab, { silent: true, quick: true });
     }, DELAY_MS);
 
     return () => clearTimeout(timer);

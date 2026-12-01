@@ -33,6 +33,35 @@ export function segmentsIntersect(a: Point2D, b: Point2D, c: Point2D, d: Point2D
   );
 }
 
+export type Segment = [Point2D, Point2D];
+
+/** The edges of the closed `polygon` whose box meets the rect `r` (min/max corners). */
+export function edgesNear(polygon: Point2D[], r: { min: Point2D; max: Point2D }): Segment[] {
+  const out: Segment[] = [];
+  for (let k = 0, j = polygon.length - 1; k < polygon.length; j = k++) {
+    const a = polygon[j];
+    const b = polygon[k];
+    if (Math.max(a.x, b.x) < r.min.x || Math.min(a.x, b.x) > r.max.x) continue;
+    if (Math.max(a.y, b.y) < r.min.y || Math.min(a.y, b.y) > r.max.y) continue;
+    out.push([a, b]);
+  }
+  return out;
+}
+
+/** Whether the polyline crosses or touches any of `segments`. */
+export function polylineCrossesSegments(line: Point2D[], segments: Segment[]): boolean {
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1];
+    const b = line[i];
+    for (const [c, d] of segments) {
+      if (Math.max(a.x, b.x) < Math.min(c.x, d.x) || Math.min(a.x, b.x) > Math.max(c.x, d.x)) continue;
+      if (Math.max(a.y, b.y) < Math.min(c.y, d.y) || Math.min(a.y, b.y) > Math.max(c.y, d.y)) continue;
+      if (segmentsIntersect(a, b, c, d)) return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Whether the polyline crosses the edge of the closed `polygon` anywhere.
  * Segments outside the polygon's box are skipped, so a far-away stroke
