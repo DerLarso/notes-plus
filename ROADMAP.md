@@ -154,13 +154,32 @@ In order:
   `.rpm` are updated by the package manager and hide the update UI. Checks
   on start, quietly fails offline, downloads only when the user agrees,
   never in the background or mid-lecture; "Check for updates" in About.
-- **Rotate handle for the selection** (S). Rotating a selection now needs
-  the `transform_anywhere` setting and a two-finger twist. A handle above
-  the selection frame (as the corner handles scale) that turns it with one
-  pen or mouse, through `transformBlock`; with Shift, in 15° steps. Text
-  and images still stay upright (tech debt 2).
+  A setting "Check for updates automatically" (in About; asked once on
+  first start): off, the app never contacts the network by itself, and
+  the button still checks on request. About says what a check sends: one
+  request for `latest.json` on GitHub, no account or note data.
+- **Rotate handle for the selection** (S, done). A knob below the frame
+  turns the selection with one pen or mouse, through `transformBlock`,
+  snapping to 15° steps near one; small selections got edge handles
+  outside the frame. Text and images still stay upright (tech debt 2).
 - **Version bump** to `0.1.0-alpha.4` in `app/package.json`,
   `tauri.conf.json` and both `Cargo.toml`s, then tag.
+
+### Eventually
+
+- **Update policy for managed machines** (S). For schools and companies
+  that must guarantee the app never checks for updates, whatever the user
+  sets: a registry policy on Windows
+  (`HKLM\Software\Policies\RedNotes Plus\DisableUpdates = 1`, deployable
+  by Group Policy or Intune), `/etc/rednotes-plus/policy.json` with
+  `{"disable_updates": true}` on Linux, and `REDNOTES_DISABLE_UPDATES=1`
+  on both. Checked in Rust: with a policy the updater plugin is not
+  registered at all, so nothing in the webview can reach the server; the
+  setting shows "Updates are managed by your administrator".
+- **Code signing** for the Windows installer, so SmartScreen stops
+  warning (SignPath Foundation, Certum Open Source or Azure Trusted
+  Signing; check prices and eligibility then). Independent of the updater
+  key.
 
 ---
 
