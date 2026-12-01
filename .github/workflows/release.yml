@@ -1,8 +1,9 @@
 name: Release
 
-# Pushing a tag such as v0.2.0 builds the installers for Windows (NSIS)
-# and Linux (AppImage, .deb, .rpm) and attaches them to a draft
-# GitHub release, to be reviewed and published by hand. The installers are
+# Pushing a tag such as v0.2.0 creates a draft GitHub release (notes from
+# release-notes-action), builds the installers for Windows (NSIS) and Linux
+# (AppImage, .deb, .rpm) and uploads them to it, to be reviewed and
+# published by hand. The installers are
 # not code-signed yet, so Windows SmartScreen will warn on first run.
 
 on:
@@ -27,9 +28,45 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
           tag-name: ${{ github.ref_name }}
 
+  # The draft release, made once before the builds so they only upload to
+  # it: two builds each creating it could race into two drafts. A re-run
+  # reuses the draft already there.
+  draft:
+    name: Draft release
+    needs: notes
+    runs-on: ubuntu-latest
+    outputs:
+      id: ${{ steps.draft.outputs.id }}
+    steps:
+      - id: draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          BODY: ${{ needs.notes.outputs.body }}
+          # A SemVer pre-release tag (v0.1.0-alpha.1) contains a hyphen.
+          PRERELEASE: ${{ contains(github.ref_name, '-') }}
+        run: |
+          # Drafts cannot be looked up by tag, only listed.
+          id=$(gh api "repos/$REPO/releases?per_page=100" \
+            --jq "map(select(.tag_name == \"$TAG\" and .draft)) | first | .id // empty")
+          if [ -z "$id" ]; then
+            id=$(gh api "repos/$REPO/releases" \
+              -f tag_name="$TAG" \
+              -f name="RedNotes Plus $TAG" \
+              -f body="$BODY" \
+              -F draft=true \
+              -F prerelease="$PRERELEASE" \
+              --jq .id)
+            echo "Created draft release $id"
+          else
+            echo "Reusing draft release $id"
+          fi
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+
   build:
     name: Build (${{ matrix.name }})
-    needs: notes
+    needs: draft
     strategy:
       fail-fast: false
       matrix:
@@ -83,9 +120,7 @@ jobs:
           tauriScript: bun tauri
           args: --config src-tauri/tauri.release.conf.json
           includeUpdaterJson: true
+          # Upload into the draft; the tag still names the download URLs in
+          # latest.json (without it they would point at "latest").
+          releaseId: ${{ needs.draft.outputs.id }}
           tagName: ${{ github.ref_name }}
-          releaseName: RedNotes Plus ${{ github.ref_name }}
-          releaseBody: ${{ needs.notes.outputs.body }}
-          releaseDraft: true
-          # A SemVer pre-release tag (v0.1.0-alpha.1) contains a hyphen.
-          prerelease: ${{ contains(github.ref_name, '-') }}
