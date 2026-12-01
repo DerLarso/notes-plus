@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { lassoManager, ROTATE_HANDLE_PX } from "#lib/editor/state/lassoManager.svelte.ts";
+  import { lassoManager } from "#lib/editor/state/lassoManager.svelte.ts";
 
   /** A three-quarter circle with an arrowhead, radius `r` around (cx, cy). */
   function rotateGlyph(cx: number, cy: number, r: number): string {
@@ -52,7 +52,7 @@
       <!-- Rotate handle (see lassoManager.rotating): a knob on a stem below the frame. -->
       <line
         x1={r.x}
-        y1={r.y - (ROTATE_HANDLE_PX - 8) / contentManager.zoom}
+        y1={r.y - (lassoManager.rotateOffsetPx - 8) / contentManager.zoom}
         x2={r.x}
         y2={r.y - 8 / contentManager.zoom}
         stroke="var(--primary)"
@@ -78,6 +78,17 @@
     {#each lassoManager.handles as h, i (i)}
       {@const w = h.axis === "both" ? size : h.axis === "y" ? long : short}
       {@const hgt = h.axis === "both" ? size : h.axis === "y" ? short : long}
+      {#if h.at.x !== h.edge.x || h.at.y !== h.edge.y}
+        <!-- An edge handle moved outside a small frame, on a stem to its edge. -->
+        <line
+          x1={h.edge.x}
+          y1={h.edge.y}
+          x2={h.at.x}
+          y2={h.at.y}
+          stroke="var(--primary)"
+          stroke-width={2 / contentManager.zoom}
+        />
+      {/if}
       <rect
         x={h.at.x - w / 2}
         y={h.at.y - hgt / 2}

@@ -29,13 +29,19 @@ import {
 
 /** How close (in screen pixels) a press must be to a handle to grab it. */
 const HANDLE_HIT_PX = 16;
-/** An edge gets a handle in its middle once it is this long on screen. */
+/** An edge shorter than this on screen has its handle outside the frame,
+ *  so it does not crowd the corners'. */
 const EDGE_HANDLE_MIN_PX = 4 * HANDLE_HIT_PX;
+/** How far outside the frame (screen px) such an edge handle sits. */
+const EDGE_OUTSET_PX = 20;
 
 /** Which way a scale handle scales: both axes alike (a corner), or one (an edge). */
 export type HandleAxis = "both" | "x" | "y";
 export interface ScaleHandle {
+  /** Where the handle is drawn and grabbed. */
   at: Point2D;
+  /** The point of the frame it moves: `at`, or the edge it sits outside of. */
+  edge: Point2D;
   /** The point that stays put: the opposite corner or edge. */
   anchor: Point2D;
   axis: HandleAxis;
@@ -388,7 +394,15 @@ export class LassoManager {
    * preview it with a transform); the blocks are scaled once, on release, as
    * part of the gesture's undo step.
    */
-  scaling = $state<{ anchor: Point2D; handle: Point2D; axis: HandleAxis; sx: number; sy: number }>();
+  scaling = $state<{
+    anchor: Point2D;
+    handle: Point2D;
+    axis: HandleAxis;
+    sx: number;
+    sy: number;
+    /** Where the press was relative to `handle`, so grabbing does not jump. */
+    grab: Point2D;
+  }>();
   /** Whether scaling also changes line widths and font sizes (remembered,
    *  see workspace.ts). Off: they stay as they are. */
   scaleWidths = $state(true);
@@ -400,9 +414,17 @@ export class LassoManager {
   /** Two-finger gestures move and scale, but do not rotate (remembered). */
   rotationLock = $state(false);
 
+  /** How far the top and bottom edge handles sit outside the frame (content
+   *  units): 0 on a frame wide enough for them to sit on its edges. */
+  get #outsetY(): number {
+    const b = this.boundingBox;
+    return b && b.width * contentManager.zoom < EDGE_HANDLE_MIN_PX ? EDGE_OUTSET_PX / contentManager.zoom : 0;
+  }
+
   /**
-   * The scale handles: the four corners, and the middle of each edge that is
-   * long enough on screen for its handle not to crowd the corners'.
+   * The scale handles: the four corners, and the middle of each edge. On an
+   * edge too short on screen for its handle not to crowd the corners', the
+   * handle moves outside the frame.
    */
   get handles(): ScaleHandle[] {
     const b = this.boundingBox;
@@ -410,24 +432,24 @@ export class LassoManager {
     const [x0, y0, x1, y1] = [b.x, b.y, b.x + b.width, b.y + b.height];
     const cx = x0 + b.width / 2;
     const cy = y0 + b.height / 2;
-    const handles: ScaleHandle[] = [
-      { at: { x: x0, y: y0 }, anchor: { x: x1, y: y1 }, axis: "both" },
-      { at: { x: x1, y: y0 }, anchor: { x: x0, y: y1 }, axis: "both" },
-      { at: { x: x1, y: y1 }, anchor: { x: x0, y: y0 }, axis: "both" },
-      { at: { x: x0, y: y1 }, anchor: { x: x1, y: y0 }, axis: "both" },
+    const corner = (x: number, y: number, ax: number, ay: number): ScaleHandle => ({
+      at: { x, y },
+      edge: { x, y },
+      anchor: { x: ax, y: ay },
+      axis: "both",
+    });
+    const oy = this.#outsetY;
+    const ox = b.height * contentManager.zoom < EDGE_HANDLE_MIN_PX ? EDGE_OUTSET_PX / contentManager.zoom : 0;
+    return [
+      corner(x0, y0, x1, y1),
+      corner(x1, y0, x0, y1),
+      corner(x1, y1, x0, y0),
+      corner(x0, y1, x1, y0),
+      { at: { x: cx, y: y0 - oy }, edge: { x: cx, y: y0 }, anchor: { x: cx, y: y1 }, axis: "y" },
+      { at: { x: cx, y: y1 + oy }, edge: { x: cx, y: y1 }, anchor: { x: cx, y: y0 }, axis: "y" },
+      { at: { x: x1 + ox, y: cy }, edge: { x: x1, y: cy }, anchor: { x: x0, y: cy }, axis: "x" },
+      { at: { x: x0 - ox, y: cy }, edge: { x: x0, y: cy }, anchor: { x: x1, y: cy }, axis: "x" },
     ];
-    const room = EDGE_HANDLE_MIN_PX / contentManager.zoom;
-    if (b.width >= room)
-      handles.push(
-        { at: { x: cx, y: y0 }, anchor: { x: cx, y: y1 }, axis: "y" },
-        { at: { x: cx, y: y1 }, anchor: { x: cx, y: y0 }, axis: "y" },
-      );
-    if (b.height >= room)
-      handles.push(
-        { at: { x: x1, y: cy }, anchor: { x: x0, y: cy }, axis: "x" },
-        { at: { x: x0, y: cy }, anchor: { x: x1, y: cy }, axis: "x" },
-      );
-    return handles;
   }
 
   /** Starts scaling if `p` is on a handle (the nearest, if on several). */
@@ -440,7 +462,14 @@ export class LassoManager {
       if (d <= bestDist) [best, bestDist] = [h, d];
     }
     if (!best) return false;
-    this.scaling = { anchor: best.anchor, handle: best.at, axis: best.axis, sx: 1, sy: 1 };
+    this.scaling = {
+      anchor: best.anchor,
+      handle: best.edge,
+      axis: best.axis,
+      sx: 1,
+      sy: 1,
+      grab: { x: p.x - best.edge.x, y: p.y - best.edge.y },
+    };
     return true;
   }
 
@@ -449,9 +478,10 @@ export class LassoManager {
    * one scale for both axes. An edge: its distance from the opposite edge
    * sets the scale of that axis alone.
    */
-  updateScale(p: Point) {
+  updateScale(pointer: Point) {
     const s = this.scaling;
     if (!s) return;
+    const p = { x: pointer.x - s.grab.x, y: pointer.y - s.grab.y };
     const vx = s.handle.x - s.anchor.x;
     const vy = s.handle.y - s.anchor.y;
     if (s.axis === "x") {
@@ -477,10 +507,22 @@ export class LassoManager {
    */
   rotating = $state<{ center: Point2D; start: number }>();
 
+  /** How far below the frame the rotate handle sits (screen px): further on
+   *  a narrow frame, whose bottom edge handle sits outside it. */
+  get rotateOffsetPx(): number {
+    return ROTATE_HANDLE_PX + this.#outsetY * contentManager.zoom;
+  }
+
+  /** Room the handles take above the frame (screen px), for the menu: half a
+   *  handle, or the top edge handle outside a narrow frame. */
+  get topHandleRoomPx(): number {
+    return this.#outsetY * contentManager.zoom + 8;
+  }
+
   get rotateHandle(): Point2D | undefined {
     const b = this.boundingBox;
     if (!b) return;
-    return { x: b.x + b.width / 2, y: b.y + b.height + ROTATE_HANDLE_PX / contentManager.zoom };
+    return { x: b.x + b.width / 2, y: b.y + b.height + this.rotateOffsetPx / contentManager.zoom };
   }
 
   #startRotate(p: Point): boolean {

@@ -27,7 +27,7 @@
   import { formatSize } from "#lib/util/format.ts";
   import { toolDef } from "./tools/registry";
   import { canvasManager } from "./state/canvasManager.svelte";
-  import { lassoManager, ROTATE_HANDLE_PX } from "./state/lassoManager.svelte";
+  import { lassoManager } from "./state/lassoManager.svelte";
   import { fade } from "svelte/transition";
   import ColorPicker from "#lib/components/ColorPicker.svelte";
   import { untrack } from "svelte";
@@ -63,16 +63,22 @@
    * scrolled out of sight keeps its menu at the edge it went past), and it
    * wraps into rows when the view is narrower than the menu.
    */
-  /** Below the selection, the menu keeps clear of the rotate handle. */
-  const handleRoom = ROTATE_HANDLE_PX + 12;
+  /** The menu keeps clear of the handles outside the frame: the rotate
+   *  handle below, and on a narrow frame the top edge handle above. */
+  const handleRoom = $derived(lassoManager.rotateOffsetPx + 12);
+  const topRoom = $derived(lassoManager.topHandleRoomPx);
   const position = $derived.by((): "top" | "bottom" | "over" => {
-    if (box.y - height >= GAP) return "top";
+    if (box.y - topRoom - height >= GAP) return "top";
     if (box.y + box.h + handleRoom + height <= floor) return "bottom";
     return "over";
   });
   const topOffset = $derived(
     clamp(
-      position === "top" ? box.y - height : position === "bottom" ? box.y + box.h + handleRoom : box.y - height,
+      position === "top"
+        ? box.y - topRoom - height
+        : position === "bottom"
+          ? box.y + box.h + handleRoom
+          : box.y - height,
       GAP,
       Math.max(GAP, floor - height),
     ),
