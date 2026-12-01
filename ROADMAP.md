@@ -106,6 +106,64 @@ quick notes and photos of the board.
 
 ---
 
+## Releases
+
+Alphas are tagged `v0.1.0-alpha.N` and become draft pre-releases on GitHub
+(`release.yml`), whose notes start from GitHub's generator. Tag when `main`
+holds something worth testing and the installers pass the smoke test below,
+not by calendar; a file format change or a data-loss fix is a reason to tag
+at once. From alpha.4 on, every build opens the files of every earlier
+release.
+
+Smoke test, on the installed builds (NSIS on Windows, AppImage on Linux),
+not `mise run dev`: write with the pen for a while, let autosave run, quit
+and reopen, import a PDF, export. On Linux, check pen pressure and the
+eraser end on WebKitGTK.
+
+`0.1.0` is the promise that the file format stays readable without breaks,
+and that a whole lecture works on Windows and Linux without thinking about
+the app.
+
+### alpha.4 (next)
+
+In order:
+
+- **Import alpha.3 notes** (S). alpha.3 saved a gzip stream with a
+  `REDNOTES` header, a version, the id and MessagePack `Note` / `State`
+  (`common/src/io.rs` at `v0.1.0-alpha.3`), not the zip archive. A legacy
+  reader in `common/src/io/` that recognises the header and converts to
+  `NoteData`, so those files open (and save as `.rnpf` archives) instead of
+  landing on the Problems page as "not a note".
+- **Land the work in flight**: the ink cache (`perf/ink-cache`) and version
+  history, which protects testers' notes while the app changes.
+- **Settings in categories** (S). `settings/+layout.svelte` with the
+  category list and one route per category (Editor, Saving, Window,
+  Presenting, About); later Library and Ink. Ctrl+, and a QuickOpen entry
+  per category, so settings are reachable from the editor.
+- **Version and commit in the app** (S). `getVersion()` for the version, the
+  commit from `git rev-parse --short HEAD` through a Vite `define`
+  (`-dirty` with local changes). Shown in Settings → About with "Copy debug
+  info" (version, commit, OS, webview version), and small in `ErrorPanel`.
+- **Auto-updater** (M). Only helps from the first build that ships it, hence
+  now. `tauri-plugin-updater` with a free updater signing key (secrets
+  `TAURI_SIGNING_PRIVATE_KEY` / `_PASSWORD`; losing it strands every
+  install) and `latest.json` from tauri-action. GitHub's
+  `releases/latest` skips pre-releases, so the endpoint is a fixed
+  `updater` release the workflow overwrites; later an "Alpha updates"
+  setting picks between two endpoints. NSIS and AppImage only: `.deb` /
+  `.rpm` are updated by the package manager and hide the update UI. Checks
+  on start, quietly fails offline, downloads only when the user agrees,
+  never in the background or mid-lecture; "Check for updates" in About.
+- **Rotate handle for the selection** (S). Rotating a selection now needs
+  the `transform_anywhere` setting and a two-finger twist. A handle above
+  the selection frame (as the corner handles scale) that turns it with one
+  pen or mouse, through `transformBlock`; with Shift, in 15° steps. Text
+  and images still stay upright (tech debt 2).
+- **Version bump** to `0.1.0-alpha.4` in `app/package.json`,
+  `tauri.conf.json` and both `Cargo.toml`s, then tag.
+
+---
+
 ## Phase 1 — Feel and reliability (done, Nov 2026)
 
 Nothing here was a new feature: it made the app feel solid during a lecture
