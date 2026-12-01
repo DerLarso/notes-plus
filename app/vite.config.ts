@@ -2,6 +2,7 @@
 // so we use adapter-static with a fallback to index.html to put the site in SPA mode
 // See: https://svelte.dev/docs/kit/single-page-apps
 // See: https://v2.tauri.app/start/frontend/sveltekit/ for more info
+import { execSync } from "node:child_process";
 import adapter from "@sveltejs/adapter-static";
 
 import { vitePreprocess } from "@sveltejs/vite-plugin-svelte";
@@ -10,6 +11,16 @@ import { sveltekit } from "@sveltejs/kit/vite";
 import tailwindcss from "@tailwindcss/vite";
 
 const host = process.env.TAURI_DEV_HOST;
+
+/** The commit being built, `-dirty` with uncommitted changes (`lib/buildInfo.ts`). */
+function commit(): string {
+  const git = (args: string) => execSync(`git ${args}`, { encoding: "utf8" }).trim();
+  try {
+    return git("rev-parse --short HEAD") + (git("status --porcelain") ? "-dirty" : "");
+  } catch {
+    return "unknown";
+  }
+}
 
 // https://vite.dev/config/
 export default defineConfig(async () => ({
@@ -20,6 +31,10 @@ export default defineConfig(async () => ({
     }),
     tailwindcss()
   ],
+
+  define: {
+    __COMMIT__: JSON.stringify(commit()),
+  },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //

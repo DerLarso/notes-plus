@@ -2,6 +2,7 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { IconAlertTriangle, IconCopy, IconHome, IconRefresh } from "@tabler/icons-svelte";
+  import { debugInfo, versionLine } from "#lib/util/buildInfo.ts";
 
   /*
    * Shown by a <svelte:boundary> when something crashes while rendering, in
@@ -27,7 +28,7 @@
 
   async function copy() {
     try {
-      await navigator.clipboard.writeText(`${message}\n\n${details}`);
+      await navigator.clipboard.writeText(`${message}\n\n${details}\n\n${await debugInfo()}`);
       copied = true;
       setTimeout(() => (copied = false), 2000);
     } catch {
@@ -84,5 +85,8 @@
         <IconCopy size={20} /> {copied ? "Copied" : "Copy details"}
       </button>
     </div>
+    <p class="text-xs text-content-3 select-text">
+      RedNotes Plus {#await versionLine() then v}{v}{/await}
+    </p>
   </div>
 </div>

@@ -2,6 +2,7 @@ import {
   IconAppWindow,
   IconDeviceFloppy,
   IconFileText,
+  IconInfoCircle,
   IconPencil,
   IconPointer,
   IconPresentation,
@@ -19,4 +20,5 @@ export const SETTINGS_CATEGORIES = [
   { route: "/(dashboard)/settings/saving", label: "Saving", icon: IconDeviceFloppy },
   { route: "/(dashboard)/settings/window", label: "Window", icon: IconAppWindow },
   { route: "/(dashboard)/settings/presenting", label: "Presenting", icon: IconPresentation },
+  { route: "/(dashboard)/settings/about", label: "About", icon: IconInfoCircle },
 ] as const;
