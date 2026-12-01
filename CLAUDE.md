@@ -479,5 +479,6 @@ every note below it (`rename_folder`).
 - UI that overlays the canvas must carry `data-ui="true"` so `isUIEvent()` in
   `canvasController` ignores it — only needed for elements _inside_ the
   `use:canvasController` element.
-- The author writes all application code personally; AI is used for research and
-  review, not wholesale code generation. Keep suggestions reviewable.
+- The author writes much of the code and hands parts of the work to Claude
+  when asked. Keep changes reviewable: one concern per commit, following the
+  existing structure, no unrelated rewrites.
