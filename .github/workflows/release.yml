@@ -64,12 +64,21 @@ jobs:
       # `tauri build` runs `bun run build`, whose prebuild step generates the
       # bindings with the release profile, sharing the compiled dependencies
       # with the build that follows.
+      # The updater key signs the NSIS installer and the AppImage (a .sig
+      # next to each), and tauri-action adds a latest.json listing them;
+      # updater.yml moves it to the update feed once the release is published.
+      # tauri.release.conf.json turns the signed artifacts on only here, so
+      # local builds do not need the private key.
       - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           projectPath: app
           tauriScript: bun tauri
+          args: --config src-tauri/tauri.release.conf.json
+          includeUpdaterJson: true
           tagName: ${{ github.ref_name }}
           releaseName: RedNotes Plus ${{ github.ref_name }}
           releaseBody: ${{ needs.notes.outputs.body }}

@@ -1,0 +1,41 @@
+name: Update feed
+
+# Installed copies look for updates in the latest.json of the release tagged
+# `updater` (see `plugins.updater.endpoints` in tauri.conf.json). Publishing
+# a release copies its latest.json there, so a draft never reaches users and
+# pre-releases (which GitHub's "latest release" link skips) do.
+#
+# `updater` is a pre-release that only holds that file; it is created on the
+# first run.
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    name: Publish latest.json
+    # Only app releases; the feed release itself is never re-published.
+    if: startsWith(github.event.release.tag_name, 'v')
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - name: Download latest.json from the release
+        run: gh release download "$TAG" --pattern latest.json
+
+      - name: Create the feed release if missing
+        run: |
+          gh release view updater >/dev/null 2>&1 || gh release create updater \
+            --prerelease \
+            --target "${{ github.event.release.target_commitish }}" \
+            --title "Update feed" \
+            --notes "Holds latest.json for the app's updater. Not a release to download."
+
+      - name: Replace the feed
+        run: gh release upload updater latest.json --clobber
