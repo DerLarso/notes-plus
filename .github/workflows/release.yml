@@ -13,8 +13,23 @@ permissions:
   contents: write
 
 jobs:
+  # A first draft of the release notes, from GitHub's generator: the pull
+  # requests and contributors since the previous release.
+  notes:
+    name: Release notes
+    runs-on: ubuntu-latest
+    outputs:
+      body: ${{ steps.notes.outputs.release-notes }}
+    steps:
+      - id: notes
+        uses: RedCrafter07/release-notes-action@v1.0.2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          tag-name: ${{ github.ref_name }}
+
   build:
     name: Build (${{ matrix.name }})
+    needs: notes
     strategy:
       fail-fast: false
       matrix:
@@ -57,6 +72,7 @@ jobs:
           tauriScript: bun tauri
           tagName: ${{ github.ref_name }}
           releaseName: RedNotes Plus ${{ github.ref_name }}
-          releaseBody: See the commits since the last release.
+          releaseBody: ${{ needs.notes.outputs.body }}
           releaseDraft: true
-          prerelease: false
+          # A SemVer pre-release tag (v0.1.0-alpha.1) contains a hyphen.
+          prerelease: ${{ contains(github.ref_name, '-') }}
