@@ -433,7 +433,10 @@ install). `release.yml` builds with `tauri.release.conf.json`
 (`createUpdaterArtifacts`, so local builds need no key) and uploads
 `latest.json` to the draft; publishing it runs `updater.yml`, which copies
 that file into the `updater` release. Drafts never reach users;
-pre-releases do.
+pre-releases do. `latest.json` there is the alpha channel (every
+published release; what every build up to now reads, so its meaning must
+not change); `stable.json` gets only full releases, for stable builds and
+a later "Alpha updates" setting.
 
 `update_support` says whether this copy can replace itself: the NSIS
 installer and the AppImage (`APPIMAGE` set) can; dev builds and

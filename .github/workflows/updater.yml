@@ -1,9 +1,10 @@
 name: Update feed
 
-# Installed copies look for updates in the latest.json of the release tagged
-# `updater` (see `plugins.updater.endpoints` in tauri.conf.json). Publishing
-# a release copies its latest.json there, so a draft never reaches users and
-# pre-releases (which GitHub's "latest release" link skips) do.
+# Installed copies look for updates in the release tagged `updater` (see
+# `plugins.updater.endpoints` in tauri.conf.json). Publishing a release
+# copies its latest.json there, so a draft never reaches users and
+# pre-releases (which GitHub's "latest release" link skips) do: latest.json
+# is the alpha channel, stable.json gets only full releases.
 #
 # `updater` is a pre-release that only holds that file; it is created on the
 # first run.
@@ -37,5 +38,15 @@ jobs:
             --title "Update feed" \
             --notes "Holds latest.json for the app's updater. Not a release to download."
 
-      - name: Replace the feed
+      # latest.json is the alpha channel: every published release. Builds up
+      # to the first stable one read it, so its meaning must not change.
+      - name: Replace the alpha feed
         run: gh release upload updater latest.json --clobber
+
+      # stable.json only gets releases that are not pre-releases. Stable
+      # builds will read it, unless "Alpha updates" is on (ROADMAP.md).
+      - name: Replace the stable feed
+        if: ${{ !github.event.release.prerelease }}
+        run: |
+          cp latest.json stable.json
+          gh release upload updater stable.json --clobber
