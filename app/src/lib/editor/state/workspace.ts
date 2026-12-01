@@ -3,6 +3,7 @@
 import type { SizeSpec, Tool } from "../tools/registry";
 import { FIGURES, type Figure } from "../figures";
 import { parseShapeFill, type ShapeFill } from "../fills";
+import { parseTypes, type BlockType } from "../lassoFilter";
 
 /** What the loader needs to know about the tools. */
 export interface ToolInfo {
@@ -30,6 +31,8 @@ export interface Workspace {
   scaleWidths: boolean;
   /** Lasso selects what it touches, or only what it contains. */
   lassoMode: "touch" | "contain";
+  /** The block types the lasso selects. */
+  lassoTypes: BlockType[];
   /** Two-finger gestures do not rotate selections. */
   rotationLock: boolean;
   /** What the shape tool draws. */
@@ -57,6 +60,8 @@ export function loadWorkspace(tools: ToolInfo): Partial<Workspace> {
   if (typeof w.zoomLock === "boolean") out.zoomLock = w.zoomLock;
   if (typeof w.scaleWidths === "boolean") out.scaleWidths = w.scaleWidths;
   if (w.lassoMode === "touch" || w.lassoMode === "contain") out.lassoMode = w.lassoMode;
+  const lassoTypes = parseTypes(w.lassoTypes);
+  if (lassoTypes) out.lassoTypes = lassoTypes;
   if (typeof w.rotationLock === "boolean") out.rotationLock = w.rotationLock;
   if (FIGURES.includes(w.figure as Figure)) out.figure = w.figure as Figure;
   const fill = parseShapeFill(w.shapeFill);

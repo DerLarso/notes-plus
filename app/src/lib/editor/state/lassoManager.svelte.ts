@@ -8,6 +8,7 @@ import {
   type LassoSelection,
 } from "#lib/editor/tools/lasso.ts";
 import type { Block, Point } from "#lib/tauri/bindings.ts";
+import { BLOCK_TYPES, type BlockType } from "#lib/editor/lassoFilter.ts";
 import { tabManager } from "#lib/state/tabManager.svelte.ts";
 import { DEFAULT_FILL, fillFields, isClosedStroke, TINT_OPACITY, withoutFill, type ShapeFill } from "#lib/editor/fills.ts";
 import { popupManager } from "#lib/state/popupManager.svelte.ts";
@@ -87,7 +88,7 @@ export class LassoManager {
   }
 
   updateSelection() {
-    this.selection = runSelection(this.points, this.lassoMode);
+    this.selection = runSelection(this.points, this.lassoMode, this.lassoTypes);
   }
 
   /** Replaces each selected block via `fn`, keeping positions and the selection. */
@@ -385,6 +386,8 @@ export class LassoManager {
   /** Whether a block is selected when the loop touches it or only when it
    *  contains all of it (remembered, see workspace.ts). */
   lassoMode = $state<LassoMode>("touch");
+  /** The block types a loop selects (remembered, see lassoFilter.ts). */
+  lassoTypes = $state<BlockType[]>([...BLOCK_TYPES]);
   /** Two-finger gestures move and scale, but do not rotate (remembered). */
   rotationLock = $state(false);
 

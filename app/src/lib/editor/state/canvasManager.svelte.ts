@@ -161,6 +161,7 @@ class CanvasManager {
     if (w.zoomLock !== undefined) this.zoomLock = w.zoomLock;
     if (w.scaleWidths !== undefined) lassoManager.scaleWidths = w.scaleWidths;
     if (w.lassoMode) lassoManager.lassoMode = w.lassoMode;
+    if (w.lassoTypes) lassoManager.lassoTypes = w.lassoTypes;
     if (w.rotationLock !== undefined) lassoManager.rotationLock = w.rotationLock;
     if (w.figure) this.figure = w.figure;
     if (w.shapeFill) this.shapeFill = w.shapeFill;
@@ -176,6 +177,7 @@ class CanvasManager {
           zoomLock: this.zoomLock,
           scaleWidths: lassoManager.scaleWidths,
           lassoMode: lassoManager.lassoMode,
+          lassoTypes: $state.snapshot(lassoManager.lassoTypes),
           rotationLock: lassoManager.rotationLock,
           figure: this.figure,
           shapeFill: $state.snapshot(this.shapeFill),

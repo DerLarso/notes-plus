@@ -2,10 +2,15 @@ import { contentManager } from "#lib/state/contentManager.svelte.ts";
 import type { Block, Point } from "#lib/tauri/bindings.ts";
 import { blockBounds, blockInPolygon, type LassoMode } from "../blocks";
 import { withoutCoveredCopies } from "../copies";
+import { BLOCK_TYPES, type BlockType } from "../lassoFilter";
 
 export type LassoSelection = Record<string, { index: number; block: Block }[]>;
 
-export function runSelection(lassoPoints: Point[], mode: LassoMode = "touch"): LassoSelection | undefined {
+export function runSelection(
+  lassoPoints: Point[],
+  mode: LassoMode = "touch",
+  types: readonly BlockType[] = BLOCK_TYPES,
+): LassoSelection | undefined {
   if (lassoPoints.length < 3) return undefined;
 
   const selection: LassoSelection = {};
@@ -30,7 +35,7 @@ export function runSelection(lassoPoints: Point[], mode: LassoMode = "touch"): L
     const selectedInLayer: { index: number; block: Block }[] = [];
 
     layer.blocks.forEach((block, index) => {
-      if (nearLoop(block) && blockInPolygon(block, lassoPoints, mode))
+      if (types.includes(block.type) && nearLoop(block) && blockInPolygon(block, lassoPoints, mode))
         selectedInLayer.push({ index, block });
     });
 

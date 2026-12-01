@@ -12,6 +12,9 @@
     IconLassoPolygon,
     IconSquareDashed,
     IconScribbleOff,
+    IconScribble,
+    IconTypography,
+    IconPhoto,
     IconPlus,
     IconRuler2,
     IconHandFinger,
@@ -37,6 +40,7 @@
   import { FIGURE_LABELS, FIGURES, figureIcon, type Figure } from "./figures";
   import FillPicker from "./FillPicker.svelte";
   import { TINT_OPACITY } from "./fills";
+  import { toggleType } from "./lassoFilter";
 
   /*
    * A horizontal bar at the top centre: away from the palm of a right-handed
@@ -594,6 +598,19 @@
             <button
               class={btnOn(active)}
               onclick={() => (lassoManager.lassoMode = mode)}
+              aria-label={label}
+              aria-pressed={active}
+              title={label}
+            >
+              <Icon />
+            </button>
+          {/each}
+          {@render sep()}
+          {#each [["Stroke", "Select strokes", IconScribble], ["Text", "Select text", IconTypography], ["Image", "Select images", IconPhoto]] as const as [type, label, Icon] (type)}
+            {@const active = lassoManager.lassoTypes.includes(type)}
+            <button
+              class={btnOn(active)}
+              onclick={() => (lassoManager.lassoTypes = toggleType(lassoManager.lassoTypes, type))}
               aria-label={label}
               aria-pressed={active}
               title={label}
