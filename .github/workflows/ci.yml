@@ -43,7 +43,19 @@ jobs:
       # Bun and Rust at the versions pinned in mise.toml.
       - uses: jdx/mise-action@v5
 
+      # Saved only from main: a pull request's cache belongs to that pull
+      # request, so it would only take space (the repository has 10 GB, and
+      # each of these is about 1-1.5 GB). Pull requests restore main's.
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      # Bun's package cache, so installing is a copy instead of a download.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('app/bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
 
       - name: Install frontend dependencies
         working-directory: app

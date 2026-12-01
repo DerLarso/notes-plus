@@ -55,7 +55,11 @@ jobs:
 
       - uses: jdx/mise-action@v5
 
-      - uses: Swatinem/rust-cache@v2
+      # No Rust cache here, on purpose. A cache saved by a tag run belongs to
+      # that tag, so the next release could never restore it, and CI's
+      # caches (debug profile, its own key) do not fit a release build. Each
+      # release only stored another 1-1.5 GB per platform, which pushed CI's
+      # caches out of the repository's 10 GB.
 
       - name: Install frontend dependencies
         working-directory: app
