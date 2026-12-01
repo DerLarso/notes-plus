@@ -1,5 +1,15 @@
 <script lang="ts">
-  import { lassoManager } from "#lib/editor/state/lassoManager.svelte.ts";
+  import { lassoManager, ROTATE_HANDLE_PX } from "#lib/editor/state/lassoManager.svelte.ts";
+
+  /** A three-quarter circle with an arrowhead, radius `r` around (cx, cy). */
+  function rotateGlyph(cx: number, cy: number, r: number): string {
+    const end = { x: cx + r, y: cy };
+    const a = r * 0.6;
+    return (
+      `M ${cx} ${cy - r} A ${r} ${r} 0 1 0 ${end.x} ${end.y}` +
+      ` M ${end.x - a} ${end.y - a * 0.2} L ${end.x} ${end.y} L ${end.x + a * 0.4} ${end.y - a}`
+    );
+  }
   import { contentManager } from "#lib/state/contentManager.svelte.ts";
   import { fade } from "svelte/transition";
   import { canvasManager } from "./state/canvasManager.svelte";
@@ -37,6 +47,34 @@
     {@const size = 10 / contentManager.zoom}
     {@const long = 16 / contentManager.zoom}
     {@const short = 7 / contentManager.zoom}
+    {@const r = lassoManager.rotateHandle}
+    {#if r}
+      <!-- Rotate handle (see lassoManager.rotating): a knob on a stem below the frame. -->
+      <line
+        x1={r.x}
+        y1={r.y - (ROTATE_HANDLE_PX - 8) / contentManager.zoom}
+        x2={r.x}
+        y2={r.y - 8 / contentManager.zoom}
+        stroke="var(--primary)"
+        stroke-width={2 / contentManager.zoom}
+      />
+      <circle
+        cx={r.x}
+        cy={r.y}
+        r={8 / contentManager.zoom}
+        fill="var(--base-1)"
+        stroke="var(--primary)"
+        stroke-width={2 / contentManager.zoom}
+      />
+      <path
+        d={rotateGlyph(r.x, r.y, 4 / contentManager.zoom)}
+        fill="none"
+        stroke="var(--primary)"
+        stroke-width={1.5 / contentManager.zoom}
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+    {/if}
     {#each lassoManager.handles as h, i (i)}
       {@const w = h.axis === "both" ? size : h.axis === "y" ? long : short}
       {@const hgt = h.axis === "both" ? size : h.axis === "y" ? short : long}

@@ -44,6 +44,12 @@ export interface ScaleHandle {
 const MIN_SCALE = 0.05;
 /** A press outside the selection that moves less than this (screen px) is a tap. */
 const TAP_MOVE_PX = 8;
+/** How far below the frame (screen px) the rotate handle sits. Below, as
+ *  the selection menu usually sits above (it leaves room, see LassoMenu). */
+export const ROTATE_HANDLE_PX = 28;
+/** A rotation this close to a multiple of `ROTATE_STEP` snaps to it. */
+const ROTATE_SNAP = (3 * Math.PI) / 180;
+const ROTATE_STEP = Math.PI / 12; // 15°
 
 /*
  * Every mutation here assigns a *new* `blocks` array to the layer instead of
@@ -371,6 +377,7 @@ export class LassoManager {
     this.selection = undefined;
     this.isDraggingSelection = false;
     this.scaling = undefined;
+    this.rotating = undefined;
     this.gesture = undefined;
   }
 
@@ -461,7 +468,47 @@ export class LassoManager {
     this.scaling = { ...s, sx: f, sy: f };
   }
 
+  /*
+   * Rotating by the handle below the frame: the angle the pointer has turned
+   * around the selection's centre since the press, snapping to 15° steps
+   * when close to one. Previewed as a `gesture` (as a two-finger twist is)
+   * and applied on release, in the stroke's undo step. Text and images stay
+   * upright (they have no rotation of their own).
+   */
+  rotating = $state<{ center: Point2D; start: number }>();
+
+  get rotateHandle(): Point2D | undefined {
+    const b = this.boundingBox;
+    if (!b) return;
+    return { x: b.x + b.width / 2, y: b.y + b.height + ROTATE_HANDLE_PX / contentManager.zoom };
+  }
+
+  #startRotate(p: Point): boolean {
+    const h = this.rotateHandle;
+    const b = this.boundingBox;
+    if (!h || !b || Math.hypot(p.x - h.x, p.y - h.y) > HANDLE_HIT_PX / contentManager.zoom) return false;
+    const center = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    this.rotating = { center, start: Math.atan2(p.y - center.y, p.x - center.x) };
+    this.gesture = { from: center, to: center, scale: 1, angle: 0 };
+    return true;
+  }
+
+  updateRotate(p: Point) {
+    const r = this.rotating;
+    if (!r) return;
+    let angle = Math.atan2(p.y - r.center.y, p.x - r.center.x) - r.start;
+    const step = Math.round(angle / ROTATE_STEP) * ROTATE_STEP;
+    if (Math.abs(angle - step) < ROTATE_SNAP) angle = step;
+    this.gesture = { from: r.center, to: r.center, scale: 1, angle };
+  }
+
   commit() {
+    if (this.rotating) {
+      this.rotating = undefined;
+      this.applyGesture();
+      return;
+    }
+
     if (this.scaling) {
       const { sx, sy, anchor } = this.scaling;
       this.scaling = undefined;
@@ -498,8 +545,8 @@ export class LassoManager {
   begin(point: Point) {
     if (this.isSelecting) {
       this.points = [point];
-    } else if (this.#startScale(point)) {
-      // A scale handle (checked first, the handles are on the frame).
+    } else if (this.#startRotate(point) || this.#startScale(point)) {
+      // A rotate or scale handle (checked first, they are on or outside the frame).
     } else if (this.isInsideSelection(point)) {
       this.isDraggingSelection = true;
       this.dragStart = point;
@@ -518,6 +565,10 @@ export class LassoManager {
 
   /** Ends the gesture `begin` started without applying it (see `ToolHandlers.cancel`). */
   cancel() {
+    if (this.rotating) {
+      this.rotating = undefined;
+      this.gesture = undefined;
+    }
     this.scaling = undefined;
     this.isDraggingSelection = false;
     this.#fromOutside = false;

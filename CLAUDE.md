@@ -375,8 +375,9 @@ per setting, the missing format migration, and the `contentManager` ↔
 1. **History stores full before/after block arrays** per layer per entry.
    Stroke-level patches would be lighter and would make sync/merge feasible later.
 2. **Text and images cannot be rotated.** Selections move, scale (corner
-   handles, `scaleBlock`) and, with the `transform_anywhere` setting, rotate
-   by a two-finger twist (`transformBlock`); ink rotates, but text and
+   handles, `scaleBlock`) and rotate (the handle below the frame, or with
+   the `transform_anywhere` setting a two-finger twist; both
+   `transformBlock`); ink rotates, but text and
    images have no stored rotation and stay upright.
 3. **Text layout is measured with canvas `measureText`** and the editing
    `<textarea>` wraps with the browser's own algorithm; they agree closely but

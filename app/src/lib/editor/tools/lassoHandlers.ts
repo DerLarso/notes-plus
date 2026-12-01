@@ -5,6 +5,10 @@ const down: ToolHandler = (p) => {
   lassoManager.begin(p);
 };
 const move: ToolHandler = (p) => {
+  if (lassoManager.rotating) {
+    lassoManager.updateRotate(p);
+    return;
+  }
   if (lassoManager.scaling) {
     lassoManager.updateScale(p);
     return;
