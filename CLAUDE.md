@@ -92,7 +92,10 @@ version is **8** (v5 added page ids and sections; v6 the paper patterns
 Isometric, Staff, Cornell and Margin; v7 shape fills; v8 the Weekly planner
 pattern; v6–v8 with no data change). `common/src/io/migrate.rs` upgrades older `data` JSON step by
 step before deserializing; to change the format, bump `CURRENT_VERSION` and add
-a `vN_to_vN+1`.
+a `vN_to_vN+1`. Notes from `v0.1.0-alpha.3` and earlier (a gzip stream
+with a `REDNOTES` header and MessagePack, not a zip) are converted in place
+the first time `Rnpf::new` meets one (`common/src/io/legacy.rs`), keeping the
+original as `<name>.alpha3`.
 
 ### Attachments (`app/src-tauri/src/assets.rs`, `lib/editor/assets.ts`)
 

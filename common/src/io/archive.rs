@@ -127,7 +127,18 @@ impl<'a> AssetSources<'a> {
 impl Rnpf {
     pub fn new(path: &Path) -> Result<Self, RnpfError> {
         let file = File::options().read(true).open(path)?;
-        let mut zip = ZipArchive::new(file)?;
+        let mut zip = match ZipArchive::new(file) {
+            Ok(zip) => zip,
+            // Not an archive: maybe a note from alpha.3 or earlier, which is
+            // converted on the spot (the file is closed by now, so Windows
+            // lets it be replaced).
+            Err(e) => {
+                if !crate::io::legacy::upgrade_in_place(path)? {
+                    return Err(e.into());
+                }
+                ZipArchive::new(File::open(path)?)?
+            }
+        };
         let version = Self::read_version(&mut zip)?;
 
         Ok(Self {
