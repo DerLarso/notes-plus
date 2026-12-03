@@ -343,10 +343,12 @@
     figureOpen = false;
   }
 
-  /** Dot size for a size preset, scaled into the 6–22 px range. */
+  /** Dot size for a size preset, scaled across the preset range into 6–20 px. */
   function dot(v: number) {
     const s = def.size!;
-    return 6 + ((v - s.min) / (s.max - s.min)) * 16;
+    const hi = Math.max(...s.presets, s.min + 1);
+    const t = Math.min(1, Math.max(0, (v - s.min) / (hi - s.min)));
+    return 6 + t * 14;
   }
 </script>
 

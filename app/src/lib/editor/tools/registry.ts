@@ -60,7 +60,7 @@ export const TOOLS = {
     palette: "colors",
     defaultColor: "#000000",
     opacity: 1,
-    size: { label: "Thickness", min: 0.5, max: 40, default: 4, presets: [2, 4, 8], step: 0.5 },
+    size: { label: "Thickness", min: 0.5, max: 100, default: 4, presets: [2, 4, 8], step: 0.5 },
   },
   highlighter: {
     label: "Highlighter",
@@ -70,7 +70,7 @@ export const TOOLS = {
     palette: "highlighter_colors",
     defaultColor: "#ffe600",
     opacity: 0.35,
-    size: { label: "Thickness", min: 6, max: 80, default: 20, presets: [12, 20, 32] },
+    size: { label: "Thickness", min: 6, max: 200, default: 20, presets: [12, 20, 32] },
   },
   shape: {
     label: "Shapes",
@@ -80,14 +80,14 @@ export const TOOLS = {
     palette: "colors",
     defaultColor: "#000000",
     opacity: 1,
-    size: { label: "Thickness", min: 0.5, max: 40, default: 3, presets: [2, 3, 6], step: 0.5 },
+    size: { label: "Thickness", min: 0.5, max: 100, default: 3, presets: [2, 3, 6], step: 0.5 },
   },
   eraser: {
     label: "Eraser",
     action: "Erase",
     icon: IconEraser,
     handlers: eraser,
-    size: { label: "Eraser size", min: 4, max: 120, default: 24, presets: [10, 24, 60] },
+    size: { label: "Eraser size", min: 4, max: 200, default: 24, presets: [10, 24, 60] },
   },
   lasso: {
     label: "Select",
