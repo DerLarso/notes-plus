@@ -57,9 +57,7 @@ This runs alongside the phases below rather than after them.
   under GNOME, KDE and a tiling compositor; the pen window drag from Phase 1
   (on Wayland only the compositor may move a window, so use
   `start_dragging`, not cursor polling).
-- **Desktop integration** [Linux] (S). `.rnpf` MIME type and icon, a
-  `.desktop` file, "Open with", and single-instance handoff when a file is
-  opened while the app runs.
+- **Desktop integration** [Linux] (S, done). `.rnpf` MIME type (`application/x-rednotes-plus`, `linux/rednotes-plus-mime.xml` installed via deb/rpm), `.desktop` category/MIME association in `tauri.conf.json`, `file://` URI decoding in `handle_args.rs` for "Open with", and single-instance handoff (`tauri-plugin-single-instance`).
 - **Flatpak** [Linux] (M). One package for every distribution. The notebooks
   folder must then be reached through the file chooser portal or a granted
   folder.

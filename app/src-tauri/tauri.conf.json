@@ -37,6 +37,8 @@
   "bundle": {
     "active": true,
     "publisher": "RedCrafter07",
+    "category": "Education",
+    "shortDescription": "Stylus-first offline note-taking app",
     "targets": "all",
     "icon": [
       "icons/32x32.png",
@@ -49,10 +51,23 @@
       {
         "description": "RedNotes Plus File",
         "ext": ["rnpf"],
+        "mimeType": "application/x-rednotes-plus",
         "name": "RedNotes Plus File",
         "role": "Editor"
       }
-    ]
+    ],
+    "linux": {
+      "deb": {
+        "files": {
+          "/usr/share/mime/packages/rednotes-plus.xml": "linux/rednotes-plus-mime.xml"
+        }
+      },
+      "rpm": {
+        "files": {
+          "/usr/share/mime/packages/rednotes-plus.xml": "linux/rednotes-plus-mime.xml"
+        }
+      }
+    }
   },
   "plugins": {
     "updater": {
