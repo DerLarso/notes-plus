@@ -10,9 +10,8 @@ pub mod util;
 
 use serde_json::json;
 use tauri::{Manager, WindowEvent};
-use tauri_plugin_store::StoreExt;
 
-use crate::util::{app_handle, handle_drag_drop};
+use crate::util::{app_handle, handle_drag_drop, paths};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -101,7 +100,7 @@ pub fn run() {
             // This is also required if you want to use events
             builder.mount_events(app);
 
-            let cache = app.path().app_cache_dir()?;
+            let cache = paths::cache_dir(app.handle())?;
             app.manage(assets::AssetStore::new(cache.join("assets")));
             // Notebooks opened from exported files (`open_embedded_note`) are
             // read from there while their tab is open; none is by now.
@@ -109,7 +108,7 @@ pub fn run() {
             app.manage(search::SearchCache::default());
             app.manage(windows::WindowRegistry::default());
 
-            let store = app.store("data.json")?;
+            let store = paths::open_store(app.handle())?;
             // init jot notes in store
             if !store.has("jotNotes") {
                 store.set("jotNotes", json!([]));
@@ -153,6 +152,12 @@ fn create_main_window(app: &tauri::App) -> tauri::Result<()> {
     let builder = tauri::WebviewWindowBuilder::from_config(app, &config)?;
     #[cfg(desktop)]
     let builder = builder.decorations(commands::load_settings(app.handle()).system_title_bar);
+    #[cfg(desktop)]
+    let builder = if let Some(dir) = paths::webview_data_dir() {
+        builder.data_directory(dir)
+    } else {
+        builder
+    };
     builder.build()?;
 
     Ok(())

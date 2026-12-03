@@ -13,6 +13,9 @@ pub enum UpdateSupport {
     /// Installed from a `.deb` or `.rpm`: the system's package manager
     /// updates it, and replacing its files would fight that.
     PackageManager,
+    /// Portable copy (`portable` marker beside the executable): updated by
+    /// replacing the executable / zip rather than running an installer.
+    Portable,
     /// A platform without updates (mobile, for now).
     Unsupported,
 }
@@ -25,8 +28,11 @@ pub fn update_support() -> UpdateSupport {
     if cfg!(debug_assertions) {
         return UpdateSupport::DevBuild;
     }
+    if crate::util::paths::is_portable() {
+        return UpdateSupport::Portable;
+    }
     if cfg!(target_os = "windows") {
-        // NSIS is the only Windows bundle.
+        // NSIS is the only non-portable Windows bundle.
         return UpdateSupport::Supported;
     }
     if cfg!(target_os = "linux") {

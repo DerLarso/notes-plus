@@ -12,12 +12,12 @@ use common::{
 };
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 use crate::{
     commands::{notebooks_dir, notes::open_single},
     structs::OpenData,
-    util::dialog::show_error,
+    util::{dialog::show_error, paths},
 };
 
 /// One earlier version of a note, as the history dialog lists it.
@@ -33,7 +33,7 @@ pub struct NoteVersion {
 }
 
 fn versions_root(app: &AppHandle) -> Option<PathBuf> {
-    app.path().app_data_dir().ok().map(|p| p.join("versions"))
+    paths::data_dir(app).ok().map(|p| p.join("versions"))
 }
 
 /// The id of the note in `file`.

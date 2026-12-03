@@ -316,6 +316,12 @@ fn spawn_window_with<F: FnOnce(&str)>(app: &AppHandle, before_build: F) -> tauri
     let builder = tauri::WebviewWindowBuilder::from_config(app, &config)?;
     #[cfg(desktop)]
     let builder = builder.decorations(commands::load_settings(app).system_title_bar);
+    #[cfg(desktop)]
+    let builder = if let Some(dir) = crate::util::paths::webview_data_dir() {
+        builder.data_directory(dir)
+    } else {
+        builder
+    };
     if let Err(e) = builder.build() {
         app.state::<WindowRegistry>().on_window_destroyed(app, &label);
         return Err(e);

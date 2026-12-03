@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri::Manager;
 
-use crate::util::dialog::show_error;
+use crate::util::{dialog::show_error, paths};
 
 /// The notebooks folder: its notes as a tree, plus the files that could not
 /// be read, which the Problems page lists.
@@ -19,7 +19,7 @@ pub struct Notebooks {
 }
 
 pub(crate) fn notebooks_dir(app: &tauri::AppHandle) -> Option<PathBuf> {
-    app.path().app_data_dir().ok().map(|p| p.join("notebooks"))
+    paths::data_dir(app).ok().map(|p| p.join("notebooks"))
 }
 
 #[tauri::command]
@@ -32,7 +32,7 @@ pub fn get_defaults() -> Defaults {
 #[specta::specta]
 // Indexes the notes in the main notes directory
 pub async fn get_notebooks(app: tauri::AppHandle) -> Option<Notebooks> {
-    let path = match app.path().app_data_dir() {
+    let path = match paths::data_dir(&app) {
         Ok(p) => p.join("notebooks"),
         Err(e) => {
             show_error(format!("Application storage could not be found: {e}"));

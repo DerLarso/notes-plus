@@ -84,6 +84,12 @@ pub async fn start_presenting(app: AppHandle, window: WebviewWindow) -> Option<P
 
     let builder = WebviewWindowBuilder::new(&app, AUDIENCE, WebviewUrl::App("present".into()))
         .title("RedNotes Plus — Audience");
+    #[cfg(desktop)]
+    let builder = if let Some(dir) = crate::util::paths::webview_data_dir() {
+        builder.data_directory(dir)
+    } else {
+        builder
+    };
 
     let (builder, presenting) = match &other {
         Some(monitor) => {

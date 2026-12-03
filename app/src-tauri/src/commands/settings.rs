@@ -1,11 +1,10 @@
 use serde_json::json;
-use tauri_plugin_store::StoreExt;
 use tauri_specta::Event;
 
-use crate::{events::SettingsUpdate, structs::Settings, util::dialog::show_error};
+use crate::{events::SettingsUpdate, structs::Settings, util::{dialog::show_error, paths}};
 
 pub(crate) fn load_settings(app: &tauri::AppHandle) -> Settings {
-    let Ok(store) = app.store("data.json") else {
+    let Ok(store) = paths::open_store(app) else {
         return Settings::default();
     };
     let notes = store
@@ -17,7 +16,7 @@ pub(crate) fn load_settings(app: &tauri::AppHandle) -> Settings {
     notes
 }
 fn save_settings(app: &tauri::AppHandle, settings: Settings) {
-    let Ok(store) = app.store("data.json") else {
+    let Ok(store) = paths::open_store(app) else {
         show_error("Failed to open store while saving settings".into());
         return;
     };

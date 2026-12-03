@@ -1,12 +1,11 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use specta::Type;
-use tauri_plugin_store::StoreExt;
 use uuid::Uuid;
 
 use super::library_state::DATA_LOCK;
 
-use crate::util::dialog::show_error;
+use crate::util::{dialog::show_error, paths};
 
 /// A lightweight reference from a jot note to a specific page in a notebook.
 /// Stored only in `data.json`, never in the `.rnpf` file.
@@ -54,7 +53,7 @@ fn parse_jot_value(v: Value) -> Option<JotNote> {
 
 fn load_jot_notes(app: &tauri::AppHandle) -> Vec<JotNote> {
     let _guard = DATA_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let Ok(store) = app.store("data.json") else {
+    let Ok(store) = paths::open_store(app) else {
         return Vec::new();
     };
     let notes = store
@@ -69,7 +68,7 @@ fn load_jot_notes(app: &tauri::AppHandle) -> Vec<JotNote> {
 
 fn save_jot_notes(app: &tauri::AppHandle, notes: &[JotNote]) {
     let _guard = DATA_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let Ok(store) = app.store("data.json") else {
+    let Ok(store) = paths::open_store(app) else {
         show_error("Failed to open store while saving jot notes".into());
         return;
     };

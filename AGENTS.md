@@ -592,10 +592,20 @@ a later "Alpha updates" setting.
 
 `update_support` says whether this copy can replace itself: the NSIS
 installer and the AppImage (`APPIMAGE` set) can; dev builds and
-`.deb`/`.rpm` installs cannot, and show no update UI. `updater.svelte.ts`
-checks on start only with the `update_checks` setting (`null` until the
-home page has asked once), and installs only from Settings → About, after
-saving every tab; it then restarts (on Windows the installer does).
+`.deb`/`.rpm` installs cannot, and show no update UI. A portable copy
+reports `Portable`: About says to replace the app file by hand.
+`updater.svelte.ts` checks on start only with the `update_checks` setting
+(`null` until the home page has asked once), and installs only from
+Settings → About, after saving every tab; it then restarts (on Windows the
+installer does).
+
+## Portable mode
+
+A `portable` file or folder beside the executable (beside the `.AppImage`
+on Linux) keeps all app data (`data.json`, `notebooks/`, `versions/`,
+`cache/` and the webview profile) in a `data/` folder there instead of the
+OS profile folders. Rust code asks `util/paths.rs` (`data_dir`,
+`cache_dir`) for these locations, never `app.path()` directly.
 
 ## File problems
 

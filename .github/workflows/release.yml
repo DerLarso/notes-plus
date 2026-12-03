@@ -124,3 +124,31 @@ jobs:
           # latest.json (without it they would point at "latest").
           releaseId: ${{ needs.draft.outputs.id }}
           tagName: ${{ github.ref_name }}
+
+      # Standalone Windows portable zip: the compiled .exe plus a `portable`
+      # marker file so data/notebooks/cache/webview stay in a sibling `data/`
+      # folder (e.g. on a USB drive) instead of %APPDATA%.
+      - name: Package and upload Windows portable zip
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RELEASE_ID: ${{ needs.draft.outputs.id }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          $ver = $env:TAG -replace '^v', ''
+          $stage = "target/portable/RedNotes-Plus-$ver-portable"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item "target/release/rednotes-plus.exe" "$stage/RedNotes Plus.exe"
+          Set-Content -Path "$stage/portable" -Value "Delete this file to use the standard user data folder instead of ./data." -NoNewline
+          $zip = "target/portable/RedNotes-Plus_${ver}_x64-portable.zip"
+          Compress-Archive -Path "$stage/*" -DestinationPath $zip -Force
+          $name = Split-Path -Leaf $zip
+          $existing = gh api "repos/$env:REPO/releases/$env:RELEASE_ID/assets" --jq "map(select(.name == `"$name`")) | first | .id // empty"
+          if ($existing) {
+            gh api -X DELETE "repos/$env:REPO/releases/assets/$existing"
+          }
+          gh api -X POST "https://uploads.github.com/repos/$env:REPO/releases/$env:RELEASE_ID/assets?name=$name" `
+            -H "Content-Type: application/zip" `
+            --input $zip | Out-Null

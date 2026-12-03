@@ -14,12 +14,12 @@ use common::io::index::{File, build_index, index_file, normalize_folder};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use specta::Type;
-use tauri_plugin_store::StoreExt;
+
+use crate::util::paths;
 
 use super::data::{checked_note_path, notebooks_dir};
 use super::library::rebase;
 
-const STORE: &str = "data.json";
 const RECENT_KEY: &str = "recentFiles";
 const PINNED_KEY: &str = "pinnedFiles";
 const FOLDER_ORDER_KEY: &str = "folderOrder";
@@ -58,14 +58,14 @@ fn same_path(a: &str, b: &str) -> bool {
 }
 
 fn load(app: &tauri::AppHandle, key: &str) -> Option<Vec<String>> {
-    let store = app.store(STORE).ok()?;
+    let store = paths::open_store(app).ok()?;
     let list = store.get(key).and_then(|v| serde_json::from_value(v).ok());
     store.close_resource();
     list
 }
 
 fn save(app: &tauri::AppHandle, key: &str, list: &[String]) {
-    let Ok(store) = app.store(STORE) else {
+    let Ok(store) = paths::open_store(app) else {
         return;
     };
     store.set(key, json!(list));
@@ -184,7 +184,7 @@ pub fn set_pinned_file(app: tauri::AppHandle, path: String, pinned: bool) {
 }
 
 fn load_orders(app: &tauri::AppHandle) -> HashMap<String, Vec<String>> {
-    let Some(store) = app.store(STORE).ok() else {
+    let Some(store) = paths::open_store(app).ok() else {
         return HashMap::new();
     };
     let orders = store
@@ -196,7 +196,7 @@ fn load_orders(app: &tauri::AppHandle) -> HashMap<String, Vec<String>> {
 }
 
 fn save_orders(app: &tauri::AppHandle, orders: &HashMap<String, Vec<String>>) {
-    let Ok(store) = app.store(STORE) else {
+    let Ok(store) = paths::open_store(app) else {
         return;
     };
     store.set(FOLDER_ORDER_KEY, json!(orders));

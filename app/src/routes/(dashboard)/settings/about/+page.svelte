@@ -18,6 +18,8 @@
     dev_build: "Development builds do not update themselves.",
     package_manager:
       "This copy was installed with your system's package manager (.deb or .rpm), which also updates it.",
+    portable:
+      "Portable copies do not update themselves. Download a newer release and replace the app file.",
     unsupported: "Updates are not available on this platform yet.",
   };
 
@@ -63,7 +65,9 @@
       {/if}
     </dd>
     <dt class="text-content-3">Build</dt>
-    <dd>{DEV_BUILD ? "Development" : "Release"}</dd>
+    <dd>
+      {DEV_BUILD ? "Development" : updater.support === "portable" ? "Release (portable)" : "Release"}
+    </dd>
   </dl>
   <div class="flex flex-row flex-wrap gap-2">
     <button

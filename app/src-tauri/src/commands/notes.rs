@@ -264,7 +264,7 @@ pub async fn save_note_to_storage(
     preview: Option<String>,
 ) -> Option<String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let path = match app.path().app_data_dir() {
+        let path = match crate::util::paths::data_dir(&app) {
             Ok(p) => p.join("notebooks"),
             Err(e) => {
                 show_error(format!("Could not find application storage: {e}"));
@@ -441,9 +441,7 @@ pub async fn open_embedded_note(app: tauri::AppHandle, data_base64: String) -> O
                 return None;
             }
         };
-        let cache_dir = app
-            .path()
-            .app_cache_dir()
+        let cache_dir = crate::util::paths::cache_dir(&app)
             .unwrap_or_else(|_| std::env::temp_dir())
             .join("embedded");
         let _ = std::fs::create_dir_all(&cache_dir);
