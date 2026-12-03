@@ -286,6 +286,31 @@ From alpha.5 classroom notes and polish picks (in suggested order):
   (sheet-clipped and cleared on page switch), spotlight overlay around the
   laser tip, and a pauseable/resettable timer in `PresenterBar`.
 
+### alpha.7 (in progress)
+
+- **Fix linked-window save error** (done). `linkedNotes.svelte.ts` wrote an ISO
+  timestamp into `meta.edited_at` instead of Unix seconds, causing `save_note`
+  to fail deserializing `Meta.edited_at` (`u64` via `DisplayFromStr`).
+- **Notification center & restyled popups** (S, done). Restyled `Popups.svelte`
+  cards (hover-pause, click opens Notification Center, action buttons such as
+  "Reveal in folder" for exports and shared copies) backed by a 50-item
+  `popupManager` history separating permanent alerts (errors/warnings, unread
+  badge) from temporary toasts.
+- **Updater changelog** (S, done). `updater.yml` copies the published GitHub
+  release body into `latest.json`'s `notes`, rendered cleanly in Settings →
+  About (`releaseNotes.ts`).
+- **Version history settings** (S, done). Enable/disable toggle and retention
+  period (7 / 30 / 90 days, 1 year, Forever) in Settings → Saving.
+- **Linux desktop integration** (S, done). `.rnpf` MIME type XML, `.desktop`
+  metadata, and `file://` URI decoding in `handle_args.rs`.
+- **Command registry unification** (M, done — Plugins Step 1). Replaced the
+  split `keydown` listeners (`AppShell.svelte` ×2, `editor/shortcuts.svelte.ts`)
+  and duplicated `QuickOpen.svelte` command list with a single `commandRegistry`
+  (`lib/commands/`).
+- **Jot notes popover blur fix** (done). Moved the page jots popover in
+  `ViewControls.svelte` outside the parent `backdrop-blur-md` bar so blur
+  renders cleanly.
+
 ### Eventually
 
 - **Update policy for managed machines** (S). For schools and companies
