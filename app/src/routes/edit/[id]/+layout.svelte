@@ -21,7 +21,7 @@
         <IconBooks size={18} class="text-info shrink-0" />
         <span class="flex-1 min-w-0 truncate">
           {#if tab.unfiled}
-            This notebook was opened from an exported file and is not saved yet.
+            This notebook was opened from another file and is not saved yet.
           {:else}
             This notebook is a file outside your library: it is not on Home or in search.
           {/if}

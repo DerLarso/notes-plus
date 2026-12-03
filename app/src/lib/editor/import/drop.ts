@@ -8,6 +8,7 @@ import { commands, type DroppedFiles } from "#lib/tauri/bindings.ts";
 import { openNotes } from "#lib/util/notes.svelte.ts";
 import type { Point2D } from "#lib/util/canvasBounds.ts";
 import { insertImageFile } from "./image";
+import { importFiles } from "./importNote.svelte";
 import { pdfImport } from "./pdfImport.svelte";
 
 /*
@@ -16,7 +17,8 @@ import { pdfImport } from "./pdfImport.svelte";
  * from there by URL, handed to the same paths as the toolbar's insert
  * button, and the session is closed again. Images land where they were
  * dropped; a PDF opens the import dialog. Files containing embedded `.rnpf`
- * notebook data can be opened directly as editable notebooks.
+ * notebook data can be opened directly as editable notebooks. Any other
+ * file goes to a plugin's importer, which opens it as a new notebook.
  */
 
 /** Gap between several images dropped at once (content units). */
@@ -34,7 +36,11 @@ export async function handleDroppedFiles({ session, files, x, y }: DroppedFiles)
     const remaining: { file: File; meta: DroppedFiles["files"][number] }[] = [];
     let openedAnyEmbedded = false;
 
+    const others = files.filter((f) => f.mime === "application/octet-stream");
+    if (others.length) await importFiles(await Promise.all(others.map(async (f) => (await readFile(f)).file)));
+
     for (const f of files) {
+      if (f.mime === "application/octet-stream") continue;
       const { buf, file } = await readFile(f);
       const embedded = extractEmbeddedRnpf(buf, f.mime || f.name);
       if (embedded) {

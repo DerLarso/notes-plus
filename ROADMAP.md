@@ -734,7 +734,14 @@ versioned facade API.
   disposables for clean unload/reload. Ship a types-only
   `@rednotes-plus/plugin-api` package re-exporting `NoteData`/`Page`/`Block`
   from `bindings.ts`.
-- **Step 3 — Declarative file handlers** (M). Plugins declare `fileHandlers`
+- **Step 3 — Declarative file handlers** (M, import started). Done:
+  `api.registerImporter` (extensions, label, `import(file)` returning an
+  `ImportedNote`, `plugins/importTypes.ts`); the app stores attachments,
+  renders PDF pages and opens the result as an unsaved tab. Dropped files
+  that are neither notes, images nor PDFs go to the importers, and
+  "Import…" sits in the sidebar and Quick Open. Still open from the plan
+  below: open-dialog filters, "Open with"/CLI paths, export handlers.
+  Original plan: plugins declare `fileHandlers`
   (extensions, labels) in `manifest.json`, so Rust knows every supported format
   before any JS runs: `open_notes_dialog` adds their filters,
   `handle_drag_drop.rs` stages dropped files into a temporary `AssetStore`

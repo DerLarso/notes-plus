@@ -4,6 +4,7 @@ import {
   IconAlertTriangle,
   IconBell,
   IconClipboard,
+  IconFileImport,
   IconFolder,
   IconHandFinger,
   IconHome,
@@ -11,7 +12,9 @@ import {
   IconRuler2,
   IconSettings,
 } from "@tabler/icons-svelte";
+import { pickAndImport } from "#lib/editor/import/importNote.svelte.ts";
 import { canvasManager } from "#lib/editor/state/canvasManager.svelte.ts";
+import { importers } from "#lib/plugins/importers.svelte.ts";
 import { rulerManager } from "#lib/editor/state/rulerManager.svelte.ts";
 import { blockClipboard } from "#lib/state/blockClipboard.svelte.ts";
 import { problemsStore } from "#lib/state/fsStore.svelte.ts";
@@ -33,6 +36,16 @@ export function registerBuiltinSlots(): () => void {
       label: "Open files",
       icon: IconFolder,
       run: async () => openNotes(await commands.openNotesDialog()),
+    },
+    {
+      // Only with a plugin that imports something (`PluginApi.registerImporter`).
+      id: "import",
+      order: 35,
+      label: "Import…",
+      title: "Open notebooks of other apps",
+      icon: IconFileImport,
+      visible: () => importers.items.length > 0,
+      run: pickAndImport,
     },
     {
       // Only shown when something is wrong, so it draws the eye.

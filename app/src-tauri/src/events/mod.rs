@@ -23,9 +23,11 @@ pub struct DragDropFileEvent {
     pub notebooks: u32,
     /// Images and PDFs, which a drop adds to the open note.
     pub attachments: u32,
+    /// Any other files, which a plugin's importer may open as a note.
+    pub others: u32,
 }
 
-/// One dropped image or PDF, copied into `DroppedFiles::session`.
+/// One dropped file (an image, a PDF or a file for an importer), copied into `DroppedFiles::session`.
 #[derive(Serialize, Deserialize, Debug, Clone, Type)]
 pub struct DroppedFile {
     pub id: String,
@@ -33,7 +35,7 @@ pub struct DroppedFile {
     pub mime: String,
 }
 
-/// Images and PDFs dropped on the window. Their bytes wait in a temporary
+/// Files dropped on the window, other than notes. Their bytes wait in a temporary
 /// asset session (served by `rnasset://`), which the frontend closes once it
 /// has taken them. `x`/`y` is the drop point in CSS pixels of the window.
 #[derive(Serialize, Deserialize, Debug, Clone, Type, Event)]

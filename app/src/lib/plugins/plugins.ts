@@ -4,6 +4,8 @@ import { IconPuzzle } from "@tabler/icons-svelte";
 import { commandRegistry, type CommandDef } from "#lib/commands/registry.svelte.ts";
 import { sidebarItems, toolbarItems, type SidebarItem, type ToolbarItem } from "#lib/slots/slots.svelte.ts";
 import { popupManager, type PopupType } from "#lib/state/popupManager.svelte.ts";
+import { importers } from "./importers.svelte.ts";
+import type { Importer } from "./importTypes.ts";
 import { commands, events, type PluginInfo } from "#lib/tauri/bindings.ts";
 
 /*
@@ -26,6 +28,11 @@ export interface PluginApi {
   registerCommand(def: WithoutIcon<CommandDef>): Unregister;
   registerSidebarItem(item: WithoutIcon<SidebarItem>): Unregister;
   registerToolbarItem(item: WithoutIcon<ToolbarItem>): Unregister;
+  /**
+   * Opens files of other apps as notebooks: by drag and drop, and through
+   * "Import…" (dashboard sidebar, Quick Open). See `importTypes.ts`.
+   */
+  registerImporter(importer: Importer): Unregister;
   notify(message: string, type?: PopupType): void;
   /** Runs when the plugin is disabled or the window closes. */
   onUnload(fn: () => void): void;
@@ -60,6 +67,7 @@ function makeApi(info: PluginInfo, disposers: (() => void)[]): PluginApi {
       track(sidebarItems.register({ ...item, id: own(item.id), icon: IconPuzzle })),
     registerToolbarItem: (item) =>
       track(toolbarItems.register({ ...item, id: own(item.id), icon: IconPuzzle })),
+    registerImporter: (importer) => track(importers.register({ ...importer, id: own(importer.id) })),
     notify: (message, type = "info") => popupManager.add({ type, message, title: info.name }),
     onUnload: (fn) => void disposers.push(fn),
   };

@@ -666,6 +666,19 @@ the API (commands, sidebar and toolbar items, all ids prefixed
 `plugin:<id>:`) is tracked and removed when the plugin is turned off.
 Settings → Plugins lists them. `--safe-mode` loads none.
 
+**Importers** (`registerImporter`, `lib/plugins/importers.svelte.ts`)
+open other apps' files as notebooks. An importer returns an
+`ImportedNote` (`plugins/importTypes.ts`: pages in content units, blocks
+without ids, attachments as Blobs, shapes as `Shape`s), never `NoteData`,
+so format changes stay inside the app. `editor/import/importNote.svelte.ts`
+stores each Blob once in a fresh asset session (PDF pages rendered as
+JPEG backgrounds), builds the pages (`importedNote.ts`, tested) and opens
+the note unfiled, like an embedded export. Rust passes dropped files that
+are not notes, images or PDFs on as `application/octet-stream`
+(`dropped_mime`), and `drop.ts` hands them to the importer for their
+extension. "Import…" (sidebar, Quick Open) shows only while an importer
+is registered.
+
 ## Notifications
 
 Toasts (`popupManager.add`) are also kept in a history of the last 50

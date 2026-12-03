@@ -121,6 +121,16 @@ async function render(
   };
 }
 
+/**
+ * Page `n` as a JPEG data URL, sharp when shown `widthUnits` content units
+ * wide (an imported notebook's page background or image).
+ */
+export async function renderPdfPage(src: PdfSource, n: number, widthUnits: number): Promise<string> {
+  const pt = await src.pageSize(n);
+  const scale = detectScan(pt.width, pt.height) ? 1 : (widthUnits / pt.width) * RENDER_SCALE;
+  return (await render(src.doc, n, scale)).dataUrl;
+}
+
 export type PdfDestination =
   /** One new page per PDF page, the PDF page as its background. */
   | { kind: "pages"; at: "after" | "end" }

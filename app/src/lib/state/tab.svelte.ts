@@ -51,7 +51,7 @@ export class Tab {
     return !!this.linkedOwner || this.linkedMirrors.length > 0;
   }
 
-  /** Opened from an exported file (`open_embedded_note`): in no file at all yet. */
+  /** Opened from an exported file (`open_embedded_note`) or imported: in no file at all yet. */
   get unfiled() {
     return this.external && !this.path;
   }

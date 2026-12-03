@@ -26,17 +26,32 @@ pub(crate) fn attachment_mime(path: &Path) -> Option<&'static str> {
     })
 }
 
+/// The mime type a dropped file goes to the frontend with, or `None` for a
+/// note (opened here) or a folder. Files that are neither images nor PDFs go
+/// as `application/octet-stream`, for a plugin's importer to recognise by name.
+pub(crate) fn dropped_mime(path: &Path) -> Option<&'static str> {
+    if is_rnpf(path) || path.is_dir() {
+        return None;
+    }
+    Some(attachment_mime(path).unwrap_or(OTHER_MIME))
+}
+
+const OTHER_MIME: &str = "application/octet-stream";
+
 fn counts(paths: &[PathBuf]) -> DragDropFileEvent {
+    let others = paths.iter().filter(|p| dropped_mime(p) == Some(OTHER_MIME)).count();
     DragDropFileEvent {
         notebooks: paths.iter().filter(|p| is_rnpf(p)).count() as u32,
         attachments: paths.iter().filter(|p| attachment_mime(p).is_some()).count() as u32,
+        others: others as u32,
     }
 }
 
-const NONE: DragDropFileEvent = DragDropFileEvent { notebooks: 0, attachments: 0 };
+const NONE: DragDropFileEvent = DragDropFileEvent { notebooks: 0, attachments: 0, others: 0 };
 
-/// Notes dropped on the window open; images and PDFs go to the editor
-/// (`DroppedFiles`), copied into a temporary asset session first.
+/// Notes dropped on the window open; any other files go to the frontend
+/// (`DroppedFiles`), copied into a temporary asset session first: images
+/// and PDFs for the editor, the rest for plugins' importers.
 pub fn handle_drag_drop(window: &Window, event: &DragDropEvent) {
     // The audience window shows a page; nothing can be dropped there.
     if window.label() == crate::commands::AUDIENCE {
@@ -53,11 +68,11 @@ pub fn handle_drag_drop(window: &Window, event: &DragDropEvent) {
                 open_and_emit_to(handle, &label, &rnpf);
             }
 
-            let attachments: Vec<(PathBuf, &str)> = paths
+            let dropped: Vec<(PathBuf, &str)> = paths
                 .iter()
-                .filter_map(|p| attachment_mime(p).map(|m| (p.clone(), m)))
+                .filter_map(|p| dropped_mime(p).map(|m| (p.clone(), m)))
                 .collect();
-            if attachments.is_empty() {
+            if dropped.is_empty() {
                 return;
             }
             let scale = window.scale_factor().unwrap_or(1.0);
@@ -68,7 +83,7 @@ pub fn handle_drag_drop(window: &Window, event: &DragDropEvent) {
                 let store = handle.state::<AssetStore>();
                 let session = format!("drop-{}", uuid::Uuid::new_v4());
                 let mut files = Vec::new();
-                for (path, mime) in attachments {
+                for (path, mime) in dropped {
                     let id = uuid::Uuid::new_v4().to_string();
                     match store.add_file(&session, &id, &path, mime) {
                         Ok(()) => files.push(DroppedFile {
@@ -104,6 +119,13 @@ mod tests {
         assert_eq!(attachment_mime(Path::new("photo.JPEG")), Some("image/jpeg"));
         assert_eq!(attachment_mime(Path::new("note.rnpf")), None);
         assert_eq!(attachment_mime(Path::new("README")), None);
+    }
+
+    #[test]
+    fn passes_other_files_on_for_importers() {
+        assert_eq!(dropped_mime(Path::new("photo.png")), Some("image/png"));
+        assert_eq!(dropped_mime(Path::new("Notes.goodnotes")), Some(OTHER_MIME));
+        assert_eq!(dropped_mime(Path::new("note.rnpf")), None);
     }
 
     #[test]

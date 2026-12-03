@@ -1,5 +1,6 @@
 <script lang="ts">
   import { events } from "#lib/tauri/bindings.ts";
+  import { importers } from "#lib/plugins/importers.svelte.ts";
   import type { UnlistenFn } from "@tauri-apps/api/event";
   import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
   import { cubicOut } from "svelte/easing";
@@ -9,7 +10,8 @@
 
   let notebooks = $state(0);
   let attachments = $state(0);
-  const count = $derived(notebooks + attachments);
+  let others = $state(0);
+  const count = $derived(notebooks + attachments + others);
   const inEditor = $derived(page.route.id?.startsWith("/edit") ?? false);
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
   /** What dropping will do, e.g. "Drop to add 2 images or PDFs and open 1 notebook". */
@@ -22,6 +24,8 @@
           : "add images or PDFs: open a notebook first",
       );
     if (notebooks) parts.push(`open ${plural(notebooks, "notebook", "notebooks")}`);
+    // Files of other apps, which a plugin's importer may open (`importers`).
+    if (others) parts.push(`import ${plural(others, "file", "files")}`);
     return `Drop to ${parts.join(" and ")}`;
   });
 
@@ -32,6 +36,8 @@
       unlisten = await events.dragDropFileEvent(getCurrentWebviewWindow()).listen((e) => {
         notebooks = e.payload.notebooks;
         attachments = e.payload.attachments;
+        // Without an importer there is nothing to offer for them.
+        others = importers.items.length ? e.payload.others : 0;
       });
     })();
 

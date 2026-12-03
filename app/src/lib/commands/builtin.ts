@@ -7,6 +7,7 @@ import {
   IconFileExport,
   IconFilePlus,
   IconFileTypePdf,
+  IconFileImport,
   IconFolder,
   IconHome,
   IconLayoutGrid,
@@ -23,6 +24,8 @@ import {
 import { handleSave } from "#lib/editor/handleSave.svelte.ts";
 import { pickFiles } from "#lib/editor/import/image.ts";
 import { pdfImport } from "#lib/editor/import/pdfImport.svelte.ts";
+import { pickAndImport } from "#lib/editor/import/importNote.svelte.ts";
+import { importers } from "#lib/plugins/importers.svelte.ts";
 import { canvasManager } from "#lib/editor/state/canvasManager.svelte.ts";
 import { cropDialog } from "#lib/editor/state/cropDialog.svelte.ts";
 import { lassoManager } from "#lib/editor/state/lassoManager.svelte.ts";
@@ -124,6 +127,14 @@ export function registerBuiltinCommands(opts: { quit: () => Promise<void> }): ()
         const [file] = await pickFiles("application/pdf,.pdf");
         if (file) await pdfImport.start(file);
       },
+    },
+    {
+      id: "import",
+      label: "Import notebook…",
+      icon: IconFileImport,
+      when: "global",
+      enabled: () => importers.items.length > 0,
+      run: pickAndImport,
     },
     {
       id: "editor.export",
