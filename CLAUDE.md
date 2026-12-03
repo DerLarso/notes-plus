@@ -60,12 +60,17 @@ NoteData { meta, content, state }
     Page  -> id (unique, stable), section: Option<PageSection { id, name }>,
              layers, width, height, pattern, pattern_scale, colors, name,
              background_asset (imported PDF page),
+             background_crop (optional CropRect of that PDF page),
              regions: Vec<ExportRegion> (export order; format id or "free"),
              created_at (optional, ms; shown with the `page_dates` setting)
              default is A4 (1587 x 2245 units, 192 units per inch,
              `UNITS_PER_INCH` in `pageFormats.ts`; before Nov 2026 it was 96);
              width/height of -1.0 means INFINITE
-    Layer -> id, blocks, visible, locked, name
+    Layer -> id, blocks, visible, locked, name,
+             kind (optional: absent/"content" = drawing layer; "pattern" =
+             the page's ruling, named "Background"; "pdf" = the page's PDF
+             background. Both special layers hold no blocks, stay locked and
+             are never active; see "Layers" below)
     Block -> #[serde(tag = "type")] enum { Stroke, Text, Image }
              TS: ({ type: "Stroke" } & Stroke) | ... -- every variant has `id`
     Stroke-> id, points (x, y, pressure), color, thickness, opacity,
@@ -75,6 +80,13 @@ NoteData { meta, content, state }
              the `pen_pressure` setting; absent = even width),
              fill / fill_opacity (optional: a closed shape's fill, drawn
              behind the outline along its points; see `editor/fills.ts`)
+    Text  -> id, x, y, width, text, font_size, color,
+             rotation (optional, radians clockwise around the box centre)
+    Image -> id, x, y, width, height, asset,
+             crop (optional CropRect), rotation (as Text),
+             flip_x / flip_y (optional, mirrored in image space before rotation)
+    CropRect -> x, y, width, height, normalised 0..1 over the source image;
+             absent = uncropped (`editor/crop.ts`)
   State   -> zoom, pan_x, pan_y, current_page, current_layer,
              collapsed_sections  (persisted per note)
   attachments are not in NoteData: blocks/pages hold an asset id, and the
@@ -88,11 +100,14 @@ A zip archive (`common/src/io/archive.rs`) containing `meta`, `data`, `state`,
 (what search reads, written on every save; absent in older files), and an
 optional `preview` (PNG of the first page, rewritten on every save, read by the
 file browser; absent in older files, which show an icon). Current
-version is **8** (v5 added page ids and sections; v6 the paper patterns
+version is **9** (v5 added page ids and sections; v6 the paper patterns
 Isometric, Staff, Cornell and Margin; v7 shape fills; v8 the Weekly planner
-pattern; v6–v8 with no data change). `common/src/io/migrate.rs` upgrades older `data` JSON step by
+pattern; v6–v8 with no data change; v9 layer kinds, crops, and rotation and
+flips of text and images: `v8_to_v9` puts a "PDF" layer (PDF pages only) and
+a "Background" layer below each page's layers). `common/src/io/migrate.rs` upgrades older `data` JSON step by
 step before deserializing; to change the format, bump `CURRENT_VERSION` and add
-a `vN_to_vN+1`. Notes from `v0.1.0-alpha.3` and earlier (a gzip stream
+a `vN_to_vN+1`. `migrate_state` fixes `state` to match (v9 shifted
+`current_layer`, which counts every layer). Notes from `v0.1.0-alpha.3` and earlier (a gzip stream
 with a `REDNOTES` header and MessagePack, not a zip) are converted in place
 the first time `Rnpf::new` meets one (`common/src/io/legacy.rs`), keeping the
 original as `<name>.alpha3`.
@@ -144,8 +159,15 @@ keyed by block id — all three rely on this.
 
 ### Rendering
 
-One `<canvas>` per layer, stacked, over `Paper.svelte` (sheet, PDF background
-and ruling as SVG in content space). Painting is reactive: `canvasManager.watch()`
+One `<canvas>` per drawing layer, stacked over `Paper.svelte part="base"`
+(paper colour, shadow, page date). The PDF and Background layers are
+`Paper part="pdf"` / `part="pattern"` (SVG in content space) at their place
+in the stack, so the ruling can sit above images or a PDF; a page without
+those layers gets them from the base part. Every renderer follows the layer
+order the same way (`render/page.ts`, `render/svg.ts`, the presenter):
+`drawPaperBase`, then `drawPaperPdf` / `drawPaperPattern` where their layers
+are. While a lasso selection is up, ink and the PDF fade (`dimmed`) but the
+ruling does not. Painting is reactive: `canvasManager.watch()`
 runs in one `$effect`, and any change schedules a single repaint through
 `render/scheduler.ts` (one rAF loop, dirty flag). Blocks outside the viewport
 are culled using cached bounds (`blocks.ts`). The in-progress stroke is an SVG
@@ -305,11 +327,37 @@ is added; Infinite pages (`-1 × -1`) grow in every direction.
       entry per file, cached in `src-tauri/src/search.rs`); tags: notebook
       settings, "Tags…" in the menu, dashboard filter (`library/tags.ts`)
 - [ ] Stroke eraser vs pixel eraser; erase-by-lasso
-- [x] Selection transforms: move, scale, rotate, move to another page
-      (`movePage.ts`), copy/cut/paste also between notes (`blockClipboard`)
+- [x] Selection transforms: move, scale, rotate, flip, move to another page
+      (`movePage.ts`), copy/cut/paste also between notes (`blockClipboard`);
+      text and images keep a stored rotation, images also flips and a crop
+      (see "Layers, rotation and crop")
 - [ ] Snapping, stroke stabilization (straight-line snap: hold at the end)
 - [x] Hold-to-switch tools: the `barrel_button` setting (lasso, or eraser /
       highlighter while held)
+
+### Layers, rotation and crop
+
+`lib/editor/layers.ts` has the kind helpers (`isContentLayer`, ...). A new
+page gets a Background layer below "Layer 1", an imported PDF page a PDF
+layer below that. The layer panel moves, hides and renames them like any
+layer, but they cannot be locked, deleted or made active:
+`contentManager.activeLayer` only ever names a drawing layer and falls back
+to the first one. Code that picks a layer to put blocks on must skip the
+special ones (`movePage.ts` does). With the `attachments_own_layer` setting,
+inserted images and PDF-as-images go onto an "Attachments" drawing layer
+just below Background (`contentManager.ensureAttachmentsLayer`, created in
+the same undo step).
+
+Text and images rotate around their box centre (`rotatedCorners` gives the
+outline for bounds and the lasso); `transformBlock` adds the turn to
+`rotation`, and `mirrorBlock` negates it and, for images, toggles a flip
+(text stays readable). A crop is non-destructive (`crop.ts`): changing it
+keeps the visible pixels where they are on the page (`applyImageCrop`); a
+PDF page's crop (`applyPagePdfCrop`) resizes the page to the cropped part
+and moves its blocks and regions along. `CropDialog.svelte` (state in
+`cropDialog.svelte.ts`) opens from the lasso menu for one selected image and
+from Page setup for a PDF page; Escape closes it, and undo/redo wait while
+it is open.
 
 ### Scroll mode
 
@@ -328,7 +376,8 @@ lost with one left a phantom finger that turned drags into pinches.
 
 A page rail (`PageRail.svelte`) on the right edge (left when the toolbar is
 docked right) previews the page under the pointer and opens it on release;
-it works in both modes.
+it works in both modes. It fades out and ignores input during a canvas
+gesture and for 1.2 s after, so ink near the edge cannot switch pages.
 
 ### Quick open and tab shortcuts
 
@@ -370,19 +419,15 @@ display role / Android `Presentation`).
 Resolved in Nov 2026: the `cleanCache()` page/tab bug, viewport culling, the
 manual redraw call sites, `Block` typing, the duplicated tool lists, one command
 per setting, the missing format migration, and the `contentManager` ↔
-`canvasManager` import cycle. Still open:
+`canvasManager` import cycle. Resolved in Dec 2026: text and images that
+could not be rotated (format v9). Still open:
 
 1. **History stores full before/after block arrays** per layer per entry.
    Stroke-level patches would be lighter and would make sync/merge feasible later.
-2. **Text and images cannot be rotated.** Selections move, scale (corner
-   handles, `scaleBlock`) and rotate (the handle below the frame, or with
-   the `transform_anywhere` setting a two-finger twist; both
-   `transformBlock`); ink rotates, but text and
-   images have no stored rotation and stay upright.
-3. **Text layout is measured with canvas `measureText`** and the editing
+2. **Text layout is measured with canvas `measureText`** and the editing
    `<textarea>` wraps with the browser's own algorithm; they agree closely but
    not perfectly for unusual text.
-4. **Every page is still kept in the frontend** as JSON (strokes, text,
+3. **Every page is still kept in the frontend** as JSON (strokes, text,
    asset ids). Attachments are not, but a note with thousands of strokes per
    page is loaded and saved whole.
 

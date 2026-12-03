@@ -201,15 +201,30 @@ From alpha.4 field notes:
   page-change reset in `EditorBar.svelte` (still undoable via `setLayerProps`).
 - **Mirror selection horizontally and vertically** (S, done). `mirrorBlock` in
   `blocks.ts`, `mirrorSelection("x" | "y")` in `lassoManager`, and flip
-  buttons in `LassoMenu.svelte` (one undo step; ink reflects exactly, text
-  and images mirror position while staying upright).
-- **Crop images and PDFs** (M). Non-destructive (or raster) cropping for
-  inserted images and imported PDF pages; decide format/export model and
-  interactive crop handles.
-- **Page pattern as a movable "Background" layer** (M–L). Turn the paper
-  ruling/pattern into a reorderable "Background" layer so it can sit above
-  attachments (e.g. grid/lines over an image or PDF), plus an optional
-  setting for placing attachments on the same layer.
+  buttons in `LassoMenu.svelte` (one undo step; strokes and images mirror
+  pixels/points and tilt, text mirrors position and tilt while staying readable).
+- **Rotate text and images** (M, done). Stored `rotation` on `TextBlock` and
+  `ImageBlock` plus `flip_x` / `flip_y` on `ImageBlock` (in `.rnpf` v9),
+  updating bounds, rotated lasso hit-testing, `TextEditorOverlay`, canvas and
+  SVG renderers, and crop anchoring.
+- **Page rail drawing cooldown** (S, done). `PageRail.svelte` fades out and
+  ignores pointer input while drawing and for 1.2 s afterwards so consecutive
+  strokes near the edge do not accidentally switch pages.
+- **Crop images and PDFs** (M, done). Non-destructive normalized `CropRect`
+  on `ImageBlock.crop` and `Page.background_crop` (format v9, `crop.ts`), with
+  an interactive stylus-friendly `CropDialog.svelte` reachable from `LassoMenu`
+  for selected images (keeping visible pixels anchored on the page) and from
+  `PageSettings` for imported PDF page backgrounds (adjusting page size and
+  keeping annotations aligned). Rendered in the editor (`Paper.svelte`,
+  `draw.ts`), thumbnails, presenter view and SVG/PNG/PDF exports.
+- **Page pattern as a movable "Background" layer** (M–L, done). Added
+  `Layer.kind` (`content` / `pattern` / `pdf`, format v9 migration `v8_to_v9`)
+  so both the page ruling ("Background") and imported PDF pages ("PDF") appear
+  as movable, hideable, renameable entries in the Layers panel (`EditorBar.svelte`)
+  and render in exact layer z-order across the editor, exports, thumbnails and
+  presenter view. Added the "Put attachments on their own layer" setting
+  (`attachments_own_layer` in Settings → Editing) so inserted images and
+  PDF-as-images land on a dedicated "Attachments" layer below Background.
 
 ### Eventually
 
@@ -273,11 +288,10 @@ say why.
 - **Pressure** (done). `pen_pressure` setting (off / light / strong) with a
   preview; each stroke stores its `thinning`, so old ink keeps its look.
 - **Fractional stroke widths** (done). The pen slider steps by 0.5.
-- **Rotating text and images** (M). With "Move selections from anywhere",
-  a two-finger twist rotates a selection, but text and images only move
-  around the centre and stay upright: they have no stored rotation yet
-  (data model, rendering, export, hit testing, bounds). A rotate handle on
-  the frame for pen and mouse belongs here too.
+- **Rotating text and images** (M, done). Stored `rotation` on `TextBlock` and
+  `ImageBlock` (and `flip_x` / `flip_y` on `ImageBlock`) in format v9, with
+  rotated bounds, lasso hit-testing, rotated `TextEditorOverlay` editing, and
+  canvas + SVG rendering; works with both the rotate handle and two-finger twist.
 - **Scale, rotate and restyle selections** (M). Done: the width control in the selection menu (absolute for a
   common width, a percentage for mixed widths, one undo step per drag;
   `lassoManager.scaleWidth`), and corner handles that scale proportionally
@@ -659,7 +673,7 @@ versioned facade API.
 
 Do these when a feature needs them, not up front.
 
-- **Load pages lazily** (L, tech debt 4). Keep only visible pages' blocks in
+- **Load pages lazily** (L, tech debt 3). Keep only visible pages' blocks in
   the frontend; needed for very large notes.
 - **Stroke-level history patches** (M, tech debt 1). Lighter undo; needed for
   sync merging.
