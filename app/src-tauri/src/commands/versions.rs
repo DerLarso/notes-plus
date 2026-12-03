@@ -54,7 +54,13 @@ pub(crate) fn keep_version(app: &AppHandle, path: &Path, force: bool) {
     if !path.exists() {
         return;
     }
-    let result = dir_for(app, path).and_then(|dir| Ok(versions::record(&dir, path, force, versions::now_ms())?));
+    let settings = crate::commands::settings::load_settings(app);
+    if !settings.version_history && !force {
+        return;
+    }
+    let max_age = versions::max_age_ms(settings.version_history_days);
+    let result = dir_for(app, path)
+        .and_then(|dir| Ok(versions::record_with_max_age(&dir, path, force, versions::now_ms(), max_age)?));
     if let Err(e) = result {
         eprintln!("Could not keep a version of {}: {e}", path.display());
     }
@@ -62,8 +68,10 @@ pub(crate) fn keep_version(app: &AppHandle, path: &Path, force: bool) {
 
 /// Thins out every note's versions; run once at startup, off the main thread.
 pub(crate) fn prune_versions(app: &AppHandle) {
+    let settings = crate::commands::settings::load_settings(app);
+    let max_age = versions::max_age_ms(settings.version_history_days);
     if let Some(root) = versions_root(app)
-        && let Err(e) = versions::prune_all(&root, versions::now_ms())
+        && let Err(e) = versions::prune_all_with_max_age(&root, versions::now_ms(), max_age)
     {
         eprintln!("Could not prune note versions: {e}");
     }

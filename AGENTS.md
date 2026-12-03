@@ -567,8 +567,11 @@ Before a save replaces a note, `keep_version` (`commands/versions.rs`)
 copies the file as it was to `<app data>/versions/<note id>/<saved at ms>.rnpf`
 (`common::io::versions`): at most one per 10 minutes, both since the last
 version was taken and between the saves they hold. They are thinned to all
-from the last hour, one per hour for a day, one per day for 30 days, within
-a size budget per note (copies carry their attachments); `prune_all` runs at
+from the last hour, one per hour for a day, one per day for
+`version_history_days` days (default 30; 0 keeps them with no age limit),
+within a size budget per note (copies carry their attachments). The
+`version_history` setting turns it off, except for the forced copy a
+restore keeps; `prune_all` runs at
 startup, so versions of deleted notes age out too. "Version history…" (notebook
 menu, notebook settings; `VersionHistory.svelte`) lists them with previews:
 "Open copy" puts one into the library as a new note, "Restore" closes the

@@ -118,6 +118,10 @@ pub struct Settings {
     pub highlighter_size_presets: Vec<f32>,
     /// Three customizable toolbar width presets for the shapes tool.
     pub shape_size_presets: Vec<f32>,
+    /// Keep periodic backup versions of notes as they are saved.
+    pub version_history: bool,
+    /// How many days to keep earlier versions (`0` = keep forever, within the size budget).
+    pub version_history_days: u32,
 }
 
 impl Default for Settings {
@@ -151,6 +155,8 @@ impl Default for Settings {
             pen_size_presets: vec![2.0, 4.0, 8.0],
             highlighter_size_presets: vec![12.0, 20.0, 32.0],
             shape_size_presets: vec![2.0, 3.0, 6.0],
+            version_history: true,
+            version_history_days: 30,
         }
     }
 }

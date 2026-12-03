@@ -25,8 +25,13 @@ const DAY_MS: i64 = 24 * HOUR_MS;
 
 /// A version is taken at most this often while a note is being edited.
 pub const MIN_GAP_MS: i64 = 10 * MINUTE_MS;
-/// Versions older than this are deleted.
+/// Default age limit: versions older than this are deleted.
 pub const MAX_AGE_MS: i64 = 30 * DAY_MS;
+
+/// Converts a retention setting in days (`0` = no age limit) into milliseconds.
+pub fn max_age_ms(days: u32) -> Option<i64> {
+    (days > 0).then(|| i64::from(days) * DAY_MS)
+}
 /// The versions of one note may take this many times the size of the
 /// newest one, or `MIN_BUDGET_BYTES`, whichever is more.
 const BUDGET_FACTOR: u64 = 10;
@@ -128,6 +133,18 @@ fn to_ms(t: SystemTime) -> i64 {
 /// keeps the week-old note at the first save, and without the second the
 /// next save, seconds later, would keep another one.
 pub fn record(dir: &Path, file: &Path, force: bool, now: i64) -> io::Result<bool> {
+    record_with_max_age(dir, file, force, now, Some(MAX_AGE_MS))
+}
+
+/// Like [`record`], with a custom age cutoff (`None` keeps daily snapshots
+/// until the per-note size budget kicks in).
+pub fn record_with_max_age(
+    dir: &Path,
+    file: &Path,
+    force: bool,
+    now: i64,
+    max_age_ms: Option<i64>,
+) -> io::Result<bool> {
     let saved_at = modified_ms(file)?;
     let existing = list(dir)?;
     let due = match existing.first() {
@@ -147,14 +164,19 @@ pub fn record(dir: &Path, file: &Path, force: bool, now: i64) -> io::Result<bool
         fs::File::options().write(true).open(&tmp)?.set_modified(SystemTime::UNIX_EPOCH + std::time::Duration::from_millis(now.max(0) as u64))?;
         fs::rename(&tmp, &target)?;
     }
-    prune(dir, now)?;
+    prune_with_max_age(dir, now, max_age_ms)?;
     Ok(due)
 }
 
 /// Deletes the versions `keep` lets go, and the directory once it is empty.
 pub fn prune(dir: &Path, now: i64) -> io::Result<()> {
+    prune_with_max_age(dir, now, Some(MAX_AGE_MS))
+}
+
+/// Like [`prune`], with a custom age cutoff (`None` = no age limit).
+pub fn prune_with_max_age(dir: &Path, now: i64, max_age_ms: Option<i64>) -> io::Result<()> {
     let versions = list(dir)?;
-    let kept = keep(&versions, now);
+    let kept = keep_with_max_age(&versions, now, max_age_ms);
     for (v, k) in versions.iter().zip(kept) {
         if !k {
             fs::remove_file(&v.path)?;
@@ -177,6 +199,11 @@ pub fn prune(dir: &Path, now: i64) -> io::Result<()> {
 /// Prunes every note's versions under `root` (at startup: notes that were
 /// deleted or no longer change are never saved again to prune them).
 pub fn prune_all(root: &Path, now: i64) -> io::Result<()> {
+    prune_all_with_max_age(root, now, Some(MAX_AGE_MS))
+}
+
+/// Like [`prune_all`], with a custom age cutoff (`None` = no age limit).
+pub fn prune_all_with_max_age(root: &Path, now: i64, max_age_ms: Option<i64>) -> io::Result<()> {
     let entries = match fs::read_dir(root) {
         Ok(e) => e,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
@@ -184,7 +211,7 @@ pub fn prune_all(root: &Path, now: i64) -> io::Result<()> {
     };
     for e in entries.flatten() {
         if e.path().is_dir() {
-            prune(&e.path(), now)?;
+            prune_with_max_age(&e.path(), now, max_age_ms)?;
         }
     }
     Ok(())
@@ -195,6 +222,11 @@ pub fn prune_all(root: &Path, now: i64) -> io::Result<()> {
 /// `MAX_AGE_MS`; then, while they take more than the budget, the oldest
 /// go (keeping at least `MIN_KEPT`).
 pub fn keep(versions: &[Version], now: i64) -> Vec<bool> {
+    keep_with_max_age(versions, now, Some(MAX_AGE_MS))
+}
+
+/// Like [`keep`], with a custom age cutoff (`None` = no age limit).
+pub fn keep_with_max_age(versions: &[Version], now: i64, max_age_ms: Option<i64>) -> Vec<bool> {
     let mut kept = vec![false; versions.len()];
     let mut last_bucket: Option<(i64, i64)> = None;
     for (i, v) in versions.iter().enumerate() {
@@ -204,7 +236,7 @@ pub fn keep(versions: &[Version], now: i64) -> Vec<bool> {
             continue;
         } else if age < DAY_MS {
             HOUR_MS
-        } else if age < MAX_AGE_MS {
+        } else if max_age_ms.is_none_or(|limit| age < limit) {
             DAY_MS
         } else {
             continue;
@@ -392,5 +424,14 @@ mod tests {
         assert!(note_dir(Path::new("v"), "4f6c-a_1").is_some());
         assert!(note_dir(Path::new("v"), "../x").is_none());
         assert!(note_dir(Path::new("v"), "").is_none());
+    }
+
+    #[test]
+    fn honours_custom_retention_and_unlimited() {
+        let now = 1_000 * DAY_MS;
+        let versions: Vec<Version> = [2, 10, 40].into_iter().map(|d| v(now - d * DAY_MS, 1)).collect();
+        assert_eq!(keep_with_max_age(&versions, now, max_age_ms(7)), vec![true, false, false]);
+        assert_eq!(keep_with_max_age(&versions, now, max_age_ms(30)), vec![true, true, false]);
+        assert_eq!(keep_with_max_age(&versions, now, max_age_ms(0)), vec![true, true, true]);
     }
 }

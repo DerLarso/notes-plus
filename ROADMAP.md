@@ -657,10 +657,11 @@ Features the big apps charge for.
   crate covers Windows and Linux); on Android, sync goes through a folder
   chosen in the system picker or through the sync app itself.
 - **Version history and backups** (done). Earlier saves in the app's data
-  folder (one per 10 minutes, thinned to hourly and daily, 30 days, a size
-  budget per note); "Version history…" opens one as a copy or restores it.
-  Still open: a setting to turn it off or change how long versions stay,
-  and versions that share attachments instead of copying them.
+  folder (one per 10 minutes, thinned to hourly and daily, configurable
+  retention defaulting to 30 days, a size budget per note); "Version history…"
+  opens one as a copy or restores it. Settings → Saving lets users turn it off
+  or change retention (`version_history`, `version_history_days`). Still open:
+  versions that share attachments instead of copying them.
 - **Vector PDF export** (M, done). Vector ink keeps files small and sharp and
   makes exports usable elsewhere (`vectorPdf.ts` / `pdfWriter.ts`).
 - **Import from other apps** (L, research first). Realistic routes: PDFs

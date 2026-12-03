@@ -30,6 +30,8 @@ export const settingsStore = new Store<Settings>({
   pen_size_presets: [2, 4, 8],
   highlighter_size_presets: [12, 20, 32],
   shape_size_presets: [2, 3, 6],
+  version_history: true,
+  version_history_days: 30,
 });
 
 /**
