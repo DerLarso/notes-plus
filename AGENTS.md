@@ -254,7 +254,8 @@ Hot paths never read blocks through the note's proxies (about 40 times
 slower): `plainBlocks` / `plainBlock` (`editor/plain.svelte.ts`) keep plain
 copies by block id, which painting, the lasso, the eraser and saves
 (`snapshotNote`) use. Each layer canvas and the selection canvas copy a
-bitmap of their ink (`render/inkCache.ts`) that covers the view plus a
+bitmap of their ink (`render/inkCache.ts`, a CPU canvas: the GPU rasters
+thousands of strokes 3-4 times slower) that covers the view plus a
 margin: panning moves the picture instead of having the GPU draw every
 stroke again (65-375 ms a frame on a 7000-stroke page). Appended strokes and
 the eraser's area are drawn into it in place; during a zoom it is shown

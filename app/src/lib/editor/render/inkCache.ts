@@ -50,8 +50,11 @@ export class InkCache {
   get canvas(): HTMLCanvasElement {
     return (this.#canvasEl ??= document.createElement("canvas"));
   }
+  // Rastered on the CPU: the GPU took 400-600 ms to fill a 7000-stroke
+  // page, and stalled every frame meanwhile; the CPU takes 100-200 ms.
+  // Copying the finished bitmap to the layer canvas stays as cheap.
   get #ctx(): CanvasRenderingContext2D {
-    return (this.#context ??= this.canvas.getContext("2d")!);
+    return (this.#context ??= this.canvas.getContext("2d", { willReadFrequently: true })!);
   }
   /** The content area the bitmap covers, and how it was drawn. */
   #region: ContentBounds | null = null;
