@@ -59,7 +59,7 @@
    * finger can drag it while the rest of the grid still scrolls.
    */
 
-  const open = $derived(overlayManager.open === "pages");
+  const open = $derived(overlayManager.has("pages"));
   const pages = $derived(contentManager.pages);
   const gs = $derived(groups(pages));
   const hasSections = $derived(gs.some((g) => g.section));
@@ -86,7 +86,7 @@
     }
   });
 
-  const close = () => overlayManager.close();
+  const close = () => overlayManager.closeAll();
 
   /** Opens Export with these pages picked. */
   function exportIds(ids: string[]) {
@@ -179,7 +179,7 @@
       {
         label: "Page setup…",
         icon: IconSettings,
-        onSelect: () => overlayManager.setOpen(`pagesettings-${i}`),
+        onSelect: () => overlayManager.push(`pagesettings-${i}`),
       },
       {
         label: "Select",

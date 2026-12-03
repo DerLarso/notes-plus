@@ -37,8 +37,19 @@
    * copies this page's setup to the rest of the note.
    */
 
-  const visible = $derived(overlayManager.open?.startsWith("pagesettings-") ?? false);
-  const pageIndex = $derived(parseInt(overlayManager.open?.split("-")[1] ?? "0"));
+  const openIndex = $derived.by(() => {
+    const m = overlayManager.open;
+    if (!m?.startsWith("pagesettings-")) return undefined;
+    const n = Number.parseInt(m.slice("pagesettings-".length), 10);
+    return Number.isNaN(n) ? undefined : n;
+  });
+  const visible = $derived(openIndex !== undefined);
+  // Keep the last opened page index while fading out so closing never flashes page 1.
+  let activeIndex = $state(0);
+  $effect(() => {
+    if (openIndex !== undefined) activeIndex = openIndex;
+  });
+  const pageIndex = $derived(Math.min(activeIndex, Math.max(0, contentManager.pages.length - 1)));
   const page = $derived(contentManager.pages[pageIndex]);
 
   const detected = $derived(page ? detectFormat(page) : null);
@@ -179,7 +190,11 @@
       </div>
       <button
         class="{action} border-content-1/20 text-content-2 hover:bg-overlay/30"
-        onclick={() => contentManager.duplicatePage(pageIndex)}
+        onclick={() =>
+          overlayManager.has("pages")
+            ? contentManager.duplicatePages([pageIndex])
+            : contentManager.duplicatePage(pageIndex)
+        }
         title="Duplicate page"
         aria-label="Duplicate page"
       >

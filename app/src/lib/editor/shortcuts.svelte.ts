@@ -58,7 +58,7 @@ export function useShortcuts() {
           canvasManager.fitPage();
         } else if (key === "g") {
           e.preventDefault();
-          if (overlayManager.open === "pages") overlayManager.close();
+          if (overlayManager.has("pages")) overlayManager.closeAll();
           else overlayManager.setOpen("pages");
         }
         return;
