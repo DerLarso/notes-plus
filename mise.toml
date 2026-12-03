@@ -45,3 +45,6 @@ alias = "cfr"
 description = "Check Rust code for Windows using cargo-xwin"
 run = "cargo xwin check --workspace --target x86_64-pc-windows-msvc"
 alias = "cw"
+[tasks.bump]
+description = "Bump the app version: alpha, beta, rc, patch, minor, major or an exact version"
+run = "cd app && bun scripts/bump.ts"

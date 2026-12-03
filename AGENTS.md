@@ -64,6 +64,8 @@ mise run check          # alias: c   -- rust + frontend checks
 mise run check-rust     # alias: crs -- cargo check + clippy, both crates
 mise run check-frontend # alias: cfr -- svelte-check
 cd app && bun test      # vitest
+mise run bump alpha     # version in package.json, tauri.conf.json, both Cargo.toml, Cargo.lock
+                        # (alpha|beta|rc|patch|minor|major or an exact x.y.z[-pre.N])
 ```
 
 **Regenerating TypeScript bindings:** `app/src/lib/tauri/bindings.ts` is generated
