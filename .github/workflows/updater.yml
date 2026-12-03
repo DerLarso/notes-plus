@@ -30,6 +30,16 @@ jobs:
       - name: Download latest.json from the release
         run: gh release download "$TAG" --pattern latest.json
 
+      # tauri-action builds latest.json during the draft build, before the
+      # release notes are edited on GitHub. Copy the published release body
+      # into `notes` so the app's "What's new" view shows the real changelog.
+      - name: Copy published release notes into latest.json
+        env:
+          RELEASE_BODY: ${{ github.event.release.body }}
+        run: |
+          jq --arg notes "$RELEASE_BODY" '.notes = $notes' latest.json > latest.tmp.json
+          mv latest.tmp.json latest.json
+
       - name: Create the feed release if missing
         run: |
           gh release view updater >/dev/null 2>&1 || gh release create updater \

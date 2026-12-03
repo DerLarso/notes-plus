@@ -10,6 +10,7 @@
   } from "@tabler/icons-svelte";
   import Switch from "#lib/components/Switch.svelte";
   import { updater } from "#lib/library/updater.svelte.ts";
+  import { parseReleaseNotes } from "#lib/library/releaseNotes.ts";
   import { settingsStore, updateSettings } from "#lib/state/settingsStore.svelte.ts";
   import type { UpdateSupport } from "#lib/tauri/bindings.ts";
   import { appVersion, COMMIT, debugInfo, DEV_BUILD } from "#lib/util/buildInfo.ts";
@@ -107,10 +108,47 @@
         {@const u = updater.update!}
         <div class="flex flex-col gap-2 p-3 rounded-xl border-2 border-primary/50 bg-primary/10">
           <span class="font-semibold">Version {u.version} is available</span>
-          {#if u.body}
-            <details class="text-sm text-content-2">
-              <summary class="cursor-pointer select-none">What's new</summary>
-              <pre class="mt-2 whitespace-pre-wrap font-sans select-text">{u.body}</pre>
+          {#if u.body?.trim()}
+            {@const notes = parseReleaseNotes(u.body)}
+            <details open class="text-sm text-content-2">
+              <summary class="cursor-pointer select-none font-semibold text-content-1">What's new</summary>
+              <div class="mt-2 flex flex-col gap-2 max-h-64 overflow-y-auto pr-1 select-text">
+                {#each notes as block}
+                  {#if block.kind === "heading"}
+                    <p class="text-xs font-semibold uppercase tracking-wide text-content-3 pt-1">
+                      {block.text}
+                    </p>
+                  {:else if block.kind === "list"}
+                    <ul class="list-disc pl-5 flex flex-col gap-1">
+                      {#each block.items as item}
+                        <li>
+                          {#each item as part}
+                            {#if part.kind === "bold"}
+                              <strong class="font-semibold text-content-1">{part.text}</strong>
+                            {:else if part.kind === "code"}
+                              <code class="px-1 py-0.5 rounded bg-base-2 text-xs font-mono text-content-1">{part.text}</code>
+                            {:else}
+                              {part.text}
+                            {/if}
+                          {/each}
+                        </li>
+                      {/each}
+                    </ul>
+                  {:else}
+                    <p>
+                      {#each block.parts as part}
+                        {#if part.kind === "bold"}
+                          <strong class="font-semibold text-content-1">{part.text}</strong>
+                        {:else if part.kind === "code"}
+                          <code class="px-1 py-0.5 rounded bg-base-2 text-xs font-mono text-content-1">{part.text}</code>
+                        {:else}
+                          {part.text}
+                        {/if}
+                      {/each}
+                    </p>
+                  {/if}
+                {/each}
+              </div>
             </details>
           {/if}
           {#if updater.status === "available"}
