@@ -610,6 +610,15 @@ on Linux) keeps all app data (`data.json`, `notebooks/`, `versions/`,
 OS profile folders. Rust code asks `util/paths.rs` (`data_dir`,
 `cache_dir`) for these locations, never `app.path()` directly.
 
+## Notifications
+
+Toasts (`popupManager.add`) are also kept in a history of the last 50
+(`state/popupHistory.ts`, tested), shown in the notification centre
+(`NotificationCenter.svelte`, bell in the tab bar). Destructive and warning
+toasts default to `permanent`, the rest to `temporary`; a toast may carry
+one `action` button and then stays longer. Hovering a toast pauses its
+timer; dismissing it resumes the queue.
+
 ## File problems
 
 `get_notebooks` returns the folder tree **and** `problems`: files that could

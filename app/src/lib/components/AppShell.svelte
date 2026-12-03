@@ -18,6 +18,7 @@
   import { closeWindow, tabManager } from "#lib/state/tabManager.svelte.ts";
   import { newNote, openNotes } from "#lib/util/notes.svelte.ts";
   import Popups from "#lib/components/Popups.svelte";
+  import NotificationCenter from "#lib/components/NotificationCenter.svelte";
   import { settingsStore } from "#lib/state/settingsStore.svelte.ts";
   import { titleBar } from "#lib/state/titleBar.svelte.ts";
   import { defaultsStore } from "#lib/state/defaultsStore.svelte.ts";
@@ -243,6 +244,7 @@
         </svelte:boundary>
       </div>
       <Popups />
+      <NotificationCenter />
     </div>
   </div>
 </div>

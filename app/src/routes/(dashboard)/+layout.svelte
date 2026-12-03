@@ -4,10 +4,14 @@
   import { settingsStore, updateSettings } from "#lib/state/settingsStore.svelte.ts";
   import { commands } from "#lib/tauri/bindings.ts";
   import { loadNotebooks, problemsStore } from "#lib/state/fsStore.svelte.ts";
+  import { popupManager } from "#lib/state/popupManager.svelte.ts";
+  import { tabManager } from "#lib/state/tabManager.svelte.ts";
+  import { titleBar } from "#lib/state/titleBar.svelte.ts";
   import { onMount } from "svelte";
   import { newNote, openNotes } from "#lib/util/notes.svelte.ts";
   import {
     IconAlertTriangle,
+    IconBell,
     IconFolder,
     IconHome,
     IconLayoutSidebarLeftCollapse,
@@ -102,8 +106,33 @@
           {/if}
         </button>
       {/if}
+      {#if titleBar.system && tabManager.tabs.length === 0}
+        <button
+          class="relative flex flex-row gap-2 items-center mt-auto"
+          onclick={() => popupManager.toggleCenter()}
+          title="Notifications"
+        >
+          <IconBell />
+          {#if !settingsStore.store.sidebar_collapsed}
+            <p>Notifications</p>
+          {/if}
+          {#if popupManager.unreadPermanentCount > 0}
+            <span
+              class={[
+                "min-w-5 h-5 px-1 rounded-full text-xs font-bold grid place-items-center tabular-nums",
+                settingsStore.store.sidebar_collapsed && "absolute -top-2 -right-2",
+                popupManager.hasUnreadDestructive
+                  ? "bg-destructive text-destructive-content"
+                  : "bg-warning text-warning-content",
+              ]}
+            >
+              {popupManager.unreadPermanentCount > 9 ? "9+" : popupManager.unreadPermanentCount}
+            </span>
+          {/if}
+        </button>
+      {/if}
       <button
-        class="flex flex-row gap-2 items-center mt-auto"
+        class={["flex flex-row gap-2 items-center", !(titleBar.system && tabManager.tabs.length === 0) && "mt-auto"]}
         onclick={() => {
           goto(resolve("/(dashboard)/settings"));
         }}

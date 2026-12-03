@@ -211,7 +211,21 @@ export async function shareNotebook(tab: Tab, o: ShareOptions) {
   const preview = await notePreview(copy, sessionAssets(tab.assets));
   const name = `${copy.meta.title.replace(/[\\/:*?"<>|]+/g, "-").trim() || "Notebook"}.rnpf`;
   const path = await commands.shareNote(tab.assets, copy, preview, name);
-  if (path) popupManager.add({ type: "success", message: `Shared copy saved to ${path}` });
+  if (path)
+    popupManager.add({
+      type: "success",
+      message: `Shared copy saved to ${path}`,
+      action: {
+        label: "Reveal in folder",
+        onClick: async () => {
+          try {
+            await revealItemInDir(path);
+          } catch (e) {
+            popupManager.add({ type: "destructive", message: `Could not show the file: ${e}` });
+          }
+        },
+      },
+    });
   return !!path;
 }
 

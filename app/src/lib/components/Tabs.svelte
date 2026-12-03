@@ -29,6 +29,7 @@
     IconExternalLink,
     IconCopy,
     IconLink,
+    IconBell,
   } from "@tabler/icons-svelte";
   import { palette } from "#lib/palette/palette.svelte.ts";
 
@@ -312,11 +313,41 @@
   </button>
   {/if}
   {/if}
+  {#if hasTabs || merged}
+    {#if !hasTabs}
+      <div data-tauri-drag-region class="flex-1 h-full" aria-hidden="true"></div>
+    {/if}
+    <button
+      class={[
+        "relative aspect-square h-full transition-all cursor-pointer flex items-center justify-center rounded-xl active:scale-90 border-2 shrink-0",
+        popupManager.centerOpen
+          ? "bg-primary/15 text-primary border-primary/40"
+          : "text-content-2 hover:text-content-1 bg-overlay/5 hover:bg-overlay/30 border-content-1/10",
+      ]}
+      onclick={() => popupManager.toggleCenter()}
+      aria-label="Notifications"
+      title="Notifications"
+    >
+      <IconBell size={20} />
+      {#if popupManager.unreadPermanentCount > 0}
+        <span
+          class={[
+            "absolute -top-1 -right-1 min-w-4.5 h-4.5 px-1 rounded-full text-[10px] font-bold grid place-items-center tabular-nums",
+            popupManager.hasUnreadDestructive
+              ? "bg-destructive text-destructive-content"
+              : "bg-warning text-warning-content",
+          ]}
+        >
+          {popupManager.unreadPermanentCount > 9 ? "9+" : popupManager.unreadPermanentCount}
+        </span>
+      {/if}
+    </button>
+  {/if}
   {#if merged}
     <!-- Always-free strip to grab the window, even when tabs fill the bar. -->
     <div
       data-tauri-drag-region
-      class={["h-full shrink-0", hasTabs ? "w-14" : "flex-1"]}
+      class="h-full shrink-0 w-14"
       aria-hidden="true"
     ></div>
     <WindowControls />

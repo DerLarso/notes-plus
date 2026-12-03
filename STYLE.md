@@ -68,6 +68,10 @@ for a destructive hover. Borders are `border-content-1/10`; a stronger
   (forms, see `Switch.svelte`), and `pointer-events-none` where needed.
 - Results of an action: a toast via `popupManager.add({ type, message })`.
   Errors from Rust arrive as dialogs (`show_error`). Never `alert()`.
+- A toast may offer one follow-up as `action: { label, onClick }` ("Reveal
+  in folder"), drawn as a small primary-tinted button
+  (`h-8 px-2.5 rounded-lg bg-primary/15 text-primary text-xs font-semibold`).
+  Every toast also lands in the notification centre (bell in the tab bar).
 
 ## Components and class sets
 

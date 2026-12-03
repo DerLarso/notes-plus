@@ -58,7 +58,8 @@ pub struct ExportedFile {
 
 /// Asks for a folder, then writes every file into it. Existing files are
 /// never overwritten: a clash gets " (2)", " (3)", ... appended. Returns the
-/// folder, or `None` if cancelled or nothing could be written.
+/// path of the first file written, or `None` if cancelled or nothing could
+/// be written.
 #[tauri::command]
 #[specta::specta]
 pub async fn export_files(app: tauri::AppHandle, files: Vec<ExportedFile>) -> Option<String> {
@@ -66,7 +67,9 @@ pub async fn export_files(app: tauri::AppHandle, files: Vec<ExportedFile>) -> Op
         let folder = app.dialog().file().blocking_pick_folder()?;
         let folder = folder.as_path()?.to_path_buf();
 
-        let mut written = 0;
+        // The first file written, so "Reveal in folder" shows the files
+        // rather than the folder inside its parent.
+        let mut first = None;
         for file in files {
             let bytes = match BASE64.decode(&file.data_base64) {
                 Ok(b) => b,
@@ -78,12 +81,14 @@ pub async fn export_files(app: tauri::AppHandle, files: Vec<ExportedFile>) -> Op
 
             let path = free_path(&folder, &sanitize(&file.name));
             match std::fs::write(&path, bytes) {
-                Ok(_) => written += 1,
+                Ok(_) => {
+                    first.get_or_insert(path);
+                }
                 Err(e) => show_error(format!("Could not write {}: {e}", path.display())),
             }
         }
 
-        (written > 0).then(|| folder.to_string_lossy().into())
+        first.map(|p| p.to_string_lossy().into())
     })
     .await
     .ok()

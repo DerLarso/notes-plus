@@ -1,4 +1,5 @@
 import { lassoManager } from "#lib/editor/state/lassoManager.svelte.ts";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { contentManager } from "#lib/state/contentManager.svelte.ts";
 import { popupManager } from "#lib/state/popupManager.svelte.ts";
 import { settingsStore } from "#lib/state/settingsStore.svelte.ts";
@@ -356,11 +357,25 @@ export function copySelectionImage() {
   return copyExport({ mode: "selection", pages: "current", format: dark ? "png" : "jpg", scale: 2, paper: dark });
 }
 
+/** `path` is the (first) file written; several files are named by their folder. */
 function done(path: string | null, count = 1) {
   if (path)
     popupManager.add({
       type: "success",
-      message: count > 1 ? `Exported ${count} files to ${path}` : `Exported to ${path}`,
+      message:
+        count > 1
+          ? `Exported ${count} files to ${path.replace(/[\\/][^\\/]*$/, "")}`
+          : `Exported to ${path}`,
+      action: {
+        label: "Reveal in folder",
+        onClick: async () => {
+          try {
+            await revealItemInDir(path);
+          } catch (e) {
+            popupManager.add({ type: "destructive", message: `Could not open the folder: ${e}` });
+          }
+        },
+      },
     });
   return !!path;
 }
