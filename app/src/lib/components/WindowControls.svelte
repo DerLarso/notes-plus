@@ -22,11 +22,12 @@
     return () => unlisten?.();
   });
 
+  // As tall as the tab bar's other buttons, so the bar reads as one row.
   const btn =
-    "w-12 h-full grid place-items-center text-content-2 hover:text-content-1 transition-colors";
+    "w-11 h-full grid place-items-center rounded-xl text-content-2 hover:text-content-1 active:scale-90 transition-all";
 </script>
 
-<div class="flex flex-row h-full shrink-0 -my-2 -mr-2" role="group" aria-label="Window">
+<div class="flex flex-row gap-1 h-full shrink-0" role="group" aria-label="Window">
   <button class="{btn} hover:bg-overlay/30" onclick={() => win.minimize()} aria-label="Minimise" title="Minimise">
     <IconMinus size={18} />
   </button>

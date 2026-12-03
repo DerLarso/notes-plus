@@ -313,10 +313,8 @@
   </button>
   {/if}
   {/if}
-  {#if hasTabs || merged}
-    {#if !hasTabs}
-      <div data-tauri-drag-region class="flex-1 h-full" aria-hidden="true"></div>
-    {/if}
+  <!-- With no tabs the bell lives in the dashboard sidebar instead (slots/builtin.ts). -->
+  {#if hasTabs}
     <button
       class={[
         "relative aspect-square h-full transition-all cursor-pointer flex items-center justify-center rounded-xl active:scale-90 border-2 shrink-0",
@@ -347,7 +345,7 @@
     <!-- Always-free strip to grab the window, even when tabs fill the bar. -->
     <div
       data-tauri-drag-region
-      class="h-full shrink-0 w-14"
+      class={["h-full shrink-0", hasTabs ? "w-14" : "flex-1"]}
       aria-hidden="true"
     ></div>
     <WindowControls />

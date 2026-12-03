@@ -108,6 +108,12 @@ A popover from a bar: `rounded-xl bg-base-1/85 backdrop-blur-md shadow-lg border
 **Dashboard section**: `flex flex-col gap-4 p-4 rounded-xl bg-base-2`,
 header `text-xl font-semibold` with a Tabler icon.
 
+**Tab bar** (`Tabs.svelte`, also the title bar): `h-14 py-2`, so every
+button in it, the window controls included, is 40 px tall; square icon
+buttons are `aspect-square h-full rounded-xl border-2 border-content-1/10
+bg-overlay/5`. Nothing floats alone in it: with no tabs open, items move
+to the dashboard sidebar (the notification bell does).
+
 **Banner** (update available, external notebook): full-width strip,
 `shrink-0 flex items-center gap-3 px-3 py-1.5 bg-info/15 border-b border-info/30 text-sm`,
 an icon, one sentence, and its action as `h-8 px-3 rounded-lg font-semibold text-info hover:bg-info/20`.
