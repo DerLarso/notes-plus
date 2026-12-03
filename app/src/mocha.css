@@ -1,5 +1,6 @@
 @layer base {
   :root {
+    color-scheme: dark;
     /* Mapped from Catppuccin Mocha Palette */
     --primary: hsl(267deg, 84%, 81%); /* Mauve */
     --accent: hsl(10deg, 56%, 91%); /* Rosewater */
