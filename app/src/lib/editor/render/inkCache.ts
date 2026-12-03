@@ -31,6 +31,8 @@ export interface InkLook {
   skip: ReadonlySet<string>;
   /** Changes whenever the same ids would draw differently (paper colour, a loaded image or font). */
   style: string;
+  /** Whether the paper shown behind this ink is dark (selects screen vs multiply for highlighters). */
+  darkPaper?: boolean;
 }
 
 export interface Placement {
@@ -70,7 +72,7 @@ export class InkCache {
     at: Placement,
     assets: Assets,
     ink: InkColor,
-    opts: { area?: ContentBounds; sharp: boolean },
+    opts: { area?: ContentBounds; sharp: boolean; transform?: (ctx: CanvasRenderingContext2D) => void },
   ): boolean {
     const old = this.#look;
     const sameLook =
@@ -98,7 +100,7 @@ export class InkCache {
       this.#render(blocks, look, view, assets, ink);
     }
 
-    this.#blit(target, at);
+    this.blit(target, at, opts.transform);
     return scaled;
   }
 
@@ -158,7 +160,7 @@ export class InkCache {
       ctx.rect(look.clip.min.x, look.clip.min.y, look.clip.width, look.clip.height);
       ctx.clip();
     }
-    drawBlocks(ctx, blocks, assets, area ?? region, look.skip, ink);
+    drawBlocks(ctx, blocks, assets, area ?? region, look.skip, ink, !!look.darkPaper);
     ctx.restore();
   }
 
@@ -189,23 +191,26 @@ export class InkCache {
     this.#ctx.setTransform(s, 0, 0, s, -region.min.x * s, -region.min.y * s);
   }
 
-  /** Copies the bitmap onto the layer canvas at the current view. */
-  #blit(target: CanvasRenderingContext2D, at: Placement) {
+  /** Copies the bitmap onto the layer canvas at the current view, with an optional device-pixel transform. */
+  blit(target: CanvasRenderingContext2D, at: Placement, transform?: (ctx: CanvasRenderingContext2D) => void) {
     target.resetTransform();
     target.clearRect(0, 0, target.canvas.width, target.canvas.height);
     const region = this.#region;
     const look = this.#look;
     if (!region || !look) return;
+    target.save();
+    if (transform) transform(target);
     const s = at.zoom * at.dpr;
     const x = (at.originX * at.dpr) + region.min.x * s;
     const y = (at.originY * at.dpr) + region.min.y * s;
-    if (at.zoom === look.zoom && at.dpr === look.dpr) {
+    if (!transform && at.zoom === look.zoom && at.dpr === look.dpr) {
       // Unscaled: on whole pixels, so ink stays crisp while panning.
       target.drawImage(this.canvas, Math.round(x), Math.round(y));
     } else {
       target.imageSmoothingQuality = "medium";
       target.drawImage(this.canvas, x, y, region.width * s, region.height * s);
     }
+    target.restore();
   }
 }
 

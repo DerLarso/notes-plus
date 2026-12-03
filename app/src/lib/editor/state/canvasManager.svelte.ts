@@ -32,7 +32,7 @@ import {
 } from "../tools/registry";
 import { erase, untouched } from "../tools/erase";
 import { centerLine } from "../svg";
-import { adaptInk, displayPaper, type PaperColors } from "../inkColor";
+import { adaptInk, displayPaper, isDarkPaper, type PaperColors } from "../inkColor";
 import { dragTransform, recognizeShape, shapePoints, snapLineEnd, type Shape } from "../shapes";
 import { figureShapes, type Figure } from "../figures";
 import { along, pointOn, type EdgeLine } from "../ruler";
@@ -301,7 +301,7 @@ class CanvasManager {
     const ink = (c: string) => adaptInk(c, paper);
     const zoom = contentManager.zoom;
     // On a fixed page, ink past the edge is kept but not shown, like paper.
-    const look: InkLook = { zoom, dpr: this.dpr, clip, skip, style: `${paper}|${inkGeneration()}` };
+    const look: InkLook = { zoom, dpr: this.dpr, clip, skip, style: `${paper}|${inkGeneration()}`, darkPaper: isDarkPaper(paper) };
     const at = {
       originX: this.width / 2 + contentManager.panX * zoom,
       originY: this.height / 2 + contentManager.panY * zoom,
@@ -342,7 +342,8 @@ class CanvasManager {
         e.map((s) => s.block),
       );
       const selLook = { ...look, clip: null, skip: this.#hiddenSet() };
-      if (this.#selectionCache.paint(sel, selected, selLook, view, at, assets, ink, { sharp })) scaled = true;
+      const transform = this.#selectionScaleTransform();
+      if (this.#selectionCache.paint(sel, selected, selLook, view, at, assets, ink, { sharp, transform })) scaled = true;
     }
     // Shown scaled while the zoom changes: drawn sharp once it rests.
     if (scaled) {
@@ -352,6 +353,34 @@ class CanvasManager {
         requestRedraw();
       }, ZOOM_SETTLE_MS);
     }
+  }
+
+  /** Device-pixel transform for the live handle-scaling preview, avoiding CSS scale on the full-screen canvas. */
+  #selectionScaleTransform(): ((ctx: CanvasRenderingContext2D) => void) | undefined {
+    const s = lassoManager.scaling;
+    if (!s) return undefined;
+    const a = this.translateToAbsolute(s.anchor);
+    const ax = a.x * this.dpr;
+    const ay = a.y * this.dpr;
+    return (ctx) => {
+      ctx.translate(ax, ay);
+      ctx.scale(s.sx, s.sy);
+      ctx.translate(-ax, -ay);
+    };
+  }
+
+  /** Fast-path blit of the selection cache during handle scaling (no layer redraw). */
+  paintSelectionPreview() {
+    const sel = this.selectionCtx;
+    if (!sel || !lassoManager.selection) return;
+    const zoom = contentManager.zoom;
+    const at = {
+      originX: this.width / 2 + contentManager.panX * zoom,
+      originY: this.height / 2 + contentManager.panY * zoom,
+      zoom,
+      dpr: this.dpr,
+    };
+    this.#selectionCache.blit(sel, at, this.#selectionScaleTransform());
   }
 
   /** Sets up a canvas to draw in content coordinates at the current view. */

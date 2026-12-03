@@ -27,6 +27,7 @@ export function drawBlock(
   b: Block,
   assets: Assets,
   ink: InkColor = asIs,
+  darkPaper = false,
 ) {
   switch (b.type) {
     case "Stroke": {
@@ -37,10 +38,13 @@ export function drawBlock(
         ctx.fillStyle = ink(fill.color);
         ctx.fill(fillPath(b), "nonzero");
       }
+      const highlight = b.opacity < 1;
+      if (highlight) ctx.globalCompositeOperation = darkPaper ? "screen" : "multiply";
       ctx.globalAlpha = b.opacity;
       ctx.fillStyle = ink(b.color);
       ctx.fill(strokePath(b));
       ctx.globalAlpha = 1;
+      if (highlight) ctx.globalCompositeOperation = "source-over";
       return;
     }
     case "Text": {
@@ -113,12 +117,52 @@ export function drawBlocks(
   view?: ContentBounds,
   skip?: ReadonlySet<string>,
   ink?: InkColor,
+  darkPaper = false,
 ) {
   for (const b of blocks) {
     if (skip?.has(b.id)) continue;
     if (view && !blockVisibleIn(b, view)) continue;
-    drawBlock(ctx, b, assets, ink);
+    drawBlock(ctx, b, assets, ink, darkPaper);
   }
+}
+
+/** A highlighter stroke: drawn with a multiply (screen on dark paper) blend. */
+export const isHighlight = (b: Block) => b.type === "Stroke" && b.opacity < 1;
+
+let scratch: HTMLCanvasElement | undefined;
+
+/**
+ * Draws one layer's blocks the way the editor shows them. There every layer
+ * is a canvas of its own, so a highlighter blends only with ink of its own
+ * layer, never with the paper, a PDF page or other layers. On one shared
+ * canvas (export, thumbnails, presenter) a layer with highlighters is
+ * therefore drawn apart first and then copied on.
+ */
+export function drawLayer(
+  ctx: CanvasRenderingContext2D,
+  blocks: Block[],
+  assets: Assets,
+  ink?: InkColor,
+  darkPaper = false,
+) {
+  if (!blocks.some(isHighlight)) return drawBlocks(ctx, blocks, assets, undefined, undefined, ink, darkPaper);
+
+  const { width, height } = ctx.canvas;
+  scratch ??= document.createElement("canvas");
+  if (scratch.width !== width) scratch.width = width;
+  if (scratch.height !== height) scratch.height = height;
+  const s = scratch.getContext("2d")!;
+  s.resetTransform();
+  s.clearRect(0, 0, width, height);
+  s.setTransform(ctx.getTransform());
+  drawBlocks(s, blocks, assets, undefined, undefined, ink, darkPaper);
+
+  ctx.save();
+  ctx.resetTransform();
+  ctx.drawImage(scratch, 0, 0);
+  ctx.restore();
+  // Large exports would otherwise keep a second canvas of their size alive.
+  if (width * height > 4096 * 4096) scratch = undefined;
 }
 
 /** Fills the solid paper colour and optional page date inside `area`. */

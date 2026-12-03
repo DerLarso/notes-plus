@@ -32,7 +32,8 @@
 
   const view = $derived(canvasManager.viewBounds());
 
-  /** CSS preview of a selection being moved or scaled (it is committed on release). */
+  /** CSS preview of a selection being moved or rotated/pinched (handle scaling
+   *  is blitted on the selection canvas directly to avoid GPU compositor stretch). */
   const selectionTransform = $derived.by(() => {
     const g = lassoManager.gesture;
     if (g) {
@@ -40,11 +41,7 @@
       const t = canvasManager.translateToAbsolute(g.to);
       return `transform-origin: 0 0; transform: translate(${t.x}px, ${t.y}px) rotate(${g.angle}rad) scale(${g.scale}) translate(${-f.x}px, ${-f.y}px);`;
     }
-    const s = lassoManager.scaling;
-    if (s) {
-      const a = canvasManager.translateToAbsolute(s.anchor);
-      return `transform-origin: ${a.x}px ${a.y}px; transform: scale(${s.sx}, ${s.sy});`;
-    }
+    if (lassoManager.scaling) return "";
     const z = contentManager.zoom;
     return `transform: translate(${lassoManager.dragOffsetX * z}px, ${lassoManager.dragOffsetY * z}px);`;
   });
@@ -73,6 +70,13 @@
   // frame loop for a repaint whenever any of it changes.
   $effect(() => {
     canvasManager.watch();
+  });
+
+  // Live handle-scaling preview: blit the cached selection bitmap directly on
+  // the selection canvas instead of CSS-scaling the full-viewport element.
+  $effect(() => {
+    void lassoManager.scaling;
+    untrack(() => canvasManager.paintSelectionPreview());
   });
 
   // Fit the page into view when switching pages, and when opening a note
@@ -222,6 +226,7 @@
       <path
         d={laserManager.pathFor(s, 6 / contentManager.zoom)}
         class="fill-destructive"
+        clip-path={clip ? "url(#page-clip)" : undefined}
         style="opacity: {s.opacity}; filter: drop-shadow(0 0 4px var(--destructive));"
       />
     {/each}

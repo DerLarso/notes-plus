@@ -3,8 +3,8 @@ import type { NoteData, Page } from "#lib/tauri/bindings.ts";
 import { boundsFromRect, padBounds, type ContentBounds } from "#lib/util/canvasBounds.ts";
 import { contentBounds, endlessBounds, endlessMinHeight, isEndless, pageRect } from "../pageFormats";
 import { hasPatternLayer, hasPdfLayer, isPatternLayer, isPdfLayer } from "../layers";
-import { drawBlocks, drawPaperBase, drawPaperPattern, drawPaperPdf, type Assets } from "./draw";
-import { adaptInk } from "../inkColor";
+import { drawLayer, drawPaperBase, drawPaperPattern, drawPaperPdf, type Assets } from "./draw";
+import { adaptInk, isDarkPaper } from "../inkColor";
 import { loadImage } from "./images";
 import { pageDateLabel } from "../pageDate";
 import { settingsStore } from "#lib/state/settingsStore.svelte.ts";
@@ -105,6 +105,7 @@ export async function renderArea(
   }
 
   const ink = (c: string) => adaptInk(c, page.background_color);
+  const darkPaper = isDarkPaper(page.background_color);
   for (const l of page.layers) {
     if (!l.visible) continue;
     if (isPdfLayer(l)) {
@@ -115,7 +116,7 @@ export async function renderArea(
       if (paper && paperArea) drawPaperPattern(ctx, page, paperArea, zoom);
       continue;
     }
-    drawBlocks(ctx, only ? l.blocks.filter((b) => only.has(b.id)) : l.blocks, assets, undefined, undefined, ink);
+    drawLayer(ctx, only ? l.blocks.filter((b) => only.has(b.id)) : l.blocks, assets, ink, darkPaper);
   }
 
   return canvas;

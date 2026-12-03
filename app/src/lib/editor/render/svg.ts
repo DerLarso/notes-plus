@@ -8,8 +8,8 @@ import { endlessMinHeight, isEndless, pageRect } from "../pageFormats";
 import { dotCopies, lineCopies, paperGuides, paperLabels, paperTile } from "../paper";
 import { strokeToPath } from "../svg";
 import { layoutText, TEXT_FONT_FAMILY, TEXT_LINE_HEIGHT } from "../text";
-import type { Assets, InkColor } from "./draw";
-import { adaptInk } from "../inkColor";
+import { isHighlight, type Assets, type InkColor } from "./draw";
+import { adaptInk, isDarkPaper } from "../inkColor";
 import { fillPathData, strokeFill } from "../fills";
 
 /*
@@ -38,15 +38,16 @@ const esc = (s: string) =>
 
 const n = (v: number) => +v.toFixed(2);
 
-function blockSvg(b: Block, assets: Assets, ink: InkColor): string {
+function blockSvg(b: Block, assets: Assets, ink: InkColor, darkPaper = false): string {
   switch (b.type) {
     case "Stroke": {
       const opacity = b.opacity < 1 ? ` fill-opacity="${b.opacity}"` : "";
+      const blend = b.opacity < 1 ? ` style="mix-blend-mode:${darkPaper ? "screen" : "multiply"}"` : "";
       const f = strokeFill(b);
       const area = f
         ? `<path d="${fillPathData(b.points)}" fill="${esc(ink(f.color))}"${f.opacity < 1 ? ` fill-opacity="${n(f.opacity)}"` : ""}/>`
         : "";
-      return `${area}<path d="${strokeToPath(b)}" fill="${esc(ink(b.color))}"${opacity}/>`;
+      return `${area}<path d="${strokeToPath(b)}" fill="${esc(ink(b.color))}"${opacity}${blend}/>`;
     }
     case "Text": {
       const lh = b.font_size * TEXT_LINE_HEIGHT;
@@ -177,15 +178,16 @@ export function areaToSvg(
       : "";
 
   const ink = (c: string) => adaptInk(c, page.background_color);
+  const darkPaper = isDarkPaper(page.background_color);
   const layers = page.layers
     .filter((l) => l.visible)
     .map((l) => {
       if (isPdfLayer(l)) return paper && paperArea ? paperPdfSvg(page, assets) : "";
       if (isPatternLayer(l)) return paper && paperArea ? paperPatternSvg(page, paperArea) : "";
-      return l.blocks
-        .filter((b) => !only || only.has(b.id))
-        .map((b) => blockSvg(b, assets, ink))
-        .join("");
+      const blocks = l.blocks.filter((b) => !only || only.has(b.id));
+      const body = blocks.map((b) => blockSvg(b, assets, ink, darkPaper)).join("");
+      // Highlighters blend only within their layer, as in the editor (`drawLayer`).
+      return blocks.some(isHighlight) ? `<g style="isolation:isolate">${body}</g>` : body;
     })
     .join("");
 
