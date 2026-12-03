@@ -23,6 +23,7 @@ export function usePresenterSync() {
       mode: presenter.mode,
       blank: presenter.blank,
       pageDates: settingsStore.store.page_dates,
+      spotlight: presenter.spotlight,
     });
   });
 

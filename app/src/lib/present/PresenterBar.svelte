@@ -1,5 +1,7 @@
 <script lang="ts">
   import {
+    IconBulb,
+    IconClock,
     IconEyeOff,
     IconFocusCentered,
     IconPlayerStop,
@@ -11,12 +13,21 @@
   /*
    * Shown in the editor while presenting, so it is always obvious that
    * people are watching, with the controls a presenter reaches for:
-   * what the audience sees (Fit/Follow), Freeze, Blank, Stop.
+   * timer, Fit/Follow, Spotlight, Freeze, Blank, Stop.
    */
   const btn = (on: boolean) =>
     `w-10 h-10 rounded-xl grid place-items-center transition-all active:scale-95 ${
       on ? "bg-primary text-base-1" : "text-content-2 hover:bg-overlay/30 hover:text-content-1"
     }`;
+
+  const timerText = $derived.by(() => {
+    const s = presenter.elapsed;
+    const hrs = Math.floor(s / 3600);
+    const mins = Math.floor((s % 3600) / 60);
+    const secs = s % 60;
+    const pad = (v: number) => String(v).padStart(2, "0");
+    return hrs > 0 ? `${hrs}:${pad(mins)}:${pad(secs)}` : `${pad(mins)}:${pad(secs)}`;
+  });
 </script>
 
 {#if presenter.active}
@@ -32,6 +43,25 @@
       {presenter.blank ? "Blank" : presenter.frozen ? "Frozen" : "Live"}
       <span class="text-content-3 font-normal max-w-28 truncate" title={presenter.display}>{presenter.display}</span>
     </span>
+    <button
+      class={[
+        "h-10 px-2.5 rounded-xl flex flex-row items-center gap-1.5 text-sm font-semibold tabular-nums transition-all active:scale-95",
+        presenter.timerPaused
+          ? "text-warning bg-warning/15"
+          : "text-content-2 hover:bg-overlay/30 hover:text-content-1",
+      ]}
+      onclick={() => presenter.toggleTimer()}
+      ondblclick={() => presenter.resetTimer()}
+      oncontextmenu={(e) => {
+        e.preventDefault();
+        presenter.resetTimer();
+      }}
+      title="Presentation timer: click to pause/resume, right-click or double-click to reset"
+      aria-label="Presentation timer {timerText}{presenter.timerPaused ? ' (paused)' : ''}"
+    >
+      <IconClock size={16} />
+      <span>{timerText}</span>
+    </button>
     <button
       class={btn(presenter.mode === "fit")}
       onclick={() => (presenter.mode = "fit")}
@@ -49,6 +79,15 @@
       aria-pressed={presenter.mode === "follow"}
     >
       <IconViewfinder size={18} />
+    </button>
+    <button
+      class={btn(presenter.spotlight)}
+      onclick={() => (presenter.spotlight = !presenter.spotlight)}
+      title="Spotlight: dim the audience view except around the laser pointer"
+      aria-label="Spotlight"
+      aria-pressed={presenter.spotlight}
+    >
+      <IconBulb size={18} />
     </button>
     <button
       class={btn(presenter.frozen)}

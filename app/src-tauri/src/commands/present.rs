@@ -1,8 +1,42 @@
+use std::sync::Mutex;
+
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri_specta::Event;
 
-use crate::{commands::load_settings, util::dialog::show_error};
+use crate::{commands::load_settings, events::PresentEnded, util::dialog::show_error};
+
+/// Label of the editor window presenting, the one that streams to the
+/// audience window. With several editor windows, only one may.
+static PRESENTER: Mutex<Option<String>> = Mutex::new(None);
+
+fn set_presenter(app: &AppHandle, label: Option<&str>) {
+    let previous = {
+        let mut p = PRESENTER.lock().unwrap_or_else(|e| e.into_inner());
+        std::mem::replace(&mut *p, label.map(str::to_string))
+    };
+    // A window taking over: the one before stops streaming.
+    if let Some(prev) = previous
+        && Some(prev.as_str()) != label
+    {
+        PresentEnded.emit_to(app, prev.as_str()).ok();
+    }
+}
+
+/// The window being presented from was closed: so is the audience window,
+/// which would otherwise show a frozen page nobody can end.
+pub fn presenter_closed(app: &AppHandle, label: &str) {
+    let was = {
+        let mut p = PRESENTER.lock().unwrap_or_else(|e| e.into_inner());
+        if p.as_deref() == Some(label) { p.take() } else { None }
+    };
+    if was.is_some()
+        && let Some(w) = app.get_webview_window(AUDIENCE)
+    {
+        let _ = w.close();
+    }
+}
 
 /// Label of the presenter-mode audience window. The frontend checks it to
 /// render only the audience view in that window.
@@ -29,16 +63,18 @@ pub struct Presenting {
 /// that the command is blocking), which also leaves the app unable to close.
 #[tauri::command]
 #[specta::specta]
-pub async fn start_presenting(app: AppHandle) -> Option<Presenting> {
+pub async fn start_presenting(app: AppHandle, window: WebviewWindow) -> Option<Presenting> {
     if let Some(existing) = app.get_webview_window(AUDIENCE) {
         let _ = existing.set_focus();
+        set_presenter(&app, Some(window.label()));
         return Some(Presenting {
             second_display: existing.is_fullscreen().unwrap_or(false),
             display: "Audience window".into(),
         });
     }
 
-    let main = app.get_webview_window("main")?;
+    // Placed relative to the window presenting, which need not be "main".
+    let main = window;
     let here = main.current_monitor().ok().flatten();
     let other = main.available_monitors().ok().and_then(|monitors| {
         monitors
@@ -91,6 +127,7 @@ pub async fn start_presenting(app: AppHandle) -> Option<Presenting> {
 
     match builder.build() {
         Ok(_) => {
+            set_presenter(&app, Some(main.label()));
             if !presenting.second_display {
                 // A new window opens on top even without focus, and focusing
                 // the editor does nothing as it already has focus. Pinning it
@@ -110,6 +147,7 @@ pub async fn start_presenting(app: AppHandle) -> Option<Presenting> {
 #[tauri::command]
 #[specta::specta]
 pub fn stop_presenting(app: AppHandle) {
+    set_presenter(&app, None);
     if let Some(w) = app.get_webview_window(AUDIENCE) {
         let _ = w.close();
     }

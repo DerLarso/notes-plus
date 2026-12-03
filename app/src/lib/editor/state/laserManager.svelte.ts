@@ -1,3 +1,5 @@
+import { untrack } from "svelte";
+import { contentManager } from "#lib/state/contentManager.svelte.ts";
 import type { Point } from "#lib/tauri/bindings.ts";
 import type { LaserStroke } from "#lib/present/protocol.ts";
 import { inputToPath } from "../svg";
@@ -22,6 +24,27 @@ class LaserManager {
   #current?: LaserStroke;
   #frame = 0;
   #pathCache = new Map<string, { len: number; width: number; d: string }>();
+
+  constructor() {
+    let lastPageId: string | undefined;
+    $effect.root(() => {
+      $effect(() => {
+        const pageId = contentManager.page?.id;
+        if (pageId === lastPageId) return;
+        lastPageId = pageId;
+        untrack(() => this.clear());
+      });
+    });
+  }
+
+  clear() {
+    cancelAnimationFrame(this.#frame);
+    this.#frame = 0;
+    this.#current = undefined;
+    this.#lastEnd = undefined;
+    if (this.strokes.length) this.strokes = [];
+    this.#pathCache.clear();
+  }
 
   begin(p: Point) {
     cancelAnimationFrame(this.#frame);
