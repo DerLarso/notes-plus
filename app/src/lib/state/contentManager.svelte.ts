@@ -1,4 +1,5 @@
 import { sessionAssets } from "#lib/editor/assets.ts";
+import { applyPagePdfCrop } from "#lib/editor/crop.ts";
 import {
   firstContentLayerIndex,
   isContentLayer,
@@ -9,7 +10,7 @@ import { startSection } from "#lib/editor/sections.ts";
 import { mergePages } from "#lib/editor/movePage.ts";
 import { resizePage } from "#lib/editor/resizePage.ts";
 import { spacingRange } from "#lib/editor/paper.ts";
-import { commands, type ExportRegion, type Layer, type Page } from "#lib/tauri/bindings.ts";
+import { commands, type CropRect, type ExportRegion, type Layer, type Page } from "#lib/tauri/bindings.ts";
 import { defaultsStore } from "./defaultsStore.svelte";
 import { settingsStore } from "./settingsStore.svelte";
 import { tabManager } from "./tabManager.svelte";
@@ -266,6 +267,14 @@ class ContentManager {
     if (!this.pages[i]) return;
     tabManager.transact(label, () => {
       this.pages = this.pages.map((p, j) => (j === i ? { ...p, regions } : p));
+    });
+  }
+
+  /** Applies (or resets) a non-destructive crop on page `i`'s PDF background. */
+  public cropPagePdf(i: number, crop: CropRect | null) {
+    if (!this.pages[i]?.background_asset) return;
+    tabManager.transact(crop ? "Crop PDF page" : "Reset PDF crop", () => {
+      this.pages = this.pages.map((p, j) => (j === i ? applyPagePdfCrop(p, crop) : p));
     });
   }
 

@@ -15,12 +15,15 @@
   import type { BackgroundPattern } from "#lib/tauri/bindings.ts";
   import {
     IconCopy,
+    IconCrop,
     IconInfinity,
     IconRectangle,
     IconRectangleVertical,
+    IconRotate,
     IconStack2,
     IconTrash,
   } from "@tabler/icons-svelte";
+  import { cropDialog } from "#lib/editor/state/cropDialog.svelte.ts";
   import DatePicker from "./DatePicker.svelte";
   import Input from "./Input.svelte";
   import Overlay from "./Overlay.svelte";
@@ -328,6 +331,44 @@
             </button>
           </div>
         {/if}
+      </section>
+    {/if}
+
+    {#if page.background_asset && page.width > 0 && page.height > 0}
+      {@const bgAsset = page.background_asset}
+      <section class="flex flex-col gap-2">
+        <h2 class="font-semibold text-content-2">PDF background</h2>
+        <div class="flex flex-row flex-wrap gap-2">
+          <button
+            class="{chip(false)} flex-row gap-2 h-11 px-4"
+            onclick={() => {
+              const src = contentManager.assets(bgAsset);
+              if (!src) return;
+              cropDialog.open({
+                title: "Crop PDF page",
+                src,
+                initial: page.background_crop ?? null,
+                onApply: (next) => {
+                  contentManager.cropPagePdf(pageIndex, next);
+                  if (pageIndex === contentManager.currentPage) canvasManager.fitPage();
+                },
+              });
+            }}
+          >
+            <IconCrop size={18} /> Crop PDF page…
+          </button>
+          {#if page.background_crop}
+            <button
+              class="{chip(false)} flex-row gap-2 h-11 px-4"
+              onclick={() => {
+                contentManager.cropPagePdf(pageIndex, null);
+                if (pageIndex === contentManager.currentPage) canvasManager.fitPage();
+              }}
+            >
+              <IconRotate size={18} /> Reset crop
+            </button>
+          {/if}
+        </div>
       </section>
     {/if}
 
