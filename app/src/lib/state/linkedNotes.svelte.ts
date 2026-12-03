@@ -243,7 +243,7 @@ function applyChange(tab: Tab, msg: ChangeMessage) {
     tab.history.rebaseGesture(msg.layers, !!msg.pages);
     canvasManager.cleanCache();
   }
-  note.meta.edited_at = new Date().toISOString();
+  note.meta.edited_at = Math.floor(Date.now() / 1000).toString();
 }
 
 function findLayer(pages: Page[], pageId: string, layerId: string): Layer | undefined {
