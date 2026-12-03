@@ -29,3 +29,45 @@ describe("blockInPolygon for boxes", () => {
     expect(blockInPolygon(image, loop(400, -50, 100, 100), "contain")).toBe(false);
   });
 });
+
+const thickStroke: Block = {
+  type: "Stroke",
+  id: "blocks-thick-stroke",
+  color: "#000000",
+  thickness: 40,
+  opacity: 1,
+  points: [
+    { x: 0, y: 100, pressure: 0.5 },
+    { x: 200, y: 100, pressure: 0.5 },
+  ],
+};
+
+const dotStroke: Block = {
+  type: "Stroke",
+  id: "blocks-dot-stroke",
+  color: "#000000",
+  thickness: 40,
+  opacity: 1,
+  points: [{ x: 100, y: 100, pressure: 0.5 }],
+};
+
+describe("blockInPolygon for strokes", () => {
+  it("touch: selects when the loop touches the stroke edge without crossing the centreline", () => {
+    // Stroke covers y in [80, 120]; loop sits in y in [60, 88] (touches top 8px of stroke, 12px away from centre)
+    expect(blockInPolygon(thickStroke, loop(50, 60, 40, 28))).toBe(true);
+  });
+
+  it("touch: selects a small loop wholly inside a thick stroke", () => {
+    expect(blockInPolygon(thickStroke, loop(80, 105, 10, 10))).toBe(true);
+  });
+
+  it("touch: does not select when the loop stays outside the stroke edge", () => {
+    // Stroke top edge is at y = 80; loop bottom is at y = 75
+    expect(blockInPolygon(thickStroke, loop(50, 40, 40, 35))).toBe(false);
+  });
+
+  it("touch: selects a single-point dot stroke by its radius", () => {
+    expect(blockInPolygon(dotStroke, loop(115, 95, 20, 10))).toBe(true);
+    expect(blockInPolygon(dotStroke, loop(125, 95, 20, 10))).toBe(false);
+  });
+});

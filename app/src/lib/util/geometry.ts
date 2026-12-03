@@ -48,6 +48,61 @@ export function edgesNear(polygon: Point2D[], r: { min: Point2D; max: Point2D })
   return out;
 }
 
+/** Squared distance from point `p` to segment `ab`. */
+export function pointToSegmentDistSq(p: Point2D, a: Point2D, b: Point2D): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq === 0) return (p.x - a.x) ** 2 + (p.y - a.y) ** 2;
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / lenSq));
+  const px = a.x + t * dx;
+  const py = a.y + t * dy;
+  return (p.x - px) ** 2 + (p.y - py) ** 2;
+}
+
+/** Whether segments `ab` and `cd` come within `radius` of each other (touching/crossing counts). */
+export function segmentsWithin(a: Point2D, b: Point2D, c: Point2D, d: Point2D, radius: number): boolean {
+  if (segmentsIntersect(a, b, c, d)) return true;
+  if (radius <= 0) return false;
+  const rSq = radius * radius;
+  return (
+    pointToSegmentDistSq(a, c, d) <= rSq ||
+    pointToSegmentDistSq(b, c, d) <= rSq ||
+    pointToSegmentDistSq(c, a, b) <= rSq ||
+    pointToSegmentDistSq(d, a, b) <= rSq
+  );
+}
+
+/** Whether any point or segment of `line` comes within `radius` of any segment in `segments`. */
+export function polylineNearSegments(line: Point2D[], segments: Segment[], radius: number): boolean {
+  if (line.length === 0 || segments.length === 0) return false;
+  const r = Math.max(0, radius);
+  const rSq = r * r;
+  if (line.length === 1) {
+    const p = line[0];
+    for (const [c, d] of segments) {
+      if (p.x + r < Math.min(c.x, d.x) || p.x - r > Math.max(c.x, d.x)) continue;
+      if (p.y + r < Math.min(c.y, d.y) || p.y - r > Math.max(c.y, d.y)) continue;
+      if (pointToSegmentDistSq(p, c, d) <= rSq) return true;
+    }
+    return false;
+  }
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1];
+    const b = line[i];
+    const minX = Math.min(a.x, b.x) - r;
+    const maxX = Math.max(a.x, b.x) + r;
+    const minY = Math.min(a.y, b.y) - r;
+    const maxY = Math.max(a.y, b.y) + r;
+    for (const [c, d] of segments) {
+      if (maxX < Math.min(c.x, d.x) || minX > Math.max(c.x, d.x)) continue;
+      if (maxY < Math.min(c.y, d.y) || minY > Math.max(c.y, d.y)) continue;
+      if (segmentsWithin(a, b, c, d, r)) return true;
+    }
+  }
+  return false;
+}
+
 /** Whether the polyline crosses or touches any of `segments`. */
 export function polylineCrossesSegments(line: Point2D[], segments: Segment[]): boolean {
   for (let i = 1; i < line.length; i++) {

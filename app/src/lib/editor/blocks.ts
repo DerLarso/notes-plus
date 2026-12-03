@@ -5,7 +5,13 @@ import {
   type ContentBounds,
   type Point2D,
 } from "#lib/util/canvasBounds.ts";
-import { edgesNear, isPointInPolygon, polylineCrossesPolygon, polylineCrossesSegments } from "#lib/util/geometry.ts";
+import {
+  edgesNear,
+  isPointInPolygon,
+  polylineCrossesPolygon,
+  polylineCrossesSegments,
+  polylineNearSegments,
+} from "#lib/util/geometry.ts";
 import { prunePaths } from "./render/strokes";
 import { prunePlain } from "./plain.svelte";
 import { layoutText } from "./text";
@@ -309,7 +315,7 @@ export function blockInPolygon(b: Block, polygon: Point[], mode: LassoMode = "to
       return mode === "contain"
         ? b.points.every(inside) && !polylineCrossesSegments(b.points, near)
         : b.points.some(inside) ||
-            polylineCrossesSegments(b.points, near) ||
+            polylineNearSegments(b.points, near, b.thickness / 2) ||
             (!!b.fill && polygon.length > 0 && isPointInPolygon(polygon[0], b.points));
     }
     case "Text":
