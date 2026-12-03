@@ -7,7 +7,13 @@ use "Import…" in the sidebar or Quick Open.
 The format is undocumented; `FORMAT.md` is a reverse-engineered
 description of it, made from one sample notebook.
 
-## Build and install
+## Install
+
+Each release has a `RedNotes-Plus_<version>_goodnotes-plugin.zip`. Unzip
+it into the plugins folder (Settings → Plugins → "Open plugins folder"),
+then turn the plugin on there and confirm.
+
+## Build
 
 ```bash
 cd plugins/goodnotes
@@ -15,8 +21,7 @@ bun run build   # dist/main.js + dist/manifest.json
 bun test        # set GOODNOTES_SAMPLE=<file.goodnotes> to read a real notebook too
 ```
 
-Copy `dist/` into the plugins folder (Settings → Plugins → "Open plugins
-folder") as `goodnotes/`, then turn it on there.
+To try a local build, copy `dist/` into the plugins folder as `goodnotes/`.
 
 ## What is imported
 

@@ -2,8 +2,8 @@ name: Release
 
 # Pushing a tag such as v0.2.0 creates a draft GitHub release (notes from
 # release-notes-action), builds the installers for Windows (NSIS) and Linux
-# (AppImage, .deb, .rpm) and uploads them to it, to be reviewed and
-# published by hand. The installers are
+# (AppImage, .deb, .rpm), zips the plugins built in this repo, and uploads
+# them to it, to be reviewed and published by hand. The installers are
 # not code-signed yet, so Windows SmartScreen will warn on first run.
 
 on:
@@ -63,6 +63,41 @@ jobs:
             echo "Reusing draft release $id"
           fi
           echo "id=$id" >> "$GITHUB_OUTPUT"
+
+  # The plugins built in this repo, as zips that unzip into the plugins
+  # folder (Settings -> Plugins -> "Open plugins folder"). They stay off
+  # until the user turns them on and confirms, like any other plugin.
+  plugins:
+    name: Plugins
+    needs: draft
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: jdx/mise-action@v5
+
+      - name: Test, build and upload the GoodNotes plugin
+        working-directory: plugins/goodnotes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RELEASE_ID: ${{ needs.draft.outputs.id }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          bun test
+          bun run build
+          mkdir -p stage/goodnotes
+          cp dist/main.js dist/manifest.json stage/goodnotes/
+          name="RedNotes-Plus_${TAG#v}_goodnotes-plugin.zip"
+          (cd stage && zip -r "../$name" goodnotes)
+          # A re-run replaces the zip a failed run left behind.
+          existing=$(gh api "repos/$REPO/releases/$RELEASE_ID/assets" \
+            --jq "map(select(.name == \"$name\")) | first | .id // empty")
+          if [ -n "$existing" ]; then
+            gh api -X DELETE "repos/$REPO/releases/assets/$existing"
+          fi
+          gh api -X POST "https://uploads.github.com/repos/$REPO/releases/$RELEASE_ID/assets?name=$name" \
+            -H "Content-Type: application/zip" --input "$name" > /dev/null
 
   build:
     name: Build (${{ matrix.name }})

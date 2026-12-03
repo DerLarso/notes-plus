@@ -681,7 +681,8 @@ is registered.
 
 Plugins built in this repo live in `plugins/<id>/` (TypeScript, `bun run
 build` bundles `dist/main.js` + `manifest.json`, `bun test` runs their
-tests); copy `dist/` into the plugins folder as `<id>/` to install.
+tests, in CI too); copy `dist/` into the plugins folder as `<id>/` to
+install. `release.yml` attaches each as `RedNotes-Plus_<version>_<id>-plugin.zip`.
 `plugins/goodnotes/` imports `.goodnotes` notebooks.
 
 **Trust model (decided Dec 2026): full access, explicit consent.** An
