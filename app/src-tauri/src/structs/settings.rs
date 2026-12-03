@@ -108,6 +108,10 @@ pub struct Settings {
     /// (once, on the home page); off, the app never contacts the network by
     /// itself, and "Check for updates" in About still works.
     pub update_checks: Option<bool>,
+    /// Place newly inserted images and PDF-as-images on a dedicated
+    /// "Attachments" layer (below the Background pattern layer) instead of
+    /// the currently active layer.
+    pub attachments_own_layer: bool,
 }
 
 impl Default for Settings {
@@ -137,6 +141,7 @@ impl Default for Settings {
             touch_draw: false,
             prompt_save_external: false,
             update_checks: None,
+            attachments_own_layer: false,
         }
     }
 }

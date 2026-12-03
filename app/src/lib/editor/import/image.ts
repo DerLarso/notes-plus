@@ -4,6 +4,7 @@ import { lassoManager } from "#lib/editor/state/lassoManager.svelte.ts";
 import { selectionFromIds } from "#lib/editor/tools/lasso.ts";
 import { contentManager } from "#lib/state/contentManager.svelte.ts";
 import { popupManager } from "#lib/state/popupManager.svelte.ts";
+import { settingsStore } from "#lib/state/settingsStore.svelte.ts";
 import { tabManager } from "#lib/state/tabManager.svelte.ts";
 import { newId } from "../blocks";
 import { isEndless, pageRect } from "../pageFormats";
@@ -65,10 +66,13 @@ async function normalize(file: File): Promise<{ src: string; w: number; h: numbe
  * selects it so it can be moved right away.
  */
 export async function insertImageFile(file: File, at?: Point2D) {
-  const layer = contentManager.layers[contentManager.activeLayer];
-  if (!layer || layer.locked || !layer.visible) {
-    popupManager.add({ type: "warning", message: "The active layer is locked or hidden." });
-    return;
+  const useOwnLayer = settingsStore.store.attachments_own_layer;
+  if (!useOwnLayer) {
+    const layer = contentManager.layers[contentManager.activeLayer];
+    if (!layer || layer.locked || !layer.visible) {
+      popupManager.add({ type: "warning", message: "The active layer is locked or hidden." });
+      return;
+    }
   }
 
   let image;
@@ -96,9 +100,12 @@ export async function insertImageFile(file: File, at?: Point2D) {
 
   const id = newId();
   tabManager.transact("Insert image", () => {
-    const active = contentManager.layers[contentManager.activeLayer];
+    const targetIdx = settingsStore.store.attachments_own_layer
+      ? contentManager.ensureAttachmentsLayer()
+      : contentManager.activeLayer;
+    const active = contentManager.layers[targetIdx];
     if (!active || active.locked || !active.visible) {
-      popupManager.add({ type: "warning", message: "The active layer is locked or hidden." });
+      popupManager.add({ type: "warning", message: "The target layer is locked or hidden." });
       return;
     }
     active.blocks = [

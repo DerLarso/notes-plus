@@ -6,6 +6,7 @@ import { selectionFromIds } from "#lib/editor/tools/lasso.ts";
 import { contentManager } from "#lib/state/contentManager.svelte.ts";
 import { defaultsStore } from "#lib/state/defaultsStore.svelte.ts";
 import { popupManager } from "#lib/state/popupManager.svelte.ts";
+import { settingsStore } from "#lib/state/settingsStore.svelte.ts";
 import { tabManager } from "#lib/state/tabManager.svelte.ts";
 import type { Block, Page } from "#lib/tauri/bindings.ts";
 import { newId } from "../blocks";
@@ -144,7 +145,7 @@ export async function importPdfPages(
   const tab = tabManager.tab;
   if (pages.length === 0 || !tab) return false;
 
-  if (dest.kind === "here") {
+  if (dest.kind === "here" && !settingsStore.store.attachments_own_layer) {
     const layer = contentManager.layers[contentManager.activeLayer];
     if (!layer || layer.locked || !layer.visible) {
       popupManager.add({ type: "warning", message: "The active layer is locked or hidden." });
@@ -232,9 +233,12 @@ export async function importPdfPages(
   });
 
   tabManager.transact(label, () => {
-    const layer = contentManager.layers[contentManager.activeLayer];
+    const targetIdx = settingsStore.store.attachments_own_layer
+      ? contentManager.ensureAttachmentsLayer()
+      : contentManager.activeLayer;
+    const layer = contentManager.layers[targetIdx];
     if (!layer || layer.locked || !layer.visible) {
-      popupManager.add({ type: "warning", message: "The active layer is locked or hidden." });
+      popupManager.add({ type: "warning", message: "The target layer is locked or hidden." });
       return;
     }
     layer.blocks = [...layer.blocks, ...blocks];

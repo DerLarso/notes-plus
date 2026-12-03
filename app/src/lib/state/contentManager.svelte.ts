@@ -3,6 +3,8 @@ import { applyPagePdfCrop } from "#lib/editor/crop.ts";
 import {
   firstContentLayerIndex,
   isContentLayer,
+  isPatternLayer,
+  isPdfLayer,
   makeContentLayer,
   makePatternLayer,
 } from "#lib/editor/layers.ts";
@@ -296,6 +298,36 @@ class ContentManager {
       makeContentLayer(`Layer ${n}`),
     ]);
     this.activeLayer = this.layers.length - 1;
+  }
+
+  /**
+   * Returns the index of the page's `"Attachments"` content layer, creating it
+   * below the Background pattern layer (and above any PDF layer) if needed.
+   * Must be called inside a `tabManager.transact(...)` or standalone.
+   */
+  public ensureAttachmentsLayer(): number {
+    const existing = this.layers.findIndex(
+      (l) => isContentLayer(l) && l.name.toLowerCase() === "attachments",
+    );
+    if (existing !== -1) return existing;
+
+    const patternIdx = this.layers.findIndex(isPatternLayer);
+    const pdfIdx = this.layers.findIndex(isPdfLayer);
+    const insertAt = patternIdx !== -1 ? patternIdx : pdfIdx !== -1 ? pdfIdx + 1 : 0;
+    const active = this.layers[this.activeLayer];
+
+    const i = this.currentPage;
+    this.pages = this.pages.map((p, j) => {
+      if (j !== i) return p;
+      const next = p.layers.slice();
+      next.splice(insertAt, 0, makeContentLayer("Attachments"));
+      return { ...p, layers: next };
+    });
+    if (active) {
+      const nextActive = this.layers.indexOf(active);
+      if (nextActive !== -1) this.#note.state.current_layer = nextActive;
+    }
+    return insertAt;
   }
 
   public deleteLayer(index: number) {
