@@ -34,9 +34,13 @@
   import { formatSize } from "#lib/util/format.ts";
   import { insertImageFile, pickFiles } from "./import/image";
   import { isPdf, pdfImport } from "./import/pdfImport.svelte";
+  import { bytesToBase64, extractEmbeddedRnpf } from "./export/embed";
+  import { commands } from "#lib/tauri/bindings.ts";
+  import { openNotes } from "#lib/util/notes.svelte.ts";
   import type { PenPreset, ToolbarDock } from "#lib/tauri/bindings.ts";
-  import { contextMenu, type MenuItem } from "#lib/state/contextMenu.svelte.ts";
-  import { isCurrentPreset, MAX_PRESETS, presetDot, withoutPreset, withPreset } from "./presets";
+  import { contextMenu, contextMenuState, type MenuItem } from "#lib/state/contextMenu.svelte.ts";
+  import { isCurrentPreset, MAX_PRESETS, moveItem, presetDot, withoutPreset, withPreset } from "./presets";
+  import { HoldReorder } from "./holdReorder.svelte";
   import { FIGURE_LABELS, FIGURES, figureIcon, type Figure } from "./figures";
   import FillPicker from "./FillPicker.svelte";
   import { TINT_OPACITY } from "./fills";
@@ -54,7 +58,6 @@
    * the side away from the edge; only that one changes on a tool switch.
    */
 
-  const LONG_PRESS_MS = 450;
 
   // ---------------------------------------------------------------- docking
   //
@@ -307,32 +310,92 @@
     persistColors();
   }
 
-  // Swatches: tap selects, tapping the selected one (or a long press) edits.
-  // Double-click was unreliable with a stylus.
-  let pressTimer: ReturnType<typeof setTimeout> | undefined;
-  let longPressed = false;
-
-  function swatchDown(i: number) {
-    longPressed = false;
-    pressTimer = setTimeout(() => {
-      longPressed = true;
-      editingIndex = i;
-    }, LONG_PRESS_MS);
-  }
-
-  function swatchUp() {
-    clearTimeout(pressTimer);
-  }
+  // Swatches: tap selects, tapping the active one edits. Holding one (pen or
+  // finger) or dragging it (mouse) reorders the strip; a right-click, or a
+  // hold released in place, edits it.
+  const swatchReorder = new HoldReorder({
+    onMove: (from, to) => {
+      if (!palette) return;
+      settingsStore.store[palette] = moveItem(settingsStore.store[palette], from, to);
+      persistColors();
+    },
+    onHold: (i) => (editingIndex = i),
+    scroller: () => strip,
+  });
 
   function swatchClick(i: number, color: string) {
-    if (longPressed) return;
     if (canvasManager.color === color) editingIndex = i;
     else setColor(color);
+  }
+
+  // Pen presets: tap applies; hold-and-drag (or a mouse drag) reorders; a
+  // right-click, or a hold released in place, opens the remove menu.
+  const presetReorder = new HoldReorder({
+    onMove: (from, to) => updateSettings({ pen_presets: moveItem(presets, from, to) }),
+    onHold: (i, x, y) => {
+      if (presets[i]) contextMenuState.show(x, y, presetMenu(i), presetLabel(presets[i]));
+    },
+  });
+
+  /** Effective width presets for the active tool (3 customizable slots for pen/highlighter/shapes). */
+  const sizePresets = $derived.by(() => {
+    const spec = def.size;
+    if (!spec) return [];
+    const saved = spec.presetsKey ? settingsStore.store[spec.presetsKey] : undefined;
+    if (saved && saved.length === spec.presets.length) {
+      return saved.map((v) => Math.min(spec.max, Math.max(spec.min, v)));
+    }
+    return spec.presets;
+  });
+
+  function setSizePreset(slot: number, value: number) {
+    const spec = def.size;
+    if (!spec?.presetsKey) return;
+    const next = [...sizePresets];
+    next[slot] = Math.min(spec.max, Math.max(spec.min, value));
+    updateSettings({ [spec.presetsKey]: next });
+  }
+
+  function resetSizePresets() {
+    const spec = def.size;
+    if (!spec?.presetsKey) return;
+    updateSettings({ [spec.presetsKey]: [...spec.presets] });
+  }
+
+  function sizePresetMenu(slot: number, presetVal: number): MenuItem[] {
+    const spec = def.size;
+    if (!spec?.presetsKey) return [];
+    const items: MenuItem[] = [];
+    if (canvasManager.size !== presetVal) {
+      items.push({
+        label: `Set to current (${formatSize(canvasManager.size)})`,
+        onSelect: () => setSizePreset(slot, canvasManager.size),
+      });
+    }
+    items.push({
+      label: "Reset default sizes",
+      onSelect: resetSizePresets,
+    });
+    return items;
   }
 
   async function insertImage() {
     const [file] = await pickFiles("image/*,application/pdf,.pdf");
     if (!file) return;
+    const buf = new Uint8Array(await file.arrayBuffer());
+    const embedded = extractEmbeddedRnpf(buf, file.type || file.name);
+    if (
+      embedded &&
+      window.confirm(
+        `"${file.name}" contains an editable RedNotes notebook. Open it as a notebook instead of inserting it?`,
+      )
+    ) {
+      const opened = await commands.openEmbeddedNote(bytesToBase64(embedded));
+      if (opened) {
+        openNotes([opened]);
+        return;
+      }
+    }
     // A PDF opens the page picker; an image goes straight in.
     if (isPdf(file)) await pdfImport.start(file);
     else await insertImageFile(file);
@@ -346,7 +409,7 @@
   /** Dot size for a size preset, scaled across the preset range into 6–20 px. */
   function dot(v: number) {
     const s = def.size!;
-    const hi = Math.max(...s.presets, s.min + 1);
+    const hi = Math.max(...sizePresets, s.min + 1);
     const t = Math.min(1, Math.max(0, (v - s.min) / (hi - s.min)));
     return 6 + t * 14;
   }
@@ -521,16 +584,23 @@
       {@render sep()}
       {#each presets as p, i (`${i}-${p.tool}-${p.color}-${p.size}`)}
         {@const active = current && isCurrentPreset(p, current)}
+        {@const isDragging = presetReorder.from === i}
+        {@const isDropTarget = presetReorder.dragging && presetReorder.over === i && !isDragging}
         <button
-          class={btnOn(!!active)}
-          use:contextMenu={() => ({ title: presetLabel(p), items: presetMenu(i) })}
+          use:presetReorder.item={i}
+          class={[
+            btnOn(!!active),
+            "touch-none",
+            isDragging && "scale-110 opacity-75 cursor-grabbing",
+            isDropTarget && "ring-2 ring-primary/70 bg-primary/15",
+          ]}
           onclick={() => applyPreset(p)}
           aria-label={presetLabel(p)}
           aria-pressed={!!active}
-          title={`${presetLabel(p)} (hold or right-click to remove)`}
+          title={`${presetLabel(p)} (hold to move or remove)`}
         >
           <span
-            class={["shrink-0", p.tool === "highlighter" ? "rounded-sm opacity-60" : "rounded-full"]}
+            class={["shrink-0 pointer-events-none", p.tool === "highlighter" ? "rounded-sm opacity-60" : "rounded-full"]}
             style="background-color: {p.color}; width: {presetDot(p.size)}px; height: {p.tool === 'highlighter' ? Math.max(6, presetDot(p.size) / 2) : presetDot(p.size)}px;"
           ></span>
         </button>
@@ -642,7 +712,8 @@
           <div
             bind:this={strip}
             class={[
-              "flex items-center gap-1 shrink-0 hide-scrollbars",
+              // Pen and finger drags scroll it by hand (`HoldReorder`).
+              "flex items-center gap-1 shrink-0 hide-scrollbars touch-none",
               vertical ? "flex-col max-h-72 overflow-y-auto scroll-fade-y" : "flex-row max-w-72 overflow-x-auto scroll-fade-x",
             ]}
             onscroll={updateFade}
@@ -651,20 +722,23 @@
           >
             {#each colors as color, i (i)}
               {@const active = color === canvasManager.color}
+              {@const isDragging = swatchReorder.from === i}
+              {@const isDropTarget = swatchReorder.dragging && swatchReorder.over === i && !isDragging}
               <button
-                class="w-11 h-11 shrink-0 grid place-items-center rounded-xl active:scale-90 transition-all"
-                onpointerdown={() => swatchDown(i)}
-                onpointerup={swatchUp}
-                onpointercancel={swatchUp}
-                onpointerleave={swatchUp}
+                use:swatchReorder.item={i}
+                class={[
+                  "w-11 h-11 shrink-0 grid place-items-center rounded-xl active:scale-90 transition-all",
+                  isDragging && "scale-110 opacity-75 cursor-grabbing",
+                  isDropTarget && "ring-2 ring-primary/70 bg-primary/15",
+                ]}
                 onclick={() => swatchClick(i, color)}
                 aria-label="Colour {color}{active ? ', tap again to edit' : ''}"
                 aria-pressed={active}
-                title={active ? "Tap again to edit" : color}
+                title={active ? "Tap again to edit, hold to move" : `${color} (hold to move or edit)`}
               >
                 <span
                   class={[
-                    "rounded-full transition-all border border-content-1/30",
+                    "rounded-full transition-all border border-content-1/30 pointer-events-none",
                     active ? "w-7 h-7 ring-2 ring-primary ring-offset-2 ring-offset-base-1" : "w-6 h-6",
                   ]}
                   style="background-color: {color};"
@@ -685,14 +759,20 @@
 
         {#if def.size}
           {@const spec = def.size}
-          {#each spec.presets as v (v)}
+          {#each sizePresets as v, slot (slot)}
             {@const active = canvasManager.size === v}
             <button
               class={btnOn(active)}
+              use:contextMenu={() => ({
+                title: `${spec.label} preset ${slot + 1} (${formatSize(v)})`,
+                items: sizePresetMenu(slot, v),
+              })}
               onclick={() => setSize(v)}
-              aria-label="{spec.label} {v}"
+              aria-label="{spec.label} {formatSize(v)}"
               aria-pressed={active}
-              title="{spec.label}: {v}"
+              title={spec.presetsKey
+                ? `${spec.label}: ${formatSize(v)} (hold or right-click to customize)`
+                : `${spec.label}: ${formatSize(v)}`}
             >
               <span
                 class="rounded-full bg-current"
@@ -703,7 +783,7 @@
           <button
             class={[
               "h-11 min-w-11 px-2 shrink-0 rounded-xl text-sm font-semibold tabular-nums transition-all active:scale-95",
-              sizeOpen || !spec.presets.includes(canvasManager.size)
+              sizeOpen || !sizePresets.includes(canvasManager.size)
                 ? "bg-primary text-base-1"
                 : "hover:bg-overlay/30 text-content-2",
             ]}
@@ -755,6 +835,30 @@
             value={canvasManager.size}
             onchange={setSize}
           />
+          {#if spec.presetsKey}
+            <div class="flex flex-col gap-1.5 pt-1 border-t border-content-1/10">
+              <div class="flex items-center justify-between text-xs text-content-3">
+                <span>Save {formatSize(canvasManager.size)} to preset</span>
+                <button
+                  class="hover:text-content-1 transition-colors"
+                  onclick={resetSizePresets}
+                >
+                  Reset
+                </button>
+              </div>
+              <div class="grid grid-cols-3 gap-1">
+                {#each sizePresets as v, slot (slot)}
+                  <button
+                    class="h-8 rounded-lg bg-base-2 hover:bg-overlay/30 active:scale-95 transition-all text-xs font-medium tabular-nums text-content-2 hover:text-content-1"
+                    onclick={() => setSizePreset(slot, canvasManager.size)}
+                    title="Replace preset {slot + 1} ({formatSize(v)}) with {formatSize(canvasManager.size)}"
+                  >
+                    {formatSize(v)}
+                  </button>
+                {/each}
+              </div>
+            </div>
+          {/if}
         </div>
       {/if}
 

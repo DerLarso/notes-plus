@@ -28,3 +28,14 @@ export function withoutPreset(list: PenPreset[], index: number): PenPreset[] {
 export function presetDot(size: number): number {
   return Math.min(22, Math.max(5, 4 + size * 0.7));
 }
+
+/** Returns a new array with the item at `from` moved to `to` (no-op if out of bounds or equal). */
+export function moveItem<T>(list: readonly T[], from: number, to: number): T[] {
+  if (from === to || from < 0 || to < 0 || from >= list.length || to >= list.length) {
+    return [...list];
+  }
+  const out = [...list];
+  const [item] = out.splice(from, 1);
+  out.splice(to, 0, item);
+  return out;
+}

@@ -27,6 +27,9 @@ export const settingsStore = new Store<Settings>({
   prompt_save_external: false,
   update_checks: null,
   attachments_own_layer: false,
+  pen_size_presets: [2, 4, 8],
+  highlighter_size_presets: [12, 20, 32],
+  shape_size_presets: [2, 3, 6],
 });
 
 /**

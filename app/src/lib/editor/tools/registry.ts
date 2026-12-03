@@ -19,6 +19,12 @@ import type { Settings } from "#lib/tauri/bindings.ts";
 /** Which list of swatches a tool uses; each is a key of `Settings`. */
 export type Palette = keyof Pick<Settings, "colors" | "highlighter_colors">;
 
+/** Which list of customizable width presets a tool uses; each is a key of `Settings`. */
+export type SizePresetsKey = keyof Pick<
+  Settings,
+  "pen_size_presets" | "highlighter_size_presets" | "shape_size_presets"
+>;
+
 /*
  * The one list of tools. Adding a tool means adding an entry here; the `Tool`
  * type, the toolbar, history labels and pointer dispatch all derive from it.
@@ -30,8 +36,10 @@ export interface SizeSpec {
   min: number;
   max: number;
   default: number;
-  /** One-tap sizes shown in the toolbar. */
+  /** Default one-tap sizes shown in the toolbar. */
   presets: number[];
+  /** Settings key holding user-customized presets for this tool, if customizable. */
+  presetsKey?: SizePresetsKey;
   /** Slider step; default 1. The pen allows half steps for fine lines. */
   step?: number;
 }
@@ -60,7 +68,7 @@ export const TOOLS = {
     palette: "colors",
     defaultColor: "#000000",
     opacity: 1,
-    size: { label: "Thickness", min: 0.5, max: 100, default: 4, presets: [2, 4, 8], step: 0.5 },
+    size: { label: "Thickness", min: 0.5, max: 100, default: 4, presets: [2, 4, 8], presetsKey: "pen_size_presets", step: 0.5 },
   },
   highlighter: {
     label: "Highlighter",
@@ -70,7 +78,7 @@ export const TOOLS = {
     palette: "highlighter_colors",
     defaultColor: "#ffe600",
     opacity: 0.35,
-    size: { label: "Thickness", min: 6, max: 200, default: 20, presets: [12, 20, 32] },
+    size: { label: "Thickness", min: 6, max: 200, default: 20, presets: [12, 20, 32], presetsKey: "highlighter_size_presets" },
   },
   shape: {
     label: "Shapes",
@@ -80,7 +88,7 @@ export const TOOLS = {
     palette: "colors",
     defaultColor: "#000000",
     opacity: 1,
-    size: { label: "Thickness", min: 0.5, max: 100, default: 3, presets: [2, 3, 6], step: 0.5 },
+    size: { label: "Thickness", min: 0.5, max: 100, default: 3, presets: [2, 3, 6], presetsKey: "shape_size_presets", step: 0.5 },
   },
   eraser: {
     label: "Eraser",

@@ -112,6 +112,12 @@ pub struct Settings {
     /// "Attachments" layer (below the Background pattern layer) instead of
     /// the currently active layer.
     pub attachments_own_layer: bool,
+    /// Three customizable toolbar width presets for the pen tool.
+    pub pen_size_presets: Vec<f32>,
+    /// Three customizable toolbar width presets for the highlighter tool.
+    pub highlighter_size_presets: Vec<f32>,
+    /// Three customizable toolbar width presets for the shapes tool.
+    pub shape_size_presets: Vec<f32>,
 }
 
 impl Default for Settings {
@@ -142,6 +148,9 @@ impl Default for Settings {
             prompt_save_external: false,
             update_checks: None,
             attachments_own_layer: false,
+            pen_size_presets: vec![2.0, 4.0, 8.0],
+            highlighter_size_presets: vec![12.0, 20.0, 32.0],
+            shape_size_presets: vec![2.0, 3.0, 6.0],
         }
     }
 }
