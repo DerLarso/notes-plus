@@ -1,6 +1,10 @@
 import { popupManager } from "#lib/state/popupManager.svelte.ts";
 import type { Tab } from "#lib/state/tab.svelte.ts";
 import { tabManager } from "#lib/state/tabManager.svelte.ts";
+import { linkedNotes } from "#lib/state/linkedNotes.svelte.ts";
+
+/** Why Save As and "Save to library" wait until a note is open in one window only. */
+export const LINKED_NEW_NOTE = "Close this notebook's other windows first: this saves it as a new notebook.";
 import { commands, type NoteData } from "#lib/tauri/bindings.ts";
 import { sessionAssets } from "./assets.ts";
 import { notePreview } from "./render/page";
@@ -54,6 +58,10 @@ function preview(tab: Tab, note: NoteData, quick: boolean) {
  * reported by the backend. Returns whether the save succeeded.
  */
 export async function saveTab(tab: Tab, { silent = false, quick = false } = {}): Promise<boolean> {
+  if (tab.linkedOwner) {
+    linkedNotes.requestOwnerSave(tab);
+    return true;
+  }
   if (tab.saving) return false;
   tab.saving = true;
 
@@ -71,12 +79,14 @@ export async function saveTab(tab: Tab, { silent = false, quick = false } = {}):
         if (path) {
           tab.path = path;
           tab.external = false;
+          commands.registerOpenFile(path, tab.note.meta.id);
         }
         ok = !!path;
       }
 
       if (ok) {
         tab.markSaved(token);
+        linkedNotes.notifySaved(tab);
         if (!silent)
           popupManager.add({ message: "Note saved successfully!", type: "success" });
       }
@@ -100,6 +110,12 @@ export async function handleSave(saveAs: boolean) {
     return;
   }
 
+  // Save As makes a new note (new id), which the linked windows would not follow.
+  if (tab.isLinked) {
+    popupManager.add({ type: "warning", message: LINKED_NEW_NOTE });
+    return;
+  }
+
   // Saves run concurrently in the backend; never two of one tab at once, or
   // an autosave could land after Save As, in the old file.
   if (tab.saving) return;
@@ -116,9 +132,13 @@ export async function handleSave(saveAs: boolean) {
       const path = await commands.saveNoteDialog(tab.assets, note, await preview(tab, note, false));
 
       if (path) {
+        const oldPath = tab.path;
+        if (oldPath && oldPath !== path) commands.unregisterOpenFile(oldPath);
         tab.path = path;
+        commands.registerOpenFile(path, tab.note.meta.id);
         tab.external = !(await commands.isLibraryNote(path));
         tab.markSaved(token);
+        linkedNotes.notifySaved(tab);
         return true;
       } else {
         // Revert ID, no saving since cancelled or error occurred

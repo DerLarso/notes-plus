@@ -20,7 +20,8 @@ export function useAutosave() {
     // was in flight schedules a new timer as soon as that save finishes.
     const pending = tabManager.tabs.filter((t) => {
       const busy = t.saving;
-      return !busy && t.unsaved && t.version;
+      // An unfiled note (from an exported file) waits for "Save to library…".
+      return !busy && !t.unfiled && t.unsaved && t.version;
     });
     if (pending.length === 0) return;
 

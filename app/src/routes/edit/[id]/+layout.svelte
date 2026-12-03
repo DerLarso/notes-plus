@@ -20,7 +20,11 @@
       <div class="shrink-0 flex flex-row items-center gap-3 px-3 py-1.5 bg-info/15 border-b border-info/30 text-sm">
         <IconBooks size={18} class="text-info shrink-0" />
         <span class="flex-1 min-w-0 truncate">
-          This notebook is a file outside your library: it is not on Home or in search.
+          {#if tab.unfiled}
+            This notebook was opened from an exported file and is not saved yet.
+          {:else}
+            This notebook is a file outside your library: it is not on Home or in search.
+          {/if}
         </span>
         <button
           class="h-8 px-3 rounded-lg font-semibold text-info hover:bg-info/20 active:scale-95 transition-all shrink-0"

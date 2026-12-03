@@ -15,7 +15,7 @@
   import { cropDialog } from "#lib/editor/state/cropDialog.svelte.ts";
   import ContextMenu from "./ContextMenu.svelte";
   import Tabs from "#lib/components/Tabs.svelte";
-  import { tabManager } from "#lib/state/tabManager.svelte.ts";
+  import { closeWindow, tabManager } from "#lib/state/tabManager.svelte.ts";
   import { newNote, openNotes } from "#lib/util/notes.svelte.ts";
   import Popups from "#lib/components/Popups.svelte";
   import { settingsStore } from "#lib/state/settingsStore.svelte.ts";
@@ -23,7 +23,9 @@
   import { defaultsStore } from "#lib/state/defaultsStore.svelte.ts";
   import { listenAll } from "#lib/util/listeners.ts";
   import { getCurrentWindow } from "@tauri-apps/api/window";
+  import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
   import { jotStore } from "#lib/state/jotStore.svelte.ts";
+  import { linkedNotes } from "#lib/state/linkedNotes.svelte.ts";
   import { handleDialog } from "#lib/util/dialog.ts";
   import QuickOpen from "#lib/palette/QuickOpen.svelte";
   import { palette } from "#lib/palette/palette.svelte.ts";
@@ -99,12 +101,17 @@
   });
 
   onMount(() => {
+    // Window-scoped: a plain `listen` also hears events Rust sends to other
+    // windows (`emit_to`), so a file dropped on one would open in every one.
+    const win = getCurrentWebviewWindow();
     const listeners = listenAll(
-      events.open.listen((e) => openNote(e.payload)),
-      events.droppedFiles.listen((e) => handleDroppedFiles(e.payload)),
-      events.settingsUpdate.listen((e) => {
+      events.open(win).listen((e) => openNote(e.payload)),
+      events.droppedFiles(win).listen((e) => handleDroppedFiles(e.payload)),
+      events.settingsUpdate(win).listen((e) => {
         settingsStore.store = e.payload;
       }),
+      linkedNotes.init(),
+      jotStore.listen(),
     );
 
     (async () => {
@@ -155,6 +162,9 @@
         const data = await commands.openNotesDialog();
 
         openNotes(data);
+      } else if (key === "n" && e.shiftKey) {
+        e.preventDefault();
+        await commands.openInNewWindow(null);
       } else if (key === "n") {
         e.preventDefault();
         await newNote();
@@ -174,7 +184,7 @@
         e.preventDefault();
         await quit();
       }),
-      events.dialogEvent.listen((e) => handleDialog(e.payload)),
+      events.dialogEvent(getCurrentWebviewWindow()).listen((e) => handleDialog(e.payload)),
     );
 
     return () => {
@@ -196,7 +206,7 @@
 
     if (settingsStore.store.autosave)
       await Promise.all(
-        tabManager.tabs.filter((t) => t.unsaved).map((t) => saveTab(t, { silent: true })),
+        tabManager.tabs.filter((t) => t.unsaved && !t.unfiled).map((t) => saveTab(t, { silent: true })),
       );
 
     if (tabManager.tabs.some((t) => t.unsaved)) {
@@ -204,7 +214,7 @@
       return;
     }
 
-    await commands.quit();
+    await closeWindow();
   }
 
   /** A file dropped on the window or passed on the command line. */

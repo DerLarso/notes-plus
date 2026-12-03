@@ -2,12 +2,17 @@
   import { titleBar } from "#lib/state/titleBar.svelte.ts";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
-  import { handleSave } from "#lib/editor/handleSave.svelte.ts";
+  import { handleSave, saveTab } from "#lib/editor/handleSave.svelte.ts";
+  import { contextMenu, type MenuItem } from "#lib/state/contextMenu.svelte.ts";
+  import { linkedNotes } from "#lib/state/linkedNotes.svelte.ts";
+  import { commands } from "#lib/tauri/bindings.ts";
   import { lassoManager } from "#lib/editor/state/lassoManager.svelte.ts";
   import { textEditor } from "#lib/editor/state/textEditor.svelte.ts";
   import { editorComponents } from "#lib/state/editorComponents.svelte.ts";
   import { overlayManager } from "#lib/state/overlayManager.svelte.ts";
   import { tabManager } from "#lib/state/tabManager.svelte.ts";
+  import type { Tab } from "#lib/state/tab.svelte.ts";
+  import { popupManager } from "#lib/state/popupManager.svelte.ts";
   import WindowControls from "./WindowControls.svelte";
   import { presenter } from "#lib/present/presenter.svelte.ts";
   import {
@@ -21,6 +26,9 @@
     IconSettings,
     IconX,
     IconSearch,
+    IconExternalLink,
+    IconCopy,
+    IconLink,
   } from "@tabler/icons-svelte";
   import { palette } from "#lib/palette/palette.svelte.ts";
 
@@ -63,6 +71,75 @@
     textEditor.commit();
     lassoManager.reset();
     tabManager.activeTab = index;
+  }
+
+  /**
+   * Moves `tab` into a new editor window. It is saved first: the new window
+   * opens the file, so anything unsaved would be lost.
+   */
+  async function moveToNewWindow(tab: Tab) {
+    if (tab.isLinked) {
+      popupManager.add({ type: "info", message: "This notebook is open in another window too, so it cannot move." });
+      return;
+    }
+    textEditor.commit();
+    if (tab.savePromise) await tab.savePromise;
+    if ((tab.unsaved || !tab.path) && !(await saveTab(tab, { silent: true }))) {
+      popupManager.add({ type: "destructive", message: "The notebook could not be saved, so it stays in this window." });
+      return;
+    }
+    const index = tabManager.tabs.indexOf(tab);
+    const path = tab.path;
+    // Edited while saving: the file on disk is behind.
+    if (index === -1 || !path || tab.unsaved) return;
+    tabManager.remove(index, true);
+    await commands.openInNewWindow(path);
+  }
+
+  function tabMenu(tab: Tab): MenuItem[] {
+    return [
+      {
+        label: "Duplicate in new window",
+        icon: IconCopy,
+        onSelect: () => linkedNotes.duplicateInNewWindow(tab),
+      },
+      {
+        label: "Move to new window",
+        icon: IconExternalLink,
+        disabled: tab.isLinked,
+        onSelect: () => moveToNewWindow(tab),
+      },
+      {
+        label: "Close tab",
+        icon: IconX,
+        onSelect: () => {
+          const i = tabManager.tabs.indexOf(tab);
+          if (i !== -1) tabManager.remove(i);
+        },
+      },
+    ];
+  }
+
+  /** Pixels a tab is dragged down, out of the bar, to move it into a new window. */
+  const TEAR_OFF = 48;
+
+  function onTabPointerDown(tab: Tab, e: PointerEvent) {
+    if (e.button !== 0 || tab.isLinked) return;
+    if (e.target instanceof HTMLElement && e.target.closest("[data-no-tear]")) return;
+    const startY = e.clientY;
+    const onMove = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId || ev.clientY - startY <= TEAR_OFF) return;
+      cleanup();
+      moveToNewWindow(tab);
+    };
+    const cleanup = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", cleanup);
+      window.removeEventListener("pointercancel", cleanup);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", cleanup);
+    window.addEventListener("pointercancel", cleanup);
   }
 </script>
 
@@ -124,7 +201,10 @@
           },
         ]}
         role="tab"
+        tabindex={-1}
         use:assignTab={tab.note.meta.id}
+        use:contextMenu={() => ({ title: tab.note.meta.title, items: tabMenu(tab) })}
+        onpointerdown={(e) => onTabPointerDown(tab, e)}
       >
         <button
           class="flex-1 flex items-center w-full h-full min-w-0"
@@ -140,12 +220,20 @@
             );
           }}
         >
-          <p class="truncate" title={tab.note.meta.title}>
-            {`${tab.note.meta.title}${tab.unsaved ? " *" : ""}`}
+          <p class="truncate flex items-center gap-1.5" title={tab.note.meta.title}>
+            {#if tab.isLinked}
+              <IconLink
+                size={14}
+                class="text-primary shrink-0"
+                aria-label="Synced with another window"
+              />
+            {/if}
+            <span class="truncate">{`${tab.note.meta.title}${tab.unsaved ? " *" : ""}`}</span>
           </p>
         </button>
         {#if active && tab.unsaved}
           <button
+            data-no-tear
             class="w-9 h-9 -my-1 grid place-items-center rounded-lg opacity-50 hover:opacity-100 hover:text-success hover:bg-overlay/30 transition-all"
             aria-label="Save"
             title="Save (Ctrl+S)"
@@ -157,6 +245,7 @@
           </button>
         {/if}
         <button
+          data-no-tear
           class="w-9 h-9 -my-1 -mr-1 grid place-items-center rounded-lg opacity-50 hover:opacity-100 hover:text-destructive hover:bg-overlay/30 transition-all"
           aria-label="Close {tab.note.meta.title}"
           onclick={() => {

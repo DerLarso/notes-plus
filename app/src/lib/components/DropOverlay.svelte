@@ -1,6 +1,7 @@
 <script lang="ts">
   import { events } from "#lib/tauri/bindings.ts";
   import type { UnlistenFn } from "@tauri-apps/api/event";
+  import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
   import { cubicOut } from "svelte/easing";
   import { fade, scale } from "svelte/transition";
 
@@ -28,7 +29,7 @@
     let unlisten: UnlistenFn;
 
     (async () => {
-      unlisten = await events.dragDropFileEvent.listen((e) => {
+      unlisten = await events.dragDropFileEvent(getCurrentWebviewWindow()).listen((e) => {
         notebooks = e.payload.notebooks;
         attachments = e.payload.attachments;
       });

@@ -1,6 +1,6 @@
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { SvelteSet } from "svelte/reactivity";
-import { saveTab } from "#lib/editor/handleSave.svelte.ts";
+import { LINKED_NEW_NOTE, saveTab } from "#lib/editor/handleSave.svelte.ts";
 import { folderOrdersStore, fsStore, loadLibraryLists, loadNotebooks, pinnedStore } from "#lib/state/fsStore.svelte.ts";
 import { popupManager } from "#lib/state/popupManager.svelte.ts";
 import type { Tab } from "#lib/state/tab.svelte.ts";
@@ -43,6 +43,7 @@ export const opening = new SvelteSet<string>();
 export async function openNotebook(file: File, opts?: { promptExternal?: boolean }) {
   // A second tap while a big note loads would open it twice.
   if (opening.has(file.path)) return;
+  if (await commands.focusFileWindow(file.path)) return;
   opening.add(file.path);
   try {
     const { openNotes } = await import("#lib/util/notes.svelte.ts");
@@ -173,6 +174,11 @@ export async function saveToLibrary(
   tab: Tab,
   { title, folder, tags }: { title: string; folder: string | null; tags: string[] },
 ) {
+  // It becomes a new note (new id), which the linked windows would not follow.
+  if (tab.isLinked) {
+    popupManager.add({ type: "warning", message: LINKED_NEW_NOTE });
+    return false;
+  }
   if (tab.savePromise) await tab.savePromise;
   const before = { meta: $state.snapshot(tab.note.meta), path: tab.path };
   tab.note.meta.id = crypto.randomUUID();

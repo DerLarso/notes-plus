@@ -6,7 +6,7 @@ use tauri_specta::Event;
 
 use crate::{
     assets::AssetStore,
-    commands::open_and_emit,
+    commands::open_and_emit_to,
     events::{DragDropFileEvent, DroppedFile, DroppedFiles},
     util::display_error,
 };
@@ -43,13 +43,14 @@ pub fn handle_drag_drop(window: &Window, event: &DragDropEvent) {
         return;
     }
     let handle = window.app_handle();
+    let label = window.label().to_string();
     match event {
         DragDropEvent::Drop { paths, position } => {
-            NONE.emit(handle).ok();
+            NONE.emit_to(handle, label.as_str()).ok();
 
             let rnpf: Vec<PathBuf> = paths.iter().filter(|p| is_rnpf(p)).cloned().collect();
             if !rnpf.is_empty() {
-                open_and_emit(handle, &rnpf);
+                open_and_emit_to(handle, &label, &rnpf);
             }
 
             let attachments: Vec<(PathBuf, &str)> = paths
@@ -79,15 +80,15 @@ pub fn handle_drag_drop(window: &Window, event: &DragDropEvent) {
                     }
                 }
                 if !files.is_empty() {
-                    DroppedFiles { session, files, x, y }.emit(&handle).ok();
+                    DroppedFiles { session, files, x, y }.emit_to(&handle, label.as_str()).ok();
                 }
             });
         }
         DragDropEvent::Enter { paths, .. } => {
-            counts(paths).emit(handle).ok();
+            counts(paths).emit_to(handle, label.as_str()).ok();
         }
         DragDropEvent::Leave => {
-            NONE.emit(handle).ok();
+            NONE.emit_to(handle, label.as_str()).ok();
         }
         _ => (),
     };

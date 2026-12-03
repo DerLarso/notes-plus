@@ -1,6 +1,6 @@
 <script lang="ts">
   import { overlayManager } from "#lib/state/overlayManager.svelte.ts";
-  import { commands } from "#lib/tauri/bindings.ts";
+  import { closeWindow } from "#lib/state/tabManager.svelte.ts";
   import Overlay from "./Overlay.svelte";
 
   let visible = $derived(overlayManager.open === "close-unsaved");
@@ -32,7 +32,7 @@
     <button
       class="bg-transparent hover:bg-destructive border-2 focus:not-hover:bg-destructive/10 border-destructive text-destructive hover:text-destructive-content p-2 rounded-xl flex-1 transition-all focus:outline-none"
       onclick={async () => {
-        await commands.quit();
+        await closeWindow();
       }}
     >
       Close anyway

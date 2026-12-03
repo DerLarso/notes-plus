@@ -6,6 +6,7 @@ import { lassoManager } from "#lib/editor/state/lassoManager.svelte.ts";
 import { selectionFromIds, selectionIds } from "#lib/editor/tools/lasso.ts";
 import type { Block, Page } from "#lib/tauri/bindings.ts";
 import { contentManager } from "./contentManager.svelte";
+import { applyLayerDiff, diffBlocks, isEmptyDiff, rebaseBlocks, type LayerDiff } from "./layerDiff";
 
 /*
  * Two kinds of change are recorded:
@@ -31,6 +32,16 @@ interface EditorState {
   tool: Tool;
 }
 
+/** Emitted after a commit, undo or redo that changed content, for linked-window sync. */
+export interface HistoryChange {
+  label: string;
+  /** Page the layer diffs apply to. */
+  pageId: string;
+  layers: LayerDiff[];
+  /** The whole page list, after a structural change. */
+  pages?: Page[];
+}
+
 interface HistoryEntry {
   contentId: number;
   label: string;
@@ -46,6 +57,7 @@ interface HistoryEntry {
 export class HistoryManager {
   index: number = $state(-1);
   entries: HistoryEntry[] = $state([]);
+  onCommit?: (change: HistoryChange) => void;
 
   #label?: string;
   #cached = new Map<string, Block[]>();
@@ -87,6 +99,7 @@ export class HistoryManager {
     if (historyEntry.patches.length > 0 || historyEntry.pages) {
       contentManager.updateEditDate();
       canvasManager.cleanCache();
+      this.#notify(historyEntry, historyEntry.label, "after");
     }
 
     this.limitHistory();
@@ -112,9 +125,10 @@ export class HistoryManager {
     if (this.#label !== undefined) return false; // a gesture is currently active
 
     this.#applying = true;
+    let entry: HistoryEntry;
 
     try {
-      const entry = this.entries[this.index];
+      entry = this.entries[this.index];
 
       if (entry.pages) contentManager.pages = entry.pages.before;
       contentManager.currentPage = entry.pageIndex;
@@ -128,6 +142,8 @@ export class HistoryManager {
       this.#applying = false;
     }
 
+    this.#notify(entry, `Undo ${entry.label}`, "before");
+
     return true;
   }
 
@@ -136,8 +152,9 @@ export class HistoryManager {
     if (this.#label !== undefined) return false;
 
     this.#applying = true;
+    let entry: HistoryEntry;
     try {
-      const entry = this.entries[this.index + 1];
+      entry = this.entries[this.index + 1];
 
       if (entry.pages) contentManager.pages = entry.pages.after;
       contentManager.currentPage = entry.pages
@@ -153,16 +170,54 @@ export class HistoryManager {
       this.#applying = false;
     }
 
+    this.#notify(entry, `Redo ${entry.label}`, "after");
+
     return true;
   }
 
+  /**
+   * Moves each patched layer to `part`. Only the step's own blocks change,
+   * so edits a linked window made since are kept (`rebaseBlocks`).
+   */
   private applyPatches(patches: LayerPatch[], part: "before" | "after") {
     for (const p of patches) {
       const layer = contentManager.layers.find((l) => l.id === p.layerId);
       if (!layer) continue;
 
-      layer.blocks = [...p[part]];
+      const from = part === "before" ? p.after : p.before;
+      layer.blocks = rebaseBlocks(layer.blocks, p.layerId, from, p[part]);
     }
+  }
+
+  /** Tells `onCommit` what a step changed, `part` being the side now shown. */
+  #notify(entry: HistoryEntry, label: string, part: "before" | "after") {
+    if (!this.onCommit) return;
+    const layers = entry.patches
+      .map((p) =>
+        part === "after" ? diffBlocks(p.layerId, p.before, p.after) : diffBlocks(p.layerId, p.after, p.before),
+      )
+      .filter((d) => !isEmptyDiff(d));
+    const pages = entry.pages?.[part];
+    if (!layers.length && !pages) return;
+    // The page holding the patched layers (they all sit on one page).
+    const first = entry.patches[0]?.layerId;
+    const page = first && contentManager.pages.find((p) => p.layers.some((l) => l.id === first));
+    const pageId = page ? page.id : contentManager.page.id;
+    this.onCommit({ label, pageId, layers, pages });
+  }
+
+  /**
+   * A linked window changed this note while a gesture is open: moves the
+   * gesture's starting point along, so its entry records only its own edit
+   * (and undoing it leaves the other window's alone).
+   */
+  rebaseGesture(diffs: LayerDiff[], pagesChanged: boolean) {
+    if (this.#label === undefined) return;
+    for (const d of diffs) {
+      const before = this.#cached.get(d.layerId);
+      if (before) this.#cached.set(d.layerId, applyLayerDiff(before, d));
+    }
+    if (pagesChanged) this.#pages = contentManager.pages.slice();
   }
 
   private restoreEditorState(s: EditorState) {

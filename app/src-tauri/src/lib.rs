@@ -5,6 +5,7 @@ mod search;
 mod commands;
 mod events;
 mod structs;
+mod windows;
 pub mod util;
 
 use serde_json::json;
@@ -40,10 +41,11 @@ pub fn run() {
 
                 handle_args(app, Some(args), Some(PathBuf::from(cwd))).unwrap_or_display(());
 
-                let _ = app
-                    .get_webview_window("main")
-                    .expect("no main window")
-                    .set_focus();
+                let target = app.state::<windows::WindowRegistry>().target_window(app);
+                if let Some(win) = app.get_webview_window(&target) {
+                    let _ = win.unminimize();
+                    let _ = win.set_focus();
+                }
             }));
 
         // Updates (see `commands::update_support` and `updater.svelte.ts`);
@@ -75,9 +77,21 @@ pub fn run() {
         })
         .on_window_event(|window, event| match event {
             WindowEvent::DragDrop(event) => handle_drag_drop(window, event),
-            WindowEvent::Destroyed if window.label() == commands::AUDIENCE => {
-                use tauri_specta::Event;
-                events::PresentEnded.emit(window.app_handle()).ok();
+            WindowEvent::Focused(true) => {
+                window
+                    .app_handle()
+                    .state::<windows::WindowRegistry>()
+                    .set_focused(window.label());
+            }
+            WindowEvent::Destroyed => {
+                let app = window.app_handle();
+                app.state::<windows::WindowRegistry>()
+                    .on_window_destroyed(app, window.label());
+                commands::presenter_closed(app, window.label());
+                if window.label() == commands::AUDIENCE {
+                    use tauri_specta::Event;
+                    events::PresentEnded.emit(app).ok();
+                }
             }
             _ => {}
         })
@@ -87,8 +101,13 @@ pub fn run() {
             // This is also required if you want to use events
             builder.mount_events(app);
 
-            app.manage(assets::AssetStore::new(app.path().app_cache_dir()?.join("assets")));
+            let cache = app.path().app_cache_dir()?;
+            app.manage(assets::AssetStore::new(cache.join("assets")));
+            // Notebooks opened from exported files (`open_embedded_note`) are
+            // read from there while their tab is open; none is by now.
+            let _ = std::fs::remove_dir_all(cache.join("embedded"));
             app.manage(search::SearchCache::default());
+            app.manage(windows::WindowRegistry::default());
 
             let store = app.store("data.json")?;
             // init jot notes in store

@@ -21,7 +21,8 @@ use crate::{
 
 #[tauri::command]
 #[specta::specta]
-pub async fn open_notes_dialog(app: tauri::AppHandle) -> Vec<OpenData> {
+pub async fn open_notes_dialog(app: tauri::AppHandle, window: tauri::WebviewWindow) -> Vec<OpenData> {
+    let label = window.label().to_string();
     tauri::async_runtime::spawn_blocking(move || {
         let paths = app
             .dialog()
@@ -38,10 +39,16 @@ pub async fn open_notes_dialog(app: tauri::AppHandle) -> Vec<OpenData> {
             }
         };
 
-        let notes: Vec<PathBuf> = paths
-            .iter()
-            .filter_map(|f| f.as_path().map(PathBuf::from))
-            .collect();
+        let mut notes: Vec<PathBuf> = Vec::new();
+        for f in paths {
+            if let Some(p) = f.as_path() {
+                let p_str = p.to_string_lossy();
+                if crate::windows::focus_owner(&app, &p_str, Some(&label)) {
+                    continue;
+                }
+                notes.push(PathBuf::from(p));
+            }
+        }
 
         open_paths(&notes)
     })
@@ -60,15 +67,50 @@ pub async fn open_notes(paths: Vec<String>) -> Vec<OpenData> {
     .unwrap_or_default()
 }
 
-/// Opens files dropped on the window or passed on the command line. Called
-/// from window events on the main thread, so the reading happens elsewhere.
+/// Reads a note only to look at it (the jot page picker): not counted as
+/// opened, so the recent list stays as it is. The caller closes its `assets`
+/// session when done.
+#[tauri::command]
+#[specta::specta]
+pub async fn peek_note(path: String) -> Option<OpenData> {
+    tauri::async_runtime::spawn_blocking(move || match read_note(Path::new(&path), false) {
+        Ok(data) => Some(data),
+        Err(e) => {
+            display_error_with_path(&path, e.into());
+            None
+        }
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+/// Opens files dropped on a window or passed on the command line, routing each
+/// to its existing owner window (focusing it) or to the last-focused window.
 pub fn open_and_emit(app: &AppHandle, paths: &[PathBuf]) {
+    let target = app.state::<crate::windows::WindowRegistry>().target_window(app);
+    open_and_emit_to(app, &target, paths);
+}
+
+/// Opens `paths` and emits `Open` events to `target_label`, unless a path is
+/// already open in another window, which is focused instead. One already open
+/// in the target itself is sent anyway: the tab manager switches to its tab.
+pub fn open_and_emit_to(app: &AppHandle, target_label: &str, paths: &[PathBuf]) {
     let app = app.clone();
+    let target = target_label.to_string();
     let paths = paths.to_vec();
     tauri::async_runtime::spawn_blocking(move || {
-        for data in open_paths(&paths) {
+        let mut to_open = Vec::new();
+        for p in paths {
+            let p_str = p.to_string_lossy();
+            if crate::windows::focus_owner(&app, &p_str, Some(&target)) {
+                continue;
+            }
+            to_open.push(p);
+        }
+        for data in open_paths(&to_open) {
             Open(data)
-                .emit(&app)
+                .emit_to(&app, target.as_str())
                 .map_err(AppError::from)
                 .unwrap_or_display(());
         }
@@ -91,12 +133,20 @@ fn open_paths(paths: &[PathBuf]) -> Vec<OpenData> {
 /// Reads a note and opens an attachment session for it. Attachments stay in
 /// the file and are served on demand; see `assets.rs`.
 pub(crate) fn open_single(path: &Path) -> Result<OpenData, RnpfError> {
+    read_note(path, true)
+}
+
+/// Reads a note and opens an attachment session for it; `opened` also puts
+/// it at the top of the recent list.
+fn read_note(path: &Path, opened: bool) -> Result<OpenData, RnpfError> {
     let archive = Rnpf::new(path)?;
     let data = archive.build_data()?;
     let path_str = path.to_str().ok_or(RnpfError::InvalidPath)?.to_string();
     let app = app_handle::get();
     let assets = app.state::<AssetStore>().open(path, &archive)?;
-    crate::commands::touch_recent(app, &path_str);
+    if opened {
+        crate::commands::touch_recent(app, &path_str);
+    }
 
     Ok(OpenData {
         is_external: !crate::commands::is_in_library(app, path),
@@ -338,6 +388,101 @@ pub async fn share_note(
             return None;
         }
         Some(path.to_string_lossy().into())
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+/// Serializes `note_data` (with its used attachments from `assets`) into `.rnpf`
+/// archive bytes and returns them as base64, for embedding inside exported
+/// PDF/PNG/SVG files. Leaves the tab's own file untouched.
+#[tauri::command]
+#[specta::specta]
+pub async fn pack_note_bytes(
+    app: tauri::AppHandle,
+    assets: String,
+    note_data: NoteData,
+) -> Option<String> {
+    use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let tmp = std::env::temp_dir().join(format!("rednotes-embed-{}.rnpf", uuid::Uuid::new_v4()));
+        let res = app
+            .state::<AssetStore>()
+            .write_copy(&assets, &tmp, &note_data, None)
+            .and_then(|()| std::fs::read(&tmp).map_err(RnpfError::from));
+        let _ = std::fs::remove_file(&tmp);
+        match res {
+            Ok(bytes) => Some(BASE64.encode(bytes)),
+            Err(e) => {
+                display_error(e.into());
+                None
+            }
+        }
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+/// Opens an `.rnpf` archive extracted from an exported PDF/PNG/SVG as a fresh
+/// unsaved editable notebook (with a new `meta.id` and its own asset session).
+#[tauri::command]
+#[specta::specta]
+pub async fn open_embedded_note(app: tauri::AppHandle, data_base64: String) -> Option<OpenData> {
+    use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let bytes = match BASE64.decode(data_base64) {
+            Ok(b) => b,
+            Err(e) => {
+                show_error(format!("Could not decode embedded notebook: {e}"));
+                return None;
+            }
+        };
+        let cache_dir = app
+            .path()
+            .app_cache_dir()
+            .unwrap_or_else(|_| std::env::temp_dir())
+            .join("embedded");
+        let _ = std::fs::create_dir_all(&cache_dir);
+        let tmp = cache_dir.join(format!("{}.rnpf", uuid::Uuid::new_v4()));
+        if let Err(e) = std::fs::write(&tmp, bytes) {
+            show_error(format!("Could not stage embedded notebook: {e}"));
+            return None;
+        }
+        let archive = match Rnpf::new(&tmp) {
+            Ok(a) => a,
+            Err(e) => {
+                display_error(e.into());
+                return None;
+            }
+        };
+        let mut data = match archive.build_data() {
+            Ok(d) => d,
+            Err(e) => {
+                display_error(e.into());
+                return None;
+            }
+        };
+        let assets = match app.state::<AssetStore>().open(&tmp, &archive) {
+            Ok(s) => s,
+            Err(e) => {
+                display_error(e.into());
+                return None;
+            }
+        };
+        // Fresh id + empty path so the opened notebook is unsaved and never overwrites
+        // an existing library note. External: not in the library until saved there,
+        // which the editor's banner offers.
+        data.meta.id = uuid::Uuid::new_v4().to_string();
+        Some(OpenData {
+            is_external: true,
+            path: String::new(),
+            note_data: data,
+            assets,
+        })
     })
     .await
     .ok()

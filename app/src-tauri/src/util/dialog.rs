@@ -2,7 +2,18 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri_specta::Event;
 
-use crate::{events::DialogEvent, util::app_handle};
+use tauri::Manager;
+
+use crate::{events::DialogEvent, util::app_handle, windows::WindowRegistry};
+
+/// Shows a dialog in the editor window last used, not in every window.
+fn emit_dialog(data: DialogData) {
+    let app = app_handle::get();
+    let target = app.state::<WindowRegistry>().target_window(app);
+    if let Err(e) = DialogEvent(data).emit_to(app, target.as_str()) {
+        eprintln!("Could not emit dialog event: {e}");
+    }
+}
 
 #[derive(Clone, Debug, Deserialize, Serialize, Type)]
 pub enum DialogType {
@@ -20,31 +31,19 @@ pub struct DialogData {
 }
 
 pub fn show_dialog(dialog_type: DialogType, message: String) {
-    let app = app_handle::get();
-
-    if let Err(e) = DialogEvent(DialogData {
+    emit_dialog(DialogData {
         dialog_type,
         message,
         title: None,
-    })
-    .emit(app)
-    {
-        eprintln!("Could not emit dialog event: {e}");
-    }
+    });
 }
 
 pub fn show_dialog_with_title(dialog_type: DialogType, title: String, message: String) {
-    let app = app_handle::get();
-
-    if let Err(e) = DialogEvent(DialogData {
+    emit_dialog(DialogData {
         dialog_type,
         message,
         title: Some(title),
-    })
-    .emit(app)
-    {
-        eprintln!("Could not emit dialog event: {e}");
-    }
+    });
 }
 
 pub fn show_error(message: String) {

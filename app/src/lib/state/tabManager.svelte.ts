@@ -7,6 +7,7 @@ import { EMPTY_NOTE } from "./defaultsStore.svelte";
 import { overlayManager } from "./overlayManager.svelte";
 import { popupManager } from "./popupManager.svelte";
 import { Tab } from "./tab.svelte";
+import { linkedNotes } from "./linkedNotes.svelte";
 
 class TabManager {
   #tabs = $state<Tab[]>([]);
@@ -15,14 +16,21 @@ class TabManager {
   recentlyClosed: string[] = [];
 
   /** `assets` is the attachment session of a note opened from a file. Returns the new tab, or undefined if it was already open. */
-  add(noteData: NoteData, setActive: boolean = false, path?: string, assets?: string, external = false): Tab | undefined {
+  add(
+    noteData: NoteData,
+    setActive: boolean = false,
+    path?: string,
+    assets?: string,
+    external = false,
+    linkedOwner?: string,
+  ): Tab | undefined {
     const tabByID = this.#tabs.findIndex(
       (t) => t.note.meta.id === noteData.meta.id,
     );
 
     if (tabByID !== -1) {
-      // The open tab keeps its own session; this one is not needed.
-      if (assets) commands.closeAssetSession(assets);
+      // The open tab keeps its own session; this one is not needed (unless shared with a linked owner).
+      if (assets && !linkedOwner) commands.closeAssetSession(assets);
       if (setActive) {
         this.activeTab = tabByID;
         goto(resolve("/edit/[id]", { id: noteData.meta.id }));
@@ -35,7 +43,10 @@ class TabManager {
     }
 
     const tab = new Tab(noteData, path, assets, external);
+    tab.linkedOwner = linkedOwner;
+    linkedNotes.attachTab(tab);
     const l = this.#tabs.push(tab);
+    if (path && !linkedOwner) commands.registerOpenFile(path, noteData.meta.id);
 
     if (setActive) {
       this.activeTab = l - 1;
@@ -56,8 +67,8 @@ class TabManager {
     }
 
     const [closed] = this.#tabs.splice(index, 1);
-    if (closed) commands.closeAssetSession(closed.assets);
-    if (closed?.path) {
+    if (closed) void release(closed);
+    if (closed?.path && !closed.linkedOwner) {
       this.recentlyClosed = [...this.recentlyClosed.filter((p) => p !== closed.path), closed.path].slice(-10);
     }
 
@@ -126,6 +137,26 @@ class TabManager {
   set currentPath(path: string) {
     this.#tabs[this.#activeTab].path = path;
   }
+}
+
+/**
+ * What a closed tab held outside this window: its file's registration, its
+ * place in a linked group (an owner hands over to a mirror) and its
+ * attachment session, unless a linked window still uses that.
+ */
+export async function release(tab: Tab) {
+  if (tab.path && !tab.linkedOwner) await commands.unregisterOpenFile(tab.path);
+  const stillOpenElsewhere = await commands.leaveLinkedNote(tab.note.meta.id);
+  if (!stillOpenElsewhere) await commands.closeAssetSession(tab.assets);
+}
+
+/**
+ * Closes this window (the app, if it is the last editor window). Another
+ * window keeps running, so the tabs let go of what they held first.
+ */
+export async function closeWindow() {
+  await Promise.all(tabManager.tabs.map((t) => release(t).catch(() => {})));
+  await commands.quit();
 }
 
 export const tabManager = new TabManager();
