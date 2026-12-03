@@ -33,8 +33,10 @@
   import { encodeCanvas } from "#lib/util/encode.ts";
   import { renderPage } from "#lib/editor/render/page.ts";
   import { contentManager } from "#lib/state/contentManager.svelte.ts";
+  import type { Assets } from "#lib/editor/assets.ts";
 
-  let { page, maxSize = 240 }: { page: Page; maxSize?: number } = $props();
+  /** `assets`: the note's attachments, when it is not the open note. */
+  let { page, maxSize = 240, assets }: { page: Page; maxSize?: number; assets?: Assets } = $props();
 
   let src = $state<string>();
   /** Rendered only once scrolled near the view: a 200-slide deck would
@@ -71,7 +73,7 @@
     const snapshot = page;
     const timer = setTimeout(
       async () => {
-        const canvas = await renderPage(snapshot, contentManager.assets, { maxSize });
+        const canvas = await renderPage(snapshot, assets ?? contentManager.assets, { maxSize });
         const next = canvas ? await encodeCanvas(canvas) : undefined;
         if (cancelled) return;
         src = next;

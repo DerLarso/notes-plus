@@ -12,10 +12,14 @@
     IconStar,
     IconStarFilled,
     IconLayoutRows,
+    IconNote,
+    IconCheck,
   } from "@tabler/icons-svelte";
   import { settingsStore, updateSettings } from "#lib/state/settingsStore.svelte.ts";
   import { contentManager } from "#lib/state/contentManager.svelte.ts";
   import { overlayManager } from "#lib/state/overlayManager.svelte.ts";
+  import { tabManager } from "#lib/state/tabManager.svelte.ts";
+  import { jotStore } from "#lib/state/jotStore.svelte.ts";
   import { canvasManager } from "./state/canvasManager.svelte";
   import { isFreeInfinite } from "./pageFormats";
   import PresenterBar from "#lib/present/PresenterBar.svelte";
@@ -82,6 +86,15 @@
    * which the toolbar, the page rail and the lasso menu keep clear of.
    */
   let zoomWidth = $state(0);
+
+  /** Open jot notes pointing to this page (read from jotStore only, never stored in .rnpf). */
+  const pageJots = $derived(
+    jotStore.forPage(contentManager.id, contentManager.page.id, tabManager.tab?.path, current + 1),
+  );
+  let jotsOpen = $state(false);
+  $effect(() => {
+    if (pageJots.length === 0) jotsOpen = false;
+  });
 </script>
 
 <div
@@ -204,6 +217,46 @@
   >
     {#if contentManager.page.bookmarked}<IconStarFilled size={20} />{:else}<IconStar size={20} />{/if}
   </button>
+  {#if pageJots.length > 0}
+    <div class="relative">
+      <button
+        class={[btn, "relative text-primary bg-primary/15"]}
+        onclick={() => (jotsOpen = !jotsOpen)}
+        aria-label="{pageJots.length} jot {pageJots.length === 1 ? 'note' : 'notes'} on this page"
+        aria-expanded={jotsOpen}
+        title="{pageJots.length} open jot {pageJots.length === 1 ? 'note' : 'notes'} referencing this page"
+      >
+        <IconNote size={20} />
+        <span class="absolute top-1.5 right-1.5 min-w-4 h-4 px-1 rounded-full bg-primary text-base-1 text-[10px] font-bold leading-4 text-center tabular-nums">
+          {pageJots.length}
+        </span>
+      </button>
+      {#if jotsOpen}
+        <div
+          class="absolute bottom-full mb-2 left-1/2 -translate-x-1/2 w-64 p-2 rounded-2xl bg-base-1/95 backdrop-blur-md shadow-xl border border-content-1/10 flex flex-col gap-1"
+          role="dialog"
+          aria-label="Jot notes for this page"
+        >
+          <span class="px-2 py-1 text-xs font-semibold text-content-3 uppercase tracking-wide">
+            Jot notes on this page
+          </span>
+          {#each pageJots as j (j.id)}
+            <button
+              type="button"
+              class="flex flex-row items-start gap-2 px-2 py-1.5 rounded-xl text-left text-sm text-content-1 hover:bg-overlay/30 transition-colors"
+              onclick={() => jotStore.toggleDone(j.id)}
+              title="Click to check off"
+            >
+              <span class="mt-0.5 w-4 h-4 shrink-0 rounded border border-content-3 grid place-items-center text-primary">
+                <IconCheck size={12} class="opacity-0 hover:opacity-100" />
+              </span>
+              <span class="flex-1 break-words">{j.text}</span>
+            </button>
+          {/each}
+        </div>
+      {/if}
+    </div>
+  {/if}
   <button
     class={btn}
     onclick={() => overlayManager.setOpen(`pagesettings-${current}`)}
