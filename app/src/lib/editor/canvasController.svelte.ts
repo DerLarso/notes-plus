@@ -334,18 +334,30 @@ export function canvasController(
   const onPointerMove = (e: PointerEvent) => {
     if (e.pointerType === "touch") return touchMove(e);
 
-    updateCursor(true, e.clientX - elementRect.left, e.clientY - elementRect.top);
-
     if (rulerDrag?.id === e.pointerId) {
+      updateCursor(true, e.clientX - elementRect.left, e.clientY - elementRect.top);
       rulerManager.move({ from: rulerDrag.from, to: pageAt(e), scale: 1, angle: 0 });
       return;
     }
-    if (e.pointerId === inkPointer) inkMove(e);
+    if (e.pointerId === inkPointer) {
+      updateCursor(true, e.clientX - elementRect.left, e.clientY - elementRect.top);
+      inkMove(e);
+      return;
+    }
+    if (isUIEvent(e)) {
+      updateCursor(false);
+      return;
+    }
+    updateCursor(true, e.clientX - elementRect.left, e.clientY - elementRect.top);
   };
 
   const onPointerEnter = (e: PointerEvent) => {
     if (e.pointerType === "touch") return;
     elementRect = element.getBoundingClientRect();
+    if (isUIEvent(e)) {
+      updateCursor(false);
+      return;
+    }
     updateCursor(true, e.clientX - elementRect.left, e.clientY - elementRect.top);
   };
 

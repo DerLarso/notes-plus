@@ -7,17 +7,39 @@ body {
   font-family: "Funnel Sans Variable", sans-serif;
 }
 
-html,
-body {
-  overflow: hidden;
-  overscroll-behavior: none;
-}
+@layer base {
+  html,
+  body {
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
 
-button,
-button *,
-*[role="button"],
-*[role="button"] * {
-  @apply cursor-pointer focus:outline-none;
+  * {
+    /* Prevent text selection */
+    user-select: none;
+    -webkit-user-select: none;
+
+    /* Prevent native drag-and-drop of images and links */
+    -webkit-user-drag: none;
+
+    /* Make the cursor a default arrow everywhere unless overridden by a utility or control */
+    cursor: default;
+  }
+
+  button,
+  button *,
+  *[role="button"],
+  *[role="button"] * {
+    @apply cursor-pointer focus:outline-none;
+  }
+
+  input,
+  textarea,
+  [contenteditable] {
+    user-select: auto;
+    -webkit-user-select: auto;
+    cursor: text;
+  }
 }
 
 #tab-bar::-webkit-scrollbar {
@@ -37,28 +59,8 @@ button *,
 }
 
 .hide-cursor,
-.hide-cursor * {
+.hide-cursor :not([data-ui="true"]):not([data-ui="true"] *) {
   cursor: none !important;
-}
-
-* {
-  /* Prevent text selection */
-  user-select: none;
-  -webkit-user-select: none;
-
-  /* Prevent native drag-and-drop of images and links */
-  -webkit-user-drag: none;
-
-  /* Optional: Make the cursor a default arrow everywhere by default */
-  cursor: default;
-}
-
-input,
-textarea,
-[contenteditable] {
-  user-select: auto;
-  -webkit-user-select: auto;
-  cursor: text;
 }
 
 /*

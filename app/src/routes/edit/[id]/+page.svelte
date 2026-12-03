@@ -137,8 +137,10 @@
   class={[
     "w-full h-full relative touch-none overflow-hidden bg-base-3",
     {
-      "hide-cursor": !(canvasManager.tool === "lasso" && !lassoManager.isSelecting),
-      "cursor-text": canvasManager.tool === "text",
+      "hide-cursor":
+        canvasManager.effectiveTool !== "text" &&
+        !(canvasManager.effectiveTool === "lasso" && !lassoManager.isSelecting),
+      "cursor-text": canvasManager.effectiveTool === "text",
     },
   ]}
   bind:clientWidth={canvasManager.width}
