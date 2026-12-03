@@ -83,6 +83,26 @@ release variant uses the same profile and `tauri/custom-protocol` feature as
 `cargo test` export built the whole tree a second time in the debug profile.
 Never hand-edit `bindings.ts`. Change the Rust type, then regenerate.
 
+**Driving the running app** (Windows): start the dev build with WebView2
+remote debugging, `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=9333" bun tauri dev`
+(from `app/`), then speak the Chrome DevTools Protocol to the targets
+listed at `http://127.0.0.1:9333/json`: `Runtime.evaluate` to click
+buttons by `aria-label`, read state or call
+`window.__TAURI_INTERNALS__.invoke(...)`, `Page.captureScreenshot`, and
+`Input.dispatchMouseEvent` for real pointer drags. Notes:
+
+- Every window is its own target (`/`, `/edit/<id>`, `/present`,
+  `/plugin-consent`); pick by URL, not the first in the list.
+- Screenshots are in device pixels; input coordinates are CSS pixels.
+- `import()` of a module from CDP gives the app's own instance only with
+  the exact URL the app loaded (see `performance.getEntriesByType("resource")`),
+  e.g. `/src/lib/state/popupManager.svelte.ts`.
+- Attaching replays earlier console messages, so old errors show again.
+- Changing a Rust file, a capability or `tauri.conf.json` rebuilds and
+  restarts the app; the first page load after a start may be blank while
+  Vite bundles dependencies (reload).
+- It works on the real library: use a new notebook and close it unedited.
+
 **CI** (`.github/workflows/`): `ci.yml` runs clippy (`-D warnings`), the Rust
 and frontend tests and svelte-check on Windows and Ubuntu for every push to
 `main` and every PR. `release.yml` builds the installers on a `v*` tag and
