@@ -1,3 +1,4 @@
+import { untrack } from "svelte";
 import { contentManager } from "#lib/state/contentManager.svelte.ts";
 import { arrange, type Arrange } from "#lib/editor/arrange.ts";
 import { moveBlocksToPage } from "#lib/editor/movePage.ts";
@@ -68,6 +69,30 @@ export class LassoManager {
   /** Always replaced whole, never edited in place; raw, so its blocks
    *  (often thousands of strokes) are not wrapped in proxies again. */
   selection = $state.raw<LassoSelection>();
+
+  constructor() {
+    // Clear the selection whenever the active page changes, unless the
+    // selection already belongs to the new page (e.g. "Move to page" or
+    // undo/redo restoring a selection on that page).
+    let lastPageId: string | undefined;
+    $effect.root(() => {
+      $effect(() => {
+        const page = contentManager.page;
+        const pageId = page?.id;
+        if (pageId === lastPageId) return;
+        lastPageId = pageId;
+        untrack(() => {
+          if (!this.selection) {
+            if (this.points.length > 0 || !this.isSelecting) this.reset();
+            return;
+          }
+          const layerIds = new Set(page?.layers.map((l) => l.id) ?? []);
+          const belongsHere = Object.keys(this.selection).every((id) => layerIds.has(id));
+          if (!belongsHere) this.reset();
+        });
+      });
+    });
+  }
 
   dragOffsetX = $state(0);
   dragOffsetY = $state(0);

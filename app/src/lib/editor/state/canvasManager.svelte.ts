@@ -526,15 +526,15 @@ class CanvasManager {
 
   /**
    * Makes page `j` current without moving anything on screen: the view
-   * shifts by `j`'s offset from the current page. A selection or open text
-   * box belongs to the page being left, so it is let go first.
+   * shifts by `j`'s offset from the current page. An open text box belongs
+   * to the page being left, so it is committed first; `lassoManager` lets go
+   * of the selection itself when the page changes.
    */
   switchToPage(j: number) {
     const slots = this.column;
     const cur = contentManager.currentPage;
     if (!slots || j === cur || !slots[j]) return;
     textEditor.commit();
-    if (lassoManager.selection || !lassoManager.isSelecting) lassoManager.reset();
     const d = offsetFrom(slots, cur, j);
     contentManager.panX += d.x;
     contentManager.panY += d.y;
