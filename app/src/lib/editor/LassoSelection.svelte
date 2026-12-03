@@ -18,25 +18,36 @@
 {#if lassoManager.selection}
   {@const s = lassoManager.scaling}
   {@const g = lassoManager.gesture}
+  {@const b = lassoManager.boundingBox}
+  {@const frame =
+    s && b
+      ? {
+          x: s.anchor.x + (b.x - s.anchor.x) * s.sx,
+          y: s.anchor.y + (b.y - s.anchor.y) * s.sy,
+          width: b.width * s.sx,
+          height: b.height * s.sy,
+        }
+      : b}
+  {@const strokeScale = contentManager.zoom * (g?.scale ?? 1)}
   <!-- The selected blocks are drawn on the selection canvas; this is only the
        frame, moved, scaled or rotated with it while a gesture previews. -->
   <g
     transform={g
       ? `translate(${g.to.x} ${g.to.y}) rotate(${(g.angle * 180) / Math.PI}) scale(${g.scale}) translate(${-g.from.x} ${-g.from.y})`
       : s
-        ? `translate(${s.anchor.x} ${s.anchor.y}) scale(${s.sx} ${s.sy}) translate(${-s.anchor.x} ${-s.anchor.y})`
+        ? undefined
         : `translate(${lassoManager.dragOffsetX}, ${lassoManager.dragOffsetY})`}
   >
     <rect
       transition:fade={{ duration: 100 }}
-      x={lassoManager.boundingBox?.x}
-      y={lassoManager.boundingBox?.y}
-      width={lassoManager.boundingBox?.width}
-      height={lassoManager.boundingBox?.height}
+      x={frame?.x}
+      y={frame?.y}
+      width={frame?.width}
+      height={frame?.height}
       fill="transparent"
       stroke="var(--primary)"
-      stroke-dasharray={`${5 / contentManager.zoom}`}
-      stroke-width={2 / contentManager.zoom}
+      stroke-dasharray={`${5 / strokeScale}`}
+      stroke-width={2 / strokeScale}
       class="cursor-move"
     />
   </g>

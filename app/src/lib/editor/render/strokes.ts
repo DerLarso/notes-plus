@@ -12,7 +12,8 @@ const paths = new Map<string, Path2D>();
 const fills = new Map<string, Path2D>();
 
 /** The area a filled stroke encloses (its points, closed), cached like the outline. */
-export function fillPath(s: StrokeBlock): Path2D {
+export function fillPath(s: StrokeBlock, cache = true): Path2D {
+  if (!cache) return new Path2D(fillPathData(s.points));
   let p = fills.get(s.id);
   if (!p) {
     p = new Path2D(fillPathData(s.points));
@@ -21,7 +22,8 @@ export function fillPath(s: StrokeBlock): Path2D {
   return p;
 }
 
-export function strokePath(s: StrokeBlock): Path2D {
+export function strokePath(s: StrokeBlock, cache = true): Path2D {
+  if (!cache) return new Path2D(strokeToPath(s));
   let p = paths.get(s.id);
   if (!p) {
     p = new Path2D(strokeToPath(s));

@@ -191,6 +191,11 @@ export class InkCache {
     this.#ctx.setTransform(s, 0, 0, s, -region.min.x * s, -region.min.y * s);
   }
 
+  /** Whether the cached bitmap was drawn from the same blocks (by id). */
+  matches(blocks: Block[]): boolean {
+    return sameIds(this.#blocks, blocks);
+  }
+
   /** Copies the bitmap onto the layer canvas at the current view, with an optional device-pixel transform. */
   blit(target: CanvasRenderingContext2D, at: Placement, transform?: (ctx: CanvasRenderingContext2D) => void) {
     target.resetTransform();

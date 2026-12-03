@@ -10,7 +10,7 @@ import {
   type ContentBounds,
   type Point2D,
 } from "#lib/util/canvasBounds.ts";
-import { blockBounds, newId, pruneBlockCaches, type StrokeBlock } from "../blocks";
+import { blockBounds, newId, pruneBlockCaches, scaleBlock, type StrokeBlock } from "../blocks";
 import {
   ENDLESS_GROW_MARGIN,
   isEndless,
@@ -19,7 +19,7 @@ import {
   pageExtent,
   sheetBounds,
 } from "../pageFormats";
-import { drawBlocks } from "../render/draw";
+import { drawBlock, drawBlocks, type Assets, type InkColor } from "../render/draw";
 import { plainBlocks } from "../plain.svelte";
 import { inkGeneration, onPaint, requestRedraw } from "../render/scheduler";
 import { InkCache, type InkLook } from "../render/inkCache";
@@ -82,6 +82,8 @@ const BAR_MARGIN = 88;
 const OPTIONS_MARGIN = 64;
 /** Never zoom past this when fitting a page; huge zoom on a big screen is unpleasant. */
 const MAX_FIT_ZOOM = 1.6;
+/** Above this many stroke points, handle-scale preview falls back to blitting the cached bitmap. */
+const LIVE_SCALE_MAX_POINTS = 5000;
 /** The ink is drawn sharp again once the zoom has not changed for this long (ms). */
 const ZOOM_SETTLE_MS = 150;
 /** How far down an endless page's ink may reach (content units): further than anyone writes. */
@@ -341,9 +343,16 @@ class CanvasManager {
       const selected = Object.values(lassoManager.selection ?? {}).flatMap((e) =>
         e.map((s) => s.block),
       );
-      const selLook = { ...look, clip: null, skip: this.#hiddenSet() };
-      const transform = this.#selectionScaleTransform();
-      if (this.#selectionCache.paint(sel, selected, selLook, view, at, assets, ink, { sharp, transform })) scaled = true;
+      if (
+        lassoManager.scaling &&
+        this.#paintScaledSelection(sel, selected, assets, ink, !!look.darkPaper)
+      ) {
+        // Live vector preview already painted; skip blitting the unscaled bitmap over it.
+      } else {
+        const selLook = { ...look, clip: null, skip: this.#hiddenSet() };
+        const transform = this.#selectionScaleTransform();
+        if (this.#selectionCache.paint(sel, selected, selLook, view, at, assets, ink, { sharp, transform })) scaled = true;
+      }
     }
     // Shown scaled while the zoom changes: drawn sharp once it rests.
     if (scaled) {
@@ -355,7 +364,42 @@ class CanvasManager {
     }
   }
 
-  /** Device-pixel transform for the live handle-scaling preview, avoiding CSS scale on the full-screen canvas. */
+  /**
+   * Draws the handle-scaled selection as live vectors (matching `scaleBlock`
+   * on release) so strokes keep their crisp thickness and text reflows instead
+   * of stretching a raster bitmap. Returns false when the selection is too
+   * large, letting the caller fall back to blitting the cached bitmap.
+   */
+  #paintScaledSelection(
+    sel: CanvasRenderingContext2D,
+    selected: Block[],
+    assets: Assets,
+    ink: InkColor,
+    darkPaper: boolean,
+  ): boolean {
+    const s = lassoManager.scaling;
+    if (!s) return false;
+    let points = 0;
+    for (const b of selected) {
+      if (b.type === "Stroke") points += b.points.length;
+      if (points > LIVE_SCALE_MAX_POINTS) return false;
+    }
+    const hidden = this.#hiddenSet();
+    const keepWidths = !lassoManager.scaleWidths;
+    sel.resetTransform();
+    sel.clearRect(0, 0, sel.canvas.width, sel.canvas.height);
+    sel.save();
+    this.#toContent(sel);
+    for (const b of selected) {
+      if (hidden.has(b.id)) continue;
+      const scaled = scaleBlock(b, { x: s.sx, y: s.sy }, s.anchor, { keepWidths });
+      drawBlock(sel, scaled, assets, ink, darkPaper, true);
+    }
+    sel.restore();
+    return true;
+  }
+
+  /** Device-pixel transform for the bitmap-blit fallback during handle scaling. */
   #selectionScaleTransform(): ((ctx: CanvasRenderingContext2D) => void) | undefined {
     const s = lassoManager.scaling;
     if (!s) return undefined;
@@ -369,10 +413,19 @@ class CanvasManager {
     };
   }
 
-  /** Fast-path blit of the selection cache during handle scaling (no layer redraw). */
+  /** Fast-path preview of the selection during handle scaling (no layer redraw). */
   paintSelectionPreview() {
     const sel = this.selectionCtx;
     if (!sel || !lassoManager.selection) return;
+    const selected = Object.values(lassoManager.selection).flatMap((e) => e.map((s) => s.block));
+    if (lassoManager.scaling) {
+      const paper = this.paperShown.background;
+      const ink = (c: string) => adaptInk(c, paper);
+      if (this.#paintScaledSelection(sel, selected, contentManager.assets, ink, isDarkPaper(paper))) return;
+    } else if (!this.#selectionCache.matches(selected)) {
+      // Selection already changed (commit): leave the preview on screen until `paint` refreshes the cache.
+      return;
+    }
     const zoom = contentManager.zoom;
     const at = {
       originX: this.width / 2 + contentManager.panX * zoom,

@@ -28,6 +28,7 @@ export function drawBlock(
   assets: Assets,
   ink: InkColor = asIs,
   darkPaper = false,
+  uncached = false,
 ) {
   switch (b.type) {
     case "Stroke": {
@@ -36,13 +37,13 @@ export function drawBlock(
       if (fill) {
         ctx.globalAlpha = fill.opacity;
         ctx.fillStyle = ink(fill.color);
-        ctx.fill(fillPath(b), "nonzero");
+        ctx.fill(fillPath(b, !uncached), "nonzero");
       }
       const highlight = b.opacity < 1;
       if (highlight) ctx.globalCompositeOperation = darkPaper ? "screen" : "multiply";
       ctx.globalAlpha = b.opacity;
       ctx.fillStyle = ink(b.color);
-      ctx.fill(strokePath(b));
+      ctx.fill(strokePath(b, !uncached));
       ctx.globalAlpha = 1;
       if (highlight) ctx.globalCompositeOperation = "source-over";
       return;
