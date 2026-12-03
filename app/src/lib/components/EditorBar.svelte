@@ -5,9 +5,11 @@
   import {
     IconArrowDown,
     IconArrowUp,
+    IconCheck,
     IconChevronDown,
     IconChevronRight,
     IconChevronUp,
+    IconCursorText,
     IconDots,
     IconEye,
     IconEyeOff,
@@ -15,6 +17,7 @@
     IconLayoutGrid,
     IconLock,
     IconLockOpen,
+    IconPencil,
     IconPlus,
     IconStar,
     IconStarFilled,
@@ -22,6 +25,8 @@
     IconLayoutList,
     IconPhoto,
   } from "@tabler/icons-svelte";
+  import { contextMenu, type MenuItem } from "#lib/state/contextMenu.svelte.ts";
+  import type { Layer } from "#lib/tauri/bindings.ts";
   import { settingsStore, updateSettings } from "#lib/state/settingsStore.svelte.ts";
   import { pageDateLabel } from "#lib/editor/pageDate.ts";
   import PageThumbnail from "./PageThumbnail.svelte";
@@ -31,8 +36,72 @@
 
   const iconBtn =
     "w-10 h-10 shrink-0 grid place-items-center rounded-lg text-content-3 hover:text-content-1 hover:bg-overlay/30 active:scale-90 transition-all disabled:opacity-30 disabled:pointer-events-none";
+  const layerBtn =
+    "w-8 h-9 shrink-0 grid place-items-center rounded-lg text-content-3 hover:text-content-1 hover:bg-overlay/30 active:scale-90 transition-all disabled:opacity-30 disabled:pointer-events-none";
 
-  let renaming = $state<number | null>(null);
+  /** Id of the layer being renamed. Cleared on cancel, commit and page change,
+   *  so the blur Chromium fires when the input is removed saves nothing. */
+  let renaming = $state<string | null>(null);
+
+  $effect(() => {
+    void contentManager.page.id;
+    renaming = null;
+  });
+
+  function selectAll(node: HTMLInputElement) {
+    requestAnimationFrame(() => {
+      node.focus();
+      node.select();
+    });
+  }
+
+  function startRename(id: string) {
+    renaming = id;
+  }
+
+  function commitRename(i: number, layer: Layer, raw: string) {
+    // Already committed, cancelled, or the page changed under the input.
+    if (renaming !== layer.id) return;
+    renaming = null;
+    const name = raw.trim();
+    if (name && name !== layer.name) contentManager.setLayerProps(i, { name });
+  }
+
+  function layerMenu(layer: Layer, i: number): MenuItem[] {
+    return [
+      { label: "Rename…", icon: IconCursorText, onSelect: () => startRename(layer.id) },
+      {
+        label: layer.visible ? "Hide layer" : "Show layer",
+        icon: layer.visible ? IconEyeOff : IconEye,
+        onSelect: () => contentManager.setLayerProps(i, { visible: !layer.visible }),
+      },
+      {
+        label: layer.locked ? "Unlock layer" : "Lock layer",
+        icon: layer.locked ? IconLockOpen : IconLock,
+        onSelect: () => contentManager.setLayerProps(i, { locked: !layer.locked }),
+      },
+      {
+        label: "Move up",
+        icon: IconArrowUp,
+        disabled: i === contentManager.layers.length - 1,
+        onSelect: () => contentManager.moveLayer(i, i + 1),
+      },
+      {
+        label: "Move down",
+        icon: IconArrowDown,
+        disabled: i === 0,
+        onSelect: () => contentManager.moveLayer(i, i - 1),
+      },
+      {
+        label: "Delete layer",
+        icon: IconTrash,
+        destructive: true,
+        separator: true,
+        disabled: contentManager.layers.length <= 1,
+        onSelect: () => contentManager.deleteLayer(i),
+      },
+    ];
+  }
 
   /** Pages as a list without thumbnails (a setting, so it stays as chosen). */
   const compact = $derived(settingsStore.store.compact_page_list);
@@ -235,82 +304,108 @@
           {@const active = contentManager.activeLayer === i}
           <li
             class={[
-              "rounded-xl border-2 flex flex-row items-center gap-1 p-1 transition-all",
+              "rounded-xl border-2 flex flex-row items-center gap-0.5 p-1 transition-all",
               active ? "border-primary bg-primary/10" : "border-transparent bg-base-2",
             ]}
+            use:contextMenu={() => ({ title: layer.name, items: layerMenu(layer, i) })}
           >
-            <button
-              class={iconBtn}
-              onclick={() => contentManager.setLayerProps(i, { visible: !layer.visible })}
-              aria-label={layer.visible ? `Hide ${layer.name}` : `Show ${layer.name}`}
-              aria-pressed={!layer.visible}
-              title={layer.visible ? "Hide" : "Show"}
-            >
-              {#if layer.visible}<IconEye size={18} />{:else}<IconEyeOff size={18} />{/if}
-            </button>
-            <button
-              class={iconBtn}
-              onclick={() => contentManager.setLayerProps(i, { locked: !layer.locked })}
-              aria-label={layer.locked ? `Unlock ${layer.name}` : `Lock ${layer.name}`}
-              aria-pressed={layer.locked}
-              title={layer.locked ? "Unlock" : "Lock"}
-            >
-              {#if layer.locked}<IconLock size={18} />{:else}<IconLockOpen size={18} />{/if}
-            </button>
-            {#if renaming === i}
-              <!-- svelte-ignore a11y_autofocus -->
+            {#if renaming === layer.id}
               <input
-                class="flex-1 min-w-0 bg-base-3 rounded-lg px-2 h-10 focus:outline-none"
+                class="flex-1 min-w-0 bg-base-3 rounded-lg px-2.5 h-9 focus:outline-none focus:ring-2 focus:ring-primary"
                 value={layer.name}
-                autofocus
-                onblur={(e) => {
-                  const name = e.currentTarget.value.trim();
-                  if (name && name !== layer.name) contentManager.setLayerProps(i, { name });
-                  renaming = null;
-                }}
+                aria-label="Layer name"
+                use:selectAll
+                onblur={(e) => commitRename(i, layer, e.currentTarget.value)}
                 onkeydown={(e) => {
-                  if (e.key === "Enter") e.currentTarget.blur();
-                  if (e.key === "Escape") renaming = null;
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    e.currentTarget.blur();
+                  } else if (e.key === "Escape") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    renaming = null;
+                  }
                 }}
               />
+              <button
+                type="button"
+                class="{layerBtn} text-primary hover:text-primary"
+                onmousedown={(e) => e.preventDefault()}
+                onclick={(e) => {
+                  const input = e.currentTarget.previousElementSibling as HTMLInputElement | null;
+                  if (input) commitRename(i, layer, input.value);
+                }}
+                aria-label="Save layer name"
+                title="Save"
+              >
+                <IconCheck size={18} />
+              </button>
             {:else}
               <button
-                class="flex-1 min-w-0 h-10 px-2 text-left truncate rounded-lg"
+                class={layerBtn}
+                onclick={() => contentManager.setLayerProps(i, { visible: !layer.visible })}
+                aria-label={layer.visible ? `Hide ${layer.name}` : `Show ${layer.name}`}
+                aria-pressed={!layer.visible}
+                title={layer.visible ? "Hide" : "Show"}
+              >
+                {#if layer.visible}<IconEye size={18} />{:else}<IconEyeOff size={18} />{/if}
+              </button>
+              <button
+                class={layerBtn}
+                onclick={() => contentManager.setLayerProps(i, { locked: !layer.locked })}
+                aria-label={layer.locked ? `Unlock ${layer.name}` : `Lock ${layer.name}`}
+                aria-pressed={layer.locked}
+                title={layer.locked ? "Unlock" : "Lock"}
+              >
+                {#if layer.locked}<IconLock size={18} />{:else}<IconLockOpen size={18} />{/if}
+              </button>
+              <button
+                class="flex-1 min-w-0 h-9 px-1.5 text-left truncate rounded-lg text-sm font-medium"
                 onclick={() => (contentManager.activeLayer = i)}
-                ondblclick={() => (renaming = i)}
+                ondblclick={() => startRename(layer.id)}
                 aria-current={active}
-                title="Select layer (double-click to rename)"
+                title="{layer.name} (double-click to rename)"
               >
                 {layer.name}
               </button>
+              <button
+                class={layerBtn}
+                onclick={() => startRename(layer.id)}
+                aria-label="Rename {layer.name}"
+                title="Rename layer"
+              >
+                <IconPencil size={16} />
+              </button>
+              <div class="flex flex-col">
+                <button
+                  class="w-7 h-4.5 grid place-items-center text-content-3 hover:text-content-1 disabled:opacity-30"
+                  disabled={i === contentManager.layers.length - 1}
+                  onclick={() => contentManager.moveLayer(i, i + 1)}
+                  aria-label="Move {layer.name} up"
+                  title="Move up"
+                >
+                  <IconChevronUp size={15} />
+                </button>
+                <button
+                  class="w-7 h-4.5 grid place-items-center text-content-3 hover:text-content-1 disabled:opacity-30"
+                  disabled={i === 0}
+                  onclick={() => contentManager.moveLayer(i, i - 1)}
+                  aria-label="Move {layer.name} down"
+                  title="Move down"
+                >
+                  <IconChevronDown size={15} />
+                </button>
+              </div>
+              <button
+                class={layerBtn}
+                disabled={contentManager.layers.length <= 1}
+                onclick={() => contentManager.deleteLayer(i)}
+                aria-label="Delete {layer.name}"
+                title="Delete layer"
+              >
+                <IconTrash size={17} />
+              </button>
             {/if}
-            <div class="flex flex-col">
-              <button
-                class="w-8 h-5 grid place-items-center text-content-3 hover:text-content-1 disabled:opacity-30"
-                disabled={i === contentManager.layers.length - 1}
-                onclick={() => contentManager.moveLayer(i, i + 1)}
-                aria-label="Move {layer.name} up"
-              >
-                <IconChevronUp size={16} />
-              </button>
-              <button
-                class="w-8 h-5 grid place-items-center text-content-3 hover:text-content-1 disabled:opacity-30"
-                disabled={i === 0}
-                onclick={() => contentManager.moveLayer(i, i - 1)}
-                aria-label="Move {layer.name} down"
-              >
-                <IconChevronDown size={16} />
-              </button>
-            </div>
-            <button
-              class={iconBtn}
-              disabled={contentManager.layers.length <= 1}
-              onclick={() => contentManager.deleteLayer(i)}
-              aria-label="Delete {layer.name}"
-              title="Delete layer"
-            >
-              <IconTrash size={18} />
-            </button>
           </li>
         {/each}
       </ol>
