@@ -226,7 +226,7 @@ From alpha.4 field notes:
   (`attachments_own_layer` in Settings → Editing) so inserted images and
   PDF-as-images land on a dedicated "Attachments" layer below Background.
 
-### alpha.6 (next)
+### alpha.6 (done)
 
 From alpha.5 classroom notes and polish picks (in suggested order):
 
