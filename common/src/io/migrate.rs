@@ -12,8 +12,9 @@
 use serde_json::{Map, Value, json};
 
 use crate::io::archive::RnpfError;
+use crate::structs::data::{Content, LayerKind, State};
 
-pub const CURRENT_VERSION: u32 = 8;
+pub const CURRENT_VERSION: u32 = 9;
 /// The oldest version that can still be upgraded.
 pub const OLDEST_SUPPORTED_VERSION: u32 = 2;
 
@@ -39,12 +40,41 @@ pub fn migrate_content(mut content: Value, from: u32) -> Result<Value, RnpfError
             5 => v5_to_v6(content),
             6 => v6_to_v7(content),
             7 => v7_to_v8(content),
+            8 => v8_to_v9(content),
             _ => return Err(RnpfError::InvalidVersion),
         };
         version += 1;
     }
 
     Ok(content)
+}
+
+/// Upgrades the `state` entry to match content migrated from `from`.
+///
+/// Before v9 a page's layers were all drawing layers. v9 put the PDF and
+/// Background layers below them, so the stored `current_layer` now points
+/// too low; this points it back at the drawing layer that was selected (the
+/// n-th of the current page, or its last if there are fewer).
+pub fn migrate_state(state: &mut State, content: &Content, from: u32) {
+    if from >= 9 {
+        return;
+    }
+    let Some(page) = content.pages.get(state.current_page as usize) else {
+        return;
+    };
+    let drawing: Vec<usize> = page
+        .layers
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| matches!(l.kind, None | Some(LayerKind::Content)))
+        .map(|(i, _)| i)
+        .collect();
+    let i = drawing
+        .get(state.current_layer as usize)
+        .or(drawing.last());
+    if let Some(&i) = i {
+        state.current_layer = i as u32;
+    }
 }
 
 /// v2 -> v3:
@@ -137,6 +167,67 @@ fn v7_to_v8(content: Value) -> Value {
     content
 }
 
+/// v8 -> v9:
+/// - Images gain optional `crop`, pages gain optional `background_crop`.
+/// - Page patterns and imported PDF backgrounds become movable layers
+///   (`kind: "pattern"` / `kind: "pdf"`) in `page.layers`, preserving the
+///   earlier visual order: PDF at the bottom, then Background (pattern), then
+///   content layers.
+fn v8_to_v9(mut content: Value) -> Value {
+    let Some(pages) = content.get_mut("pages").and_then(Value::as_array_mut) else {
+        return content;
+    };
+
+    for page in pages {
+        let Some(obj) = page.as_object_mut() else {
+            continue;
+        };
+        let has_pdf = obj
+            .get("background_asset")
+            .and_then(Value::as_str)
+            .is_some_and(|s| !s.is_empty());
+        let Some(layers) = obj.get_mut("layers").and_then(Value::as_array_mut) else {
+            continue;
+        };
+
+        let has_pattern_layer = layers
+            .iter()
+            .any(|l| l.get("kind").and_then(Value::as_str) == Some("pattern"));
+        let has_pdf_layer = layers
+            .iter()
+            .any(|l| l.get("kind").and_then(Value::as_str) == Some("pdf"));
+
+        if !has_pattern_layer {
+            layers.insert(
+                0,
+                json!({
+                    "id": uuid::Uuid::new_v4().to_string(),
+                    "blocks": [],
+                    "visible": true,
+                    "locked": true,
+                    "name": "Background",
+                    "kind": "pattern"
+                }),
+            );
+        }
+        if has_pdf && !has_pdf_layer {
+            layers.insert(
+                0,
+                json!({
+                    "id": uuid::Uuid::new_v4().to_string(),
+                    "blocks": [],
+                    "visible": true,
+                    "locked": true,
+                    "name": "PDF",
+                    "kind": "pdf"
+                }),
+            );
+        }
+    }
+
+    content
+}
+
 fn retag_block(block: Value) -> Result<Value, RnpfError> {
     let Value::Object(outer) = block else {
         return Err(RnpfError::InvalidFile);
@@ -172,6 +263,7 @@ mod tests {
         assert_eq!(parse_version("5").unwrap(), 5);
         assert_eq!(parse_version("7").unwrap(), 7);
         assert_eq!(parse_version("8").unwrap(), 8);
+        assert_eq!(parse_version("9").unwrap(), 9);
         assert!(parse_version("1").is_err());
         assert!(matches!(parse_version("99"), Err(RnpfError::NewerVersion(99))));
         assert!(parse_version("abc").is_err());
@@ -215,7 +307,8 @@ mod tests {
         assert!(page.is_infinite(), "old pages stay infinite");
         assert!(page.background_asset.is_none());
 
-        let Block::Stroke(s) = &page.layers[0].blocks[0] else {
+        assert_eq!(page.layers[0].kind, Some(crate::structs::data::LayerKind::Pattern));
+        let Block::Stroke(s) = &page.layers[1].blocks[0] else {
             panic!("expected a stroke");
         };
         assert_eq!(s.id, "s1");
@@ -251,7 +344,7 @@ mod tests {
                     "thickness": 2.0, "opacity": 1.0, "fill": "#89b4fa", "fill_opacity": 0.2 }] }]
         }] });
         let content: Content = serde_json::from_value(migrate_content(v7, 7).unwrap()).unwrap();
-        let Block::Stroke(s) = &content.pages[0].layers[0].blocks[0] else {
+        let Block::Stroke(s) = &content.pages[0].layers[1].blocks[0] else {
             panic!("expected a stroke");
         };
         assert_eq!(s.fill.as_deref(), Some("#89b4fa"));
@@ -273,5 +366,85 @@ mod tests {
             content.pages[0].pattern,
             Some(crate::structs::data::BackgroundPattern::Weekly)
         ));
+    }
+
+    #[test]
+    fn v8_to_v9_adds_pdf_and_pattern_layers() {
+        let v8 = json!({ "pages": [{
+            "id": "p", "section": null, "pattern": "Squares", "pattern_scale": 48,
+            "width": 1587.0, "height": 2245.0, "background_color": "#ffffff",
+            "pattern_color": "#dddddd", "name": "Page 1", "regions": [],
+            "background_asset": "pdf-1",
+            "layers": [{ "id": "l1", "visible": true, "locked": false, "name": "Layer 1", "blocks": [] }]
+        }] });
+        let content: Content = serde_json::from_value(migrate_content(v8, 8).unwrap()).unwrap();
+        let layers = &content.pages[0].layers;
+        assert_eq!(layers.len(), 3);
+        assert_eq!(layers[0].kind, Some(crate::structs::data::LayerKind::Pdf));
+        assert_eq!(layers[1].kind, Some(crate::structs::data::LayerKind::Pattern));
+        assert_eq!(layers[2].kind, None);
+    }
+
+    #[test]
+    fn v8_state_keeps_the_selected_layer() {
+        let v8 = json!({ "pages": [{
+            "id": "p", "section": null, "pattern": null, "pattern_scale": 48,
+            "width": 1587.0, "height": 2245.0, "background_color": "#ffffff",
+            "pattern_color": "#dddddd", "name": "Page 1", "regions": [],
+            "background_asset": "pdf-1",
+            "layers": [
+                { "id": "l1", "visible": true, "locked": false, "name": "Layer 1", "blocks": [] },
+                { "id": "l2", "visible": true, "locked": false, "name": "Layer 2", "blocks": [] }
+            ]
+        }] });
+        let content: Content = serde_json::from_value(migrate_content(v8, 8).unwrap()).unwrap();
+        let mut state = State { current_layer: 1, ..State::default() };
+        migrate_state(&mut state, &content, 8);
+        // PDF and Background now sit below "Layer 1" and "Layer 2".
+        assert_eq!(content.pages[0].layers[state.current_layer as usize].id, "l2");
+
+        let mut out_of_range = State { current_layer: 7, ..State::default() };
+        migrate_state(&mut out_of_range, &content, 8);
+        assert_eq!(out_of_range.current_layer, 3, "falls back to the top drawing layer");
+
+        let mut current = State { current_layer: 1, ..State::default() };
+        migrate_state(&mut current, &content, 9);
+        assert_eq!(current.current_layer, 1, "v9 state is left alone");
+    }
+
+    #[test]
+    fn crop_rects_round_trip() {
+        let v9 = json!({ "pages": [{
+            "id": "p", "section": null, "pattern": null, "pattern_scale": 48,
+            "width": 1587.0, "height": 2245.0, "background_color": "#ffffff",
+            "pattern_color": "#dddddd", "name": "Page 1", "regions": [],
+            "background_asset": "pdf-1",
+            "background_crop": { "x": 0.1, "y": 0.2, "width": 0.8, "height": 0.6 },
+            "layers": [{
+                "id": "l1", "visible": true, "locked": false, "name": "Layer 1",
+                "blocks": [{
+                    "type": "Image", "id": "im1", "asset": "a1",
+                    "x": 10.0, "y": 20.0, "width": 100.0, "height": 80.0,
+                    "crop": { "x": 0.25, "y": 0.0, "width": 0.5, "height": 1.0 },
+                    "rotation": 0.5, "flip_x": true
+                }, {
+                    "type": "Text", "id": "t1", "x": 0.0, "y": 0.0, "width": 100.0,
+                    "text": "hi", "font_size": 24.0, "color": "#000000", "rotation": -0.25
+                }]
+            }]
+        }] });
+        let content: Content = serde_json::from_value(migrate_content(v9, 9).unwrap()).unwrap();
+        let crop = content.pages[0].background_crop.unwrap();
+        assert!((crop.x - 0.1).abs() < 1e-6);
+        let Block::Image(im) = &content.pages[0].layers[0].blocks[0] else {
+            panic!("expected image");
+        };
+        assert!((im.crop.unwrap().width - 0.5).abs() < 1e-6);
+        assert!((im.rotation.unwrap() - 0.5).abs() < 1e-6);
+        assert_eq!(im.flip_x, Some(true));
+        let Block::Text(t) = &content.pages[0].layers[0].blocks[1] else {
+            panic!("expected text");
+        };
+        assert!((t.rotation.unwrap() + 0.25).abs() < 1e-6);
     }
 }

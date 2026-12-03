@@ -32,9 +32,9 @@ use serde_json::{Value, json};
 use crate::{
     io::{
         archive::{AssetSources, Rnpf, RnpfError},
-        migrate::migrate_content,
+        migrate::{migrate_content, migrate_state},
     },
-    structs::data::{Content, Layer, Meta, NoteData, State, normalize_tags},
+    structs::data::{Content, Layer, LayerKind, Meta, NoteData, State, normalize_tags},
 };
 
 const MAGIC: &[u8; 8] = b"REDNOTES";
@@ -195,14 +195,16 @@ fn convert(
     if content.pages.is_empty() {
         content = Content::new();
     }
+    // The migration gives every page a Background layer, so a page that had
+    // no layers is not empty any more: check for a drawing layer instead.
     for page in &mut content.pages {
-        if page.layers.is_empty() {
+        if !page.layers.iter().any(|l| matches!(l.kind, None | Some(LayerKind::Content))) {
             page.layers.push(Layer::default());
         }
     }
 
     let last_page = content.pages.len() as u32 - 1;
-    let state = State {
+    let mut state = State {
         zoom: state.zoom,
         pan_x: state.pan_x,
         pan_y: state.pan_y,
@@ -210,6 +212,7 @@ fn convert(
         current_layer: state.current_layer,
         ..State::default()
     };
+    migrate_state(&mut state, &content, 2);
 
     Ok(NoteData { meta, content, state })
 }
@@ -315,7 +318,8 @@ mod tests {
 
         let page = &note.content.pages[0];
         assert!(page.is_infinite());
-        let Block::Stroke(stroke) = &page.layers[0].blocks[0] else {
+        assert_eq!(page.layers[0].kind, Some(crate::structs::data::LayerKind::Pattern));
+        let Block::Stroke(stroke) = &page.layers[1].blocks[0] else {
             panic!("expected a stroke");
         };
         assert_eq!(stroke.id, "s1");
@@ -338,7 +342,11 @@ mod tests {
         write_alpha3(&path, "not-a-uuid", &note, &state);
 
         let data = read(&path).unwrap().unwrap();
-        assert_eq!(data.content.pages[0].layers.len(), 1);
+        let layers = &data.content.pages[0].layers;
+        assert_eq!(layers.len(), 2, "Background plus a layer to draw on");
+        assert_eq!(layers[0].kind, Some(LayerKind::Pattern));
+        assert_eq!(layers[1].kind, None);
+        assert_eq!(data.state.current_layer, 1, "the drawing layer is selected");
         assert_ne!(data.meta.id, "not-a-uuid");
 
         note.pages.clear();

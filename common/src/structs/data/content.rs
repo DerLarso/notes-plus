@@ -48,6 +48,19 @@ pub struct TextBlock {
     pub text: String,
     pub font_size: f32,
     pub color: String,
+    /// Clockwise rotation around the block's centre, in radians (since format v9).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rotation: Option<f32>,
+}
+
+/// Normalized crop rectangle (`0.0..=1.0` along each axis of the source image).
+/// Absent means the full uncropped image.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Type, PartialEq)]
+pub struct CropRect {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
 }
 
 /// An image placed on the page. `asset` is an attachment id (`assets/<id>` in the archive).
@@ -59,6 +72,18 @@ pub struct ImageBlock {
     pub width: f32,
     pub height: f32,
     pub asset: String,
+    /// Non-destructive crop of the source image (normalized `0..1`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crop: Option<CropRect>,
+    /// Clockwise rotation around the image's centre, in radians (since format v9).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rotation: Option<f32>,
+    /// Horizontal mirror in local image space, before `rotation` (since format v9).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flip_x: Option<bool>,
+    /// Vertical mirror in local image space, before `rotation` (since format v9).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flip_y: Option<bool>,
 }
 
 /// Internally tagged so TypeScript sees a discriminated union:
@@ -107,6 +132,18 @@ pub enum BackgroundPattern {
     Weekly,
 }
 
+/// What a layer renders. Absent (`None`) means `Content`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "lowercase")]
+pub enum LayerKind {
+    /// Regular drawing layer holding strokes, text and images.
+    Content,
+    /// Renders the page's ruling/pattern (`Page.pattern`, `pattern_scale`, `pattern_color`).
+    Pattern,
+    /// Renders the page's imported PDF background (`Page.background_asset`, `background_crop`).
+    Pdf,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 pub struct Layer {
     pub id: String,
@@ -114,6 +151,9 @@ pub struct Layer {
     pub visible: bool,
     pub locked: bool,
     pub name: String,
+    /// Kind of layer (absent = regular content layer; since format v9).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<LayerKind>,
 }
 
 impl Layer {
@@ -121,6 +161,28 @@ impl Layer {
         Self {
             name,
             ..Layer::default()
+        }
+    }
+
+    pub fn pattern() -> Self {
+        Self {
+            id: uuid::Uuid::new_v4().to_string(),
+            blocks: Vec::new(),
+            visible: true,
+            locked: true,
+            name: "Background".to_string(),
+            kind: Some(LayerKind::Pattern),
+        }
+    }
+
+    pub fn pdf() -> Self {
+        Self {
+            id: uuid::Uuid::new_v4().to_string(),
+            blocks: Vec::new(),
+            visible: true,
+            locked: true,
+            name: "PDF".to_string(),
+            kind: Some(LayerKind::Pdf),
         }
     }
 }
@@ -133,6 +195,7 @@ impl Default for Layer {
             visible: true,
             locked: false,
             name: "Layer 1".to_string(),
+            kind: None,
         }
     }
 }
@@ -195,6 +258,9 @@ pub struct Page {
     /// import, so search finds it (the page itself is stored as an image).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub background_text: Option<String>,
+    /// Non-destructive crop of `background_asset` (normalized `0..1`; since format v9).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background_crop: Option<CropRect>,
 }
 
 /// A named group of consecutive pages, e.g. one lecture or chapter.
@@ -235,6 +301,7 @@ impl Page {
             created_at: Some(now_ms()),
             bookmarked: None,
             background_text: None,
+            background_crop: None,
         }
     }
 
@@ -247,7 +314,7 @@ impl Default for Page {
     fn default() -> Self {
         Self {
             id: new_id(),
-            layers: vec![Layer::default()],
+            layers: vec![Layer::pattern(), Layer::default()],
             name: "Page 1".to_string(),
             // A negative width or height means the page is infinite.
             width: A4_WIDTH,
@@ -262,6 +329,7 @@ impl Default for Page {
             created_at: Some(now_ms()),
             bookmarked: None,
             background_text: None,
+            background_crop: None,
         }
     }
 }

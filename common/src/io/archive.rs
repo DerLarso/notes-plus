@@ -11,7 +11,7 @@ use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 use zip::{CompressionMethod, ZipArchive, ZipWriter, result::ZipError, write::SimpleFileOptions};
 
 use crate::{
-    io::migrate::{CURRENT_VERSION, migrate_content, parse_version},
+    io::migrate::{CURRENT_VERSION, migrate_content, migrate_state, parse_version},
     io::search::NoteText,
     structs::data::{Content, FromToBin, Meta, NoteData, State},
 };
@@ -224,6 +224,7 @@ impl Rnpf {
             meta: self.get_meta()?,
             state: self.get_state()?,
         };
+        migrate_state(&mut data.state, &data.content, self.version);
         data.normalize();
 
         Ok(data)
@@ -437,7 +438,10 @@ mod tests {
     fn note_with_images(ids: &[&str]) -> NoteData {
         let mut note = NoteData::default();
         for id in ids {
-            note.content.pages[0].layers[0]
+            note.content.pages[0]
+                .layers
+                .last_mut()
+                .unwrap()
                 .blocks
                 .push(Block::Image(ImageBlock {
                     id: format!("block-{id}"),
@@ -446,6 +450,10 @@ mod tests {
                     width: 10.0,
                     height: 10.0,
                     asset: (*id).into(),
+                    crop: None,
+                    rotation: None,
+                    flip_x: None,
+                    flip_y: None,
                 }));
         }
         note
@@ -547,7 +555,7 @@ mod tests {
         let path = dir.join("n.rnpf");
         let mut note = NoteData::default();
         note.content.pages[0].background_text = Some("PDF words".into());
-        note.content.pages[0].layers[0].blocks.push(Block::Text(TextBlock {
+        note.content.pages[0].layers.last_mut().unwrap().blocks.push(Block::Text(TextBlock {
             id: "t".into(),
             x: 0.0,
             y: 0.0,
@@ -555,6 +563,7 @@ mod tests {
             text: "Typed words".into(),
             font_size: 16.0,
             color: "#000".into(),
+            rotation: None,
         }));
         Rnpf::create_from_data(&path, &note, None, AssetSources::NONE).unwrap();
         let text = Rnpf::new(&path).unwrap().get_text().unwrap();

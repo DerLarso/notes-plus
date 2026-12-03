@@ -330,14 +330,23 @@ mod tests {
     fn note_with_images(ids: &[&str]) -> NoteData {
         let mut note = NoteData::default();
         for id in ids {
-            note.content.pages[0].layers[0].blocks.push(Block::Image(ImageBlock {
-                id: format!("block-{id}"),
-                x: 0.0,
-                y: 0.0,
-                width: 1.0,
-                height: 1.0,
-                asset: (*id).into(),
-            }));
+            note.content.pages[0]
+                .layers
+                .last_mut()
+                .unwrap()
+                .blocks
+                .push(Block::Image(ImageBlock {
+                    id: format!("block-{id}"),
+                    x: 0.0,
+                    y: 0.0,
+                    width: 1.0,
+                    height: 1.0,
+                    asset: (*id).into(),
+                    crop: None,
+                    rotation: None,
+                    flip_x: None,
+                    flip_y: None,
+                }));
         }
         note
     }
