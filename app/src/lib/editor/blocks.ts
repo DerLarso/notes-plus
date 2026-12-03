@@ -259,6 +259,39 @@ export function transformBlock(
   }
 }
 
+/**
+ * Mirrors a block horizontally (`"x"`, left-to-right across `center.x`) or
+ * vertically (`"y"`, top-to-bottom across `center.y`). Ink points reflect
+ * exactly; text and images stay upright (like rotation) while their box
+ * reflects to the mirrored position.
+ */
+export function mirrorBlock(b: Block, axis: "x" | "y", center: Point2D): Block {
+  const mx = (x: number) => 2 * center.x - x;
+  const my = (y: number) => 2 * center.y - y;
+  switch (b.type) {
+    case "Stroke":
+      return {
+        ...b,
+        id: newId(),
+        points: b.points.map((p) =>
+          axis === "x" ? { ...p, x: mx(p.x) } : { ...p, y: my(p.y) },
+        ),
+      };
+    case "Text": {
+      const h = blockBounds(b)?.height ?? 0;
+      return axis === "x"
+        ? { ...b, id: newId(), x: mx(b.x + b.width) }
+        : { ...b, id: newId(), y: my(b.y + h) };
+    }
+    case "Image":
+      return axis === "x"
+        ? { ...b, id: newId(), x: mx(b.x + b.width) }
+        : { ...b, id: newId(), y: my(b.y + b.height) };
+    default:
+      return assertNever(b);
+  }
+}
+
 /** The block's colour, or `null` if it has none (images). */
 export function blockColor(b: Block): string | null {
   switch (b.type) {

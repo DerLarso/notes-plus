@@ -19,6 +19,7 @@ import {
   blockBounds,
   blockColor,
   cloneBlock,
+  mirrorBlock,
   newId,
   recolorBlock,
   scaleBlock,
@@ -308,6 +309,16 @@ export class LassoManager {
     if (!this.#widthBase) return;
     this.#widthBase = undefined;
     tabManager.tab?.history.commit();
+  }
+
+  /** Mirrors the selection horizontally ("x") or vertically ("y") around its centre. */
+  mirrorSelection(axis: "x" | "y") {
+    const b = this.boundingBox;
+    if (!this.selection || !b) return;
+    const center = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    tabManager.transact(axis === "x" ? "Flip horizontally" : "Flip vertically", () => {
+      this.mapSelection((block) => mirrorBlock(block, axis, center));
+    });
   }
 
   /** Changes the drawing order of the selection within its layer(s): one

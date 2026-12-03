@@ -11,6 +11,8 @@
     IconArrowLeft,
     IconArrowRight,
     IconFilePlus,
+    IconFlipHorizontal,
+    IconFlipVertical,
     IconLineHeight,
     IconLock,
     IconRotate2,
@@ -345,6 +347,24 @@
       </button>
     {/if}
     {@render sep()}
+    <button
+      class="cursor-pointer p-2 rounded-lg hover:bg-overlay/30 active:scale-90 transition-all"
+      onpointerdown={(e) => e.stopPropagation()}
+      onclick={() => lassoManager.mirrorSelection("x")}
+      aria-label="Flip horizontally"
+      title="Flip horizontally"
+    >
+      <IconFlipHorizontal />
+    </button>
+    <button
+      class="cursor-pointer p-2 rounded-lg hover:bg-overlay/30 active:scale-90 transition-all"
+      onpointerdown={(e) => e.stopPropagation()}
+      onclick={() => lassoManager.mirrorSelection("y")}
+      aria-label="Flip vertically"
+      title="Flip vertically"
+    >
+      <IconFlipVertical />
+    </button>
     <button
       class={[
         "cursor-pointer p-2 rounded-lg active:scale-90 transition-all",
