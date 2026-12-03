@@ -1,7 +1,8 @@
 import { contentManager } from "#lib/state/contentManager.svelte.ts";
 import { tabManager } from "#lib/state/tabManager.svelte.ts";
 import type { Point } from "#lib/tauri/bindings.ts";
-import { blockBounds, newId, type TextBlock } from "../blocks";
+import { newId, type TextBlock } from "../blocks";
+import { layoutText } from "../text";
 import { requestRedraw } from "../render/scheduler";
 
 export interface TextDraft {
@@ -14,6 +15,7 @@ export interface TextDraft {
   fontSize: number;
   color: string;
   text: string;
+  rotation?: number;
 }
 
 const DEFAULT_WIDTH = 360;
@@ -41,8 +43,20 @@ class TextEditor {
       for (let i = l.blocks.length - 1; i >= 0; i--) {
         const b = l.blocks[i];
         if (b.type !== "Text") continue;
-        const r = blockBounds(b);
-        if (r && p.x >= r.min.x && p.x <= r.max.x && p.y >= r.min.y && p.y <= r.max.y)
+        const { height } = layoutText(b.text, b.width, b.font_size);
+        let px = p.x;
+        let py = p.y;
+        if (b.rotation) {
+          const cx = b.x + b.width / 2;
+          const cy = b.y + height / 2;
+          const c = Math.cos(-b.rotation);
+          const s = Math.sin(-b.rotation);
+          const dx = p.x - cx;
+          const dy = p.y - cy;
+          px = cx + dx * c - dy * s;
+          py = cy + dx * s + dy * c;
+        }
+        if (px >= b.x && px <= b.x + b.width && py >= b.y && py <= b.y + height)
           return { layerId: l.id, block: b };
       }
     }
@@ -58,6 +72,7 @@ class TextEditor {
       fontSize: block.font_size,
       color: block.color,
       text: block.text,
+      rotation: block.rotation ?? undefined,
     };
     requestRedraw();
   }
@@ -120,6 +135,7 @@ class TextEditor {
         text,
         font_size: d.fontSize,
         color: d.color,
+        ...(d.rotation ? { rotation: d.rotation } : {}),
       };
 
       if (index === -1) {

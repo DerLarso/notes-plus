@@ -96,16 +96,67 @@ export function usedAssets(pages: Page[]): Set<string> {
   return used;
 }
 
+/** Normalizes an angle in radians into `(-π, π]`; returns `undefined` near 0. */
+export function normalizeRotation(angle: number): number | undefined {
+  let a = ((angle + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
+  if (a <= -Math.PI) a += 2 * Math.PI;
+  return Math.abs(a) < 1e-4 ? undefined : a;
+}
+
+/** The 4 corners of `(x, y, w, h)` rotated clockwise by `rotation` around its centre. */
+export function rotatedCorners(
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  rotation?: number | null,
+): [Point2D, Point2D, Point2D, Point2D] {
+  if (!rotation) {
+    return [
+      { x, y },
+      { x: x + w, y },
+      { x: x + w, y: y + h },
+      { x, y: y + h },
+    ];
+  }
+  const cx = x + w / 2;
+  const cy = y + h / 2;
+  const hw = w / 2;
+  const hh = h / 2;
+  const c = Math.cos(rotation);
+  const s = Math.sin(rotation);
+  const pt = (dx: number, dy: number): Point2D => ({
+    x: cx + dx * c - dy * s,
+    y: cy + dx * s + dy * c,
+  });
+  return [pt(-hw, -hh), pt(hw, -hh), pt(hw, hh), pt(-hw, hh)];
+}
+
+function boundsOfPoints(pts: Point2D[]): ContentBounds {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const p of pts) {
+    if (p.x < minX) minX = p.x;
+    if (p.x > maxX) maxX = p.x;
+    if (p.y < minY) minY = p.y;
+    if (p.y > maxY) maxY = p.y;
+  }
+  return rect(minX, minY, maxX - minX, maxY - minY);
+}
+
 function computeBounds(b: Block): ContentBounds | null {
   switch (b.type) {
     case "Stroke":
       return getStrokeBounds(b);
     case "Text": {
       const { height } = layoutText(b.text, b.width, b.font_size);
-      return rect(b.x, b.y, b.width, height);
+      return b.rotation
+        ? boundsOfPoints(rotatedCorners(b.x, b.y, b.width, height, b.rotation))
+        : rect(b.x, b.y, b.width, height);
     }
     case "Image":
-      return rect(b.x, b.y, b.width, b.height);
+      return b.rotation
+        ? boundsOfPoints(rotatedCorners(b.x, b.y, b.width, b.height, b.rotation))
+        : rect(b.x, b.y, b.width, b.height);
     default:
       return assertNever(b);
   }
@@ -171,15 +222,28 @@ export function scaleBlock(
         width: b.width * k.x,
         font_size: b.font_size * w,
       };
-    case "Image":
+    case "Image": {
+      const r = b.rotation ?? 0;
+      const lk =
+        r && k.x !== k.y
+          ? {
+              x: Math.hypot(k.x * Math.cos(r), k.y * Math.sin(r)),
+              y: Math.hypot(k.x * Math.sin(r), k.y * Math.cos(r)),
+            }
+          : k;
+      const nw = b.width * lk.x;
+      const nh = b.height * lk.y;
+      const ncx = sx(b.x + b.width / 2);
+      const ncy = sy(b.y + b.height / 2);
       return {
         ...b,
         id: newId(),
-        x: sx(b.x),
-        y: sy(b.y),
-        width: b.width * k.x,
-        height: b.height * k.y,
+        x: ncx - nw / 2,
+        y: ncy - nh / 2,
+        width: nw,
+        height: nh,
       };
+    }
     default:
       return assertNever(b);
   }
@@ -205,18 +269,11 @@ export function mapPoint(t: Similarity, p: Point2D): Point2D {
   return { x: t.to.x + c * dx - s * dy, y: t.to.y + s * dx + c * dy };
 }
 
-/** Where a block's centre goes under `t` (text and images stay upright). */
-function mappedCentre(b: Block, t: Similarity): Point2D | null {
-  const bounds = blockBounds(b);
-  if (!bounds) return null;
-  return mapPoint(t, { x: bounds.min.x + bounds.width / 2, y: bounds.min.y + bounds.height / 2 });
-}
-
 /**
- * Applies a `Similarity` to a block. Ink follows exactly (its points are
- * mapped). Text and images have no stored rotation, so they stay upright:
- * their centre is mapped and their size scaled. Line widths and font sizes
- * scale too unless `keepWidths` (as in `scaleBlock`).
+ * Applies a `Similarity` to a block. Ink points are mapped directly; text and
+ * images map their centre, scale their size, and accumulate `t.angle` into
+ * their stored `rotation`. Line widths and font sizes scale too unless
+ * `keepWidths` (as in `scaleBlock`).
  */
 export function transformBlock(
   b: Block,
@@ -233,26 +290,40 @@ export function transformBlock(
         points: b.points.map((p) => ({ ...p, ...mapPoint(t, p) })),
       };
     case "Text": {
-      const c = mappedCentre(b, t);
-      if (!c) return b;
+      const h0 = layoutText(b.text, b.width, b.font_size).height;
+      const c = mapPoint(t, { x: b.x + b.width / 2, y: b.y + h0 / 2 });
       const width = b.width * t.scale;
-      // Its height follows from the layout; scaling it alike keeps the centre.
-      const height = (blockBounds(b)?.height ?? 0) * w;
-      return {
+      const font_size = b.font_size * w;
+      const h1 = layoutText(b.text, width, font_size).height;
+      const rotation = normalizeRotation((b.rotation ?? 0) + t.angle);
+      const out: TextBlock = {
+        ...b,
+        id: newId(),
+        x: c.x - width / 2,
+        y: c.y - h1 / 2,
+        width,
+        font_size,
+      };
+      if (rotation !== undefined) out.rotation = rotation;
+      else delete out.rotation;
+      return out;
+    }
+    case "Image": {
+      const c = mapPoint(t, { x: b.x + b.width / 2, y: b.y + b.height / 2 });
+      const width = b.width * t.scale;
+      const height = b.height * t.scale;
+      const rotation = normalizeRotation((b.rotation ?? 0) + t.angle);
+      const out: ImageBlock = {
         ...b,
         id: newId(),
         x: c.x - width / 2,
         y: c.y - height / 2,
         width,
-        font_size: b.font_size * w,
+        height,
       };
-    }
-    case "Image": {
-      const c = mappedCentre(b, t);
-      if (!c) return b;
-      const width = b.width * t.scale;
-      const height = b.height * t.scale;
-      return { ...b, id: newId(), x: c.x - width / 2, y: c.y - height / 2, width, height };
+      if (rotation !== undefined) out.rotation = rotation;
+      else delete out.rotation;
+      return out;
     }
     default:
       return assertNever(b);
@@ -262,8 +333,8 @@ export function transformBlock(
 /**
  * Mirrors a block horizontally (`"x"`, left-to-right across `center.x`) or
  * vertically (`"y"`, top-to-bottom across `center.y`). Ink points reflect
- * exactly; text and images stay upright (like rotation) while their box
- * reflects to the mirrored position.
+ * exactly; images mirror both position, rotation and pixels (`flip_x`/`flip_y`);
+ * text mirrors its position and tilt angle while keeping letters readable.
  */
 export function mirrorBlock(b: Block, axis: "x" | "y", center: Point2D): Block {
   const mx = (x: number) => 2 * center.x - x;
@@ -278,15 +349,34 @@ export function mirrorBlock(b: Block, axis: "x" | "y", center: Point2D): Block {
         ),
       };
     case "Text": {
-      const h = blockBounds(b)?.height ?? 0;
-      return axis === "x"
-        ? { ...b, id: newId(), x: mx(b.x + b.width) }
-        : { ...b, id: newId(), y: my(b.y + h) };
+      const h = layoutText(b.text, b.width, b.font_size).height;
+      const cx = b.x + b.width / 2;
+      const cy = b.y + h / 2;
+      const ncx = axis === "x" ? mx(cx) : cx;
+      const ncy = axis === "y" ? my(cy) : cy;
+      const rotation = normalizeRotation(-(b.rotation ?? 0));
+      const out: TextBlock = { ...b, id: newId(), x: ncx - b.width / 2, y: ncy - h / 2 };
+      if (rotation !== undefined) out.rotation = rotation;
+      else delete out.rotation;
+      return out;
     }
-    case "Image":
-      return axis === "x"
-        ? { ...b, id: newId(), x: mx(b.x + b.width) }
-        : { ...b, id: newId(), y: my(b.y + b.height) };
+    case "Image": {
+      const cx = b.x + b.width / 2;
+      const cy = b.y + b.height / 2;
+      const ncx = axis === "x" ? mx(cx) : cx;
+      const ncy = axis === "y" ? my(cy) : cy;
+      const rotation = normalizeRotation(-(b.rotation ?? 0));
+      const flipX = axis === "x" ? !b.flip_x : !!b.flip_x;
+      const flipY = axis === "y" ? !b.flip_y : !!b.flip_y;
+      const out: ImageBlock = { ...b, id: newId(), x: ncx - b.width / 2, y: ncy - b.height / 2 };
+      if (rotation !== undefined) out.rotation = rotation;
+      else delete out.rotation;
+      if (flipX) out.flip_x = true;
+      else delete out.flip_x;
+      if (flipY) out.flip_y = true;
+      else delete out.flip_y;
+      return out;
+    }
     default:
       return assertNever(b);
   }
@@ -355,14 +445,16 @@ export function blockInPolygon(b: Block, polygon: Point[], mode: LassoMode = "to
     case "Image": {
       // Contain: all four corners inside, and the loop does not cut across
       // the box. Touch: a corner inside, the loop crossing an edge, or the
-      // whole loop drawn inside the box (a small loop on a large image).
-      const bounds = blockBounds(b);
-      if (!bounds) return false;
-      const { min, max } = bounds;
-      const outline: Point2D[] = [min, { x: max.x, y: min.y }, max, { x: min.x, y: max.y }, min];
-      if (mode === "contain") return outline.every(inside) && !polylineCrossesPolygon(outline, polygon);
-      const inBox = (p: Point2D) => p.x >= min.x && p.x <= max.x && p.y >= min.y && p.y <= max.y;
-      return outline.some(inside) || polylineCrossesPolygon(outline, polygon) || (polygon.length > 0 && inBox(polygon[0]));
+      // whole loop drawn inside the (possibly rotated) box.
+      const h = b.type === "Image" ? b.height : layoutText(b.text, b.width, b.font_size).height;
+      const corners = rotatedCorners(b.x, b.y, b.width, h, b.rotation);
+      const outline: Point2D[] = [...corners, corners[0]];
+      if (mode === "contain") return corners.every(inside) && !polylineCrossesPolygon(outline, polygon);
+      return (
+        corners.some(inside) ||
+        polylineCrossesPolygon(outline, polygon) ||
+        (polygon.length > 0 && isPointInPolygon(polygon[0], corners))
+      );
     }
     default:
       return assertNever(b);

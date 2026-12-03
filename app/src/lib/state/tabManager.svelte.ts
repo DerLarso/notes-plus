@@ -1,5 +1,6 @@
 import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
+import { cropDialog } from "#lib/editor/state/cropDialog.svelte.ts";
 import { commands, type NoteData } from "#lib/tauri/bindings.ts";
 import { contentManager } from "./contentManager.svelte";
 import { EMPTY_NOTE } from "./defaultsStore.svelte";
@@ -89,11 +90,15 @@ class TabManager {
     contentManager.updateEditDate();
   }
 
+  /** Undo and redo wait while cropping: the dialog applies its crop to the
+   *  page or selection it opened with, which undo could change under it. */
   undo() {
+    if (cropDialog.current) return;
     this.tab?.history.undo();
   }
 
   redo() {
+    if (cropDialog.current) return;
     this.tab?.history.redo();
   }
 

@@ -43,9 +43,12 @@ function computeShapeKey(b: Block): string {
       return `S|${b.color}|${round(b.thickness)}|${b.opacity}|${b.thinning ?? 0}|${!!b.smoothed}|${b.fill ?? ""}|${b.fill_opacity ?? ""}|${rel}`;
     }
     case "Text":
-      return `T|${b.color}|${round(b.font_size)}|${round(b.width)}|${b.text}`;
-    case "Image":
-      return `I|${b.asset}|${round(b.width)}|${round(b.height)}`;
+      return `T|${b.color}|${round(b.font_size)}|${round(b.width)}|${round(b.rotation ?? 0)}|${b.text}`;
+    case "Image": {
+      const c = b.crop;
+      const cropKey = c ? `${round(c.x)},${round(c.y)},${round(c.width)},${round(c.height)}` : "";
+      return `I|${b.asset}|${round(b.width)}|${round(b.height)}|${round(b.rotation ?? 0)}|${!!b.flip_x}|${!!b.flip_y}|${cropKey}`;
+    }
     default:
       return assertNever(b);
   }

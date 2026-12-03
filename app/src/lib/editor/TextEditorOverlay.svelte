@@ -27,19 +27,20 @@
   });
 
   // Drag the right edge to change the wrap width.
-  let resizing: { startX: number; startWidth: number } | undefined;
+  let resizing: { startX: number; startY: number; startWidth: number } | undefined;
   function resizeStart(e: PointerEvent) {
     if (!d) return;
     e.preventDefault();
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
-    resizing = { startX: e.clientX, startWidth: d.width };
+    resizing = { startX: e.clientX, startY: e.clientY, startWidth: d.width };
   }
   function resizeMove(e: PointerEvent) {
     if (!resizing || !textEditor.draft) return;
-    textEditor.draft.width = Math.max(
-      40,
-      resizing.startWidth + (e.clientX - resizing.startX) / zoom,
-    );
+    const r = textEditor.draft.rotation ?? 0;
+    const delta =
+      (e.clientX - resizing.startX) * Math.cos(r) +
+      (e.clientY - resizing.startY) * Math.sin(r);
+    textEditor.draft.width = Math.max(40, resizing.startWidth + delta / zoom);
   }
 </script>
 
@@ -47,7 +48,7 @@
   <div
     data-ui="true"
     class="absolute"
-    style="left: {pos.x}px; top: {pos.y}px; width: {d.width * zoom}px;"
+    style="left: {pos.x}px; top: {pos.y}px; width: {d.width * zoom}px;{d.rotation ? ` transform: rotate(${d.rotation}rad); transform-origin: center;` : ''}"
   >
     <textarea
       bind:this={el}

@@ -94,15 +94,16 @@ describe("transformBlock", () => {
     expect(out.thickness).toBe(6);
   });
 
-  it("keeps an image upright: its centre moves, its size scales", () => {
+  it("rotates an image: its centre moves, its size scales, and its rotation updates", () => {
     const img: Block = { type: "Image", id: "i", x: 0, y: 0, width: 20, height: 10, asset: "x" };
     const out = transformBlock(img, quarterTurn);
     if (out.type !== "Image") throw new Error("type changed");
-    // centre (10, 5) -> (100 - 10, 20); size 40 x 20
+    // centre (10, 5) -> (100 - 10, 20); size 40 x 20; rotated 90°
     expect(out.width).toBe(40);
     expect(out.height).toBe(20);
     expect(out.x + out.width / 2).toBeCloseTo(90);
     expect(out.y + out.height / 2).toBeCloseTo(20);
+    expect(out.rotation).toBeCloseTo(Math.PI / 2);
   });
 
   it("is a plain move with scale 1 and angle 0", () => {

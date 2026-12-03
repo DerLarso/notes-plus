@@ -5,6 +5,7 @@
     IconCopy,
     IconClipboard,
     IconColorPicker,
+    IconCrop,
     IconPlus,
     IconScissors,
     IconFileArrowRight,
@@ -37,6 +38,7 @@
   import FillPicker from "./FillPicker.svelte";
   import { IconBucketDroplet, IconPhoto } from "@tabler/icons-svelte";
   import { copySelectionImage } from "./export/export";
+  import { cropDialog } from "./state/cropDialog.svelte";
 
 
   let height = $state(0);
@@ -347,6 +349,27 @@
       </button>
     {/if}
     {@render sep()}
+    {#if lassoManager.selectedImage}
+      {@const img = lassoManager.selectedImage}
+      <button
+        class="cursor-pointer p-2 rounded-lg hover:bg-overlay/30 active:scale-90 transition-all"
+        onpointerdown={(e) => e.stopPropagation()}
+        onclick={() => {
+          const src = contentManager.assets(img.asset);
+          if (!src) return;
+          cropDialog.open({
+            title: "Crop image",
+            src,
+            initial: img.crop ?? null,
+            onApply: (next) => lassoManager.cropSelectedImage(next),
+          });
+        }}
+        aria-label="Crop image"
+        title="Crop image"
+      >
+        <IconCrop />
+      </button>
+    {/if}
     <button
       class="cursor-pointer p-2 rounded-lg hover:bg-overlay/30 active:scale-90 transition-all"
       onpointerdown={(e) => e.stopPropagation()}

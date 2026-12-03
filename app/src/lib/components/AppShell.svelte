@@ -11,6 +11,8 @@
   import ErrorPanel from "./ErrorPanel.svelte";
   import NotebookDialogs from "./NotebookDialogs.svelte";
   import VersionHistory from "./VersionHistory.svelte";
+  import CropDialog from "./CropDialog.svelte";
+  import { cropDialog } from "#lib/editor/state/cropDialog.svelte.ts";
   import ContextMenu from "./ContextMenu.svelte";
   import Tabs from "#lib/components/Tabs.svelte";
   import { tabManager } from "#lib/state/tabManager.svelte.ts";
@@ -129,9 +131,15 @@
 
   $effect(() => {
     const keydownEvent = async (e: KeyboardEvent) => {
-      if (e.key == "Escape" && overlayManager.open !== undefined) {
-        overlayManager.close();
-        return;
+      if (e.key == "Escape") {
+        if (cropDialog.current) {
+          cropDialog.close();
+          return;
+        }
+        if (overlayManager.open !== undefined) {
+          overlayManager.close();
+          return;
+        }
       }
 
       if (!e.ctrlKey) return;
@@ -211,6 +219,7 @@
   <Modals />
   <NotebookDialogs />
   <VersionHistory />
+  <CropDialog />
   <ContextMenu />
   <div class="flex flex-col h-full">
     <Tabs />

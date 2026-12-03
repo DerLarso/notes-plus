@@ -8,7 +8,7 @@ import {
   selectionIds,
   type LassoSelection,
 } from "#lib/editor/tools/lasso.ts";
-import type { Block, Point } from "#lib/tauri/bindings.ts";
+import type { Block, CropRect, Point } from "#lib/tauri/bindings.ts";
 import { BLOCK_TYPES, type BlockType } from "#lib/editor/lassoFilter.ts";
 import { tabManager } from "#lib/state/tabManager.svelte.ts";
 import { DEFAULT_FILL, fillFields, isClosedStroke, TINT_OPACITY, withoutFill, type ShapeFill } from "#lib/editor/fills.ts";
@@ -24,10 +24,12 @@ import {
   recolorBlock,
   scaleBlock,
   transformBlock,
+  type ImageBlock,
   type LassoMode,
   type Similarity,
   translateBlock,
 } from "../blocks";
+import { applyImageCrop } from "../crop";
 
 /** How close (in screen pixels) a press must be to a handle to grab it. */
 const HANDLE_HIT_PX = 16;
@@ -309,6 +311,22 @@ export class LassoManager {
     if (!this.#widthBase) return;
     this.#widthBase = undefined;
     tabManager.tab?.history.commit();
+  }
+
+  /** The single selected image block, when exactly one image is selected. */
+  get selectedImage(): ImageBlock | undefined {
+    const entries = Object.values(this.selection ?? {}).flat();
+    if (entries.length !== 1) return undefined;
+    const b = entries[0].block;
+    return b.type === "Image" ? b : undefined;
+  }
+
+  /** Applies (or resets) a non-destructive crop on the single selected image. */
+  cropSelectedImage(crop: CropRect | null) {
+    if (!this.selectedImage) return;
+    tabManager.transact(crop ? "Crop image" : "Reset crop", () => {
+      this.mapSelection((b) => (b.type === "Image" ? applyImageCrop(b, crop) : b));
+    });
   }
 
   /** Mirrors the selection horizontally ("x") or vertically ("y") around its centre. */

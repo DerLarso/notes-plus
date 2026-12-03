@@ -44,7 +44,15 @@ export function drawBlock(
       return;
     }
     case "Text": {
-      const { lines } = layoutText(b.text, b.width, b.font_size);
+      const { lines, height } = layoutText(b.text, b.width, b.font_size);
+      if (b.rotation) {
+        const cx = b.x + b.width / 2;
+        const cy = b.y + height / 2;
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(b.rotation);
+        ctx.translate(-cx, -cy);
+      }
       ctx.font = textFont(b.font_size);
       ctx.fillStyle = ink(b.color);
       ctx.textBaseline = "top";
@@ -52,11 +60,41 @@ export function drawBlock(
       // Centre the glyphs vertically in each line box, like CSS does.
       const lead = (lh - b.font_size) / 2;
       lines.forEach((line, i) => ctx.fillText(line, b.x, b.y + lead + i * lh));
+      if (b.rotation) ctx.restore();
       return;
     }
     case "Image": {
       const img = getImage(assets(b.asset));
-      if (img) ctx.drawImage(img, b.x, b.y, b.width, b.height);
+      if (img) {
+        const transformed = !!(b.rotation || b.flip_x || b.flip_y);
+        if (transformed) {
+          const cx = b.x + b.width / 2;
+          const cy = b.y + b.height / 2;
+          ctx.save();
+          ctx.translate(cx, cy);
+          if (b.rotation) ctx.rotate(b.rotation);
+          if (b.flip_x || b.flip_y) ctx.scale(b.flip_x ? -1 : 1, b.flip_y ? -1 : 1);
+          ctx.translate(-cx, -cy);
+        }
+        if (b.crop) {
+          const nw = img.naturalWidth || img.width;
+          const nh = img.naturalHeight || img.height;
+          ctx.drawImage(
+            img,
+            b.crop.x * nw,
+            b.crop.y * nh,
+            b.crop.width * nw,
+            b.crop.height * nh,
+            b.x,
+            b.y,
+            b.width,
+            b.height,
+          );
+        } else {
+          ctx.drawImage(img, b.x, b.y, b.width, b.height);
+        }
+        if (transformed) ctx.restore();
+      }
       return;
     }
     default:

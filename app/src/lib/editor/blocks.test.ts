@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Block, Point } from "#lib/tauri/bindings.ts";
-import { blockInPolygon, mirrorBlock } from "./blocks";
+import { blockBounds, blockInPolygon, mirrorBlock, transformBlock } from "./blocks";
 
 const loop = (x: number, y: number, w: number, h: number): Point[] => [
   { x, y, pressure: 0.5 },
@@ -116,16 +116,52 @@ describe("mirrorBlock", () => {
       height: 40,
     };
     const h = mirrorBlock(img, "x", { x: 50, y: 50 });
-    expect(h.type === "Image" && { x: h.x, y: h.y, width: h.width, height: h.height }).toEqual({
+    expect(h.type === "Image" && { x: h.x, y: h.y, width: h.width, height: h.height, flip_x: h.flip_x }).toEqual({
       x: 60,
       y: 20,
       width: 30,
       height: 40,
+      flip_x: true,
     });
     const back = mirrorBlock(h, "x", { x: 50, y: 50 });
-    expect(back.type === "Image" && { x: back.x, y: back.y }).toEqual({ x: 10, y: 20 });
+    expect(back.type === "Image" && { x: back.x, y: back.y, flip_x: back.flip_x }).toEqual({
+      x: 10,
+      y: 20,
+      flip_x: undefined,
+    });
 
     const v = mirrorBlock(img, "y", { x: 50, y: 50 });
-    expect(v.type === "Image" && { x: v.x, y: v.y }).toEqual({ x: 10, y: 40 });
+    expect(v.type === "Image" && { x: v.x, y: v.y, flip_y: v.flip_y }).toEqual({
+      x: 10,
+      y: 40,
+      flip_y: true,
+    });
+  });
+
+  it("rotates bounds, lasso hit-testing, and text/image blocks accurately", () => {
+    const img: Extract<Block, { type: "Image" }> = {
+      type: "Image",
+      id: "blocks-rot-img",
+      asset: "a",
+      x: 0,
+      y: 0,
+      width: 100,
+      height: 20,
+      rotation: Math.PI / 2,
+    };
+    // 100x20 centred at (50, 10) rotated 90° becomes 20x100: x in [40, 60], y in [-40, 60]
+    const b = blockBounds(img)!;
+    expect(b.min.x).toBeCloseTo(40);
+    expect(b.max.x).toBeCloseTo(60);
+    expect(b.min.y).toBeCloseTo(-40);
+    expect(b.max.y).toBeCloseTo(60);
+
+    // Loop touching the rotated top end (around y = -30) hits; loop at old horizontal end (x = 90, y = 10) misses.
+    expect(blockInPolygon(img, loop(45, -35, 10, 10))).toBe(true);
+    expect(blockInPolygon(img, loop(85, 5, 10, 10))).toBe(false);
+
+    // Rotating back -90° clears rotation cleanly.
+    const unrot = transformBlock(img, { from: { x: 50, y: 10 }, to: { x: 50, y: 10 }, scale: 1, angle: -Math.PI / 2 });
+    expect(unrot.type === "Image" && unrot.rotation).toBeUndefined();
   });
 });

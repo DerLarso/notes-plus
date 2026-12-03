@@ -1,6 +1,7 @@
 import type { Block, Page } from "#lib/tauri/bindings.ts";
 import { boundsFromRect, type ContentBounds } from "#lib/util/canvasBounds.ts";
 import { assertNever } from "../blocks";
+import { uncroppedRect } from "../crop";
 import { PAGE_DATE } from "../pageDate";
 import { endlessMinHeight, isEndless, pageRect } from "../pageFormats";
 import { dotCopies, lineCopies, paperGuides, paperLabels, paperTile } from "../paper";
@@ -48,19 +49,42 @@ function blockSvg(b: Block, assets: Assets, ink: InkColor): string {
     }
     case "Text": {
       const lh = b.font_size * TEXT_LINE_HEIGHT;
-      const lines = layoutText(b.text, b.width, b.font_size).lines;
+      const { lines, height } = layoutText(b.text, b.width, b.font_size);
       const tspans = lines
         .map((line, i) => `<tspan x="${n(b.x)}" y="${n(b.y + i * lh + lh / 2)}">${esc(line)}</tspan>`)
         .join("");
-      return (
+      const el =
         `<text dominant-baseline="central" xml:space="preserve" fill="${esc(ink(b.color))}" ` +
-        `font-size="${b.font_size}" font-family="${esc(TEXT_FONT_FAMILY)}">${tspans}</text>`
-      );
+        `font-size="${b.font_size}" font-family="${esc(TEXT_FONT_FAMILY)}">${tspans}</text>`;
+      if (!b.rotation) return el;
+      const cx = b.x + b.width / 2;
+      const cy = b.y + height / 2;
+      return `<g transform="rotate(${n((b.rotation * 180) / Math.PI)} ${n(cx)} ${n(cy)})">${el}</g>`;
     }
     case "Image": {
       const src = assets(b.asset);
       if (!src) return "";
-      return `<image href="${esc(src)}" x="${n(b.x)}" y="${n(b.y)}" width="${n(b.width)}" height="${n(b.height)}" preserveAspectRatio="none"/>`;
+      let body: string;
+      if (!b.crop) {
+        body = `<image href="${esc(src)}" x="${n(b.x)}" y="${n(b.y)}" width="${n(b.width)}" height="${n(b.height)}" preserveAspectRatio="none"/>`;
+      } else {
+        const clipId = `crop-${esc(b.id)}`;
+        const full = uncroppedRect(b, b.crop);
+        body =
+          `<defs><clipPath id="${clipId}"><rect x="${n(b.x)}" y="${n(b.y)}" width="${n(b.width)}" height="${n(b.height)}"/></clipPath></defs>` +
+          `<image href="${esc(src)}" x="${n(full.x)}" y="${n(full.y)}" width="${n(full.width)}" height="${n(full.height)}" preserveAspectRatio="none" clip-path="url(#${clipId})"/>`;
+      }
+      if (!(b.rotation || b.flip_x || b.flip_y)) return body;
+      const cx = b.x + b.width / 2;
+      const cy = b.y + b.height / 2;
+      const parts: string[] = [];
+      if (b.rotation) parts.push(`rotate(${n((b.rotation * 180) / Math.PI)} ${n(cx)} ${n(cy)})`);
+      if (b.flip_x || b.flip_y) {
+        const sx = b.flip_x ? -1 : 1;
+        const sy = b.flip_y ? -1 : 1;
+        parts.push(`translate(${n(cx)} ${n(cy)}) scale(${sx} ${sy}) translate(${n(-cx)} ${n(-cy)})`);
+      }
+      return `<g transform="${parts.join(" ")}">${body}</g>`;
     }
     default:
       return assertNever(b);
