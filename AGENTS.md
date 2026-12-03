@@ -632,6 +632,20 @@ on Linux) keeps all app data (`data.json`, `notebooks/`, `versions/`,
 OS profile folders. Rust code asks `util/paths.rs` (`data_dir`,
 `cache_dir`) for these locations, never `app.path()` directly.
 
+## Plugins
+
+`<data>/plugins/<id>/manifest.json` (`id` = folder name, `name`,
+`version`, `apiVersion`, optional `description`, `author`, `main` =
+`main.js`) plus an ES module whose default export (or `activate`) gets the
+`PluginApi` (`lib/plugins/plugins.ts`) and may return a cleanup. Rust
+(`src-tauri/src/plugins.rs`, tested) scans the folders and serves an
+enabled plugin's files from `rnplugin://localhost/<id>/<path>`; every
+editor window loads the enabled ones at start (`startPlugins` in
+`AppShell`) and follows `plugins-changed`. Everything registered through
+the API (commands, sidebar and toolbar items, all ids prefixed
+`plugin:<id>:`) is tracked and removed when the plugin is turned off.
+Settings → Plugins lists them. `--safe-mode` loads none.
+
 ## Notifications
 
 Toasts (`popupManager.add`) are also kept in a history of the last 50

@@ -32,6 +32,7 @@
   import { commandRegistry } from "#lib/commands/registry.svelte.ts";
   import { registerBuiltinCommands } from "#lib/commands/builtin.ts";
   import { registerBuiltinSlots } from "#lib/slots/builtin.ts";
+  import { startPlugins } from "#lib/plugins/plugins.ts";
   import DropOverlay from "#lib/components/DropOverlay.svelte";
   import { handleDroppedFiles } from "#lib/editor/import/drop.ts";
   import { useAutosave } from "#lib/editor/autosave.svelte.ts";
@@ -77,6 +78,8 @@
   onMount(() => {
     const unregister = registerBuiltinCommands({ quit });
     const unregisterSlots = registerBuiltinSlots();
+    // After the built-ins, so they are there for plugins to sit beside.
+    const stopPlugins = startPlugins();
     const onKeydown = (e: KeyboardEvent) => {
       const scope = page.route.id?.startsWith("/edit") && tabManager.tab ? "editor" : "dashboard";
       const modalOpen =
@@ -91,6 +94,7 @@
       window.removeEventListener("keydown", onKeydown);
       unregister();
       unregisterSlots();
+      stopPlugins();
     };
   });
 

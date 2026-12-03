@@ -15,9 +15,12 @@
    * it renders only its page.
    */
   const audience = getCurrentWindow().label === AUDIENCE;
+  // The plugin consent window (`plugins.rs`) must never run the shell
+  // either: the shell is what loads plugins.
+  const bare = audience || getCurrentWindow().label === "plugin-consent";
 </script>
 
-{#if audience}
+{#if bare}
   {@render children()}
 {:else}
   <AppShell>{@render children()}</AppShell>

@@ -1,6 +1,7 @@
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
 
 mod assets;
+mod plugins;
 mod search;
 mod commands;
 mod events;
@@ -21,6 +22,7 @@ pub fn run() {
     // CSS backdrop blur. Anyone who still needs it can launch the app with
     // WEBKIT_DISABLE_DMABUF_RENDERER=1, WebKit's own switch (see README).
 
+    plugins::init_safe_mode();
     let builder = util::get_builder();
     #[cfg(debug_assertions)] // <- Only export on non-release builds
     {
@@ -60,6 +62,13 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(builder.invoke_handler())
+        // Files of enabled plugins, read-only; see `plugins.rs`.
+        .register_asynchronous_uri_scheme_protocol(plugins::SCHEME, |ctx, request, responder| {
+            let app = ctx.app_handle().clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                responder.respond(plugins::respond(&app, &request));
+            });
+        })
         // Note attachments, read on demand; see `assets.rs`.
         .register_asynchronous_uri_scheme_protocol(assets::SCHEME, |ctx, request, responder| {
             let app = ctx.app_handle().clone();

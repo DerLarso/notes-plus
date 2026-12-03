@@ -708,17 +708,14 @@ plugins**: the ink hot path, `.rnpf` I/O, `AssetStore`, tabs and undo/redo
 stay compiled in. Instead, unify internal registries and expose a small,
 versioned facade API.
 
-- **Runtime and trust model** (M). Plugins live in
-  `<app_data_dir>/plugins/<id>/` as a `manifest.json` + single-file ESM
-  `main.js` (plus optional `styles.css` or plugin-bundled `.wasm` for heavy
-  binary parsers — no Rust `.dll`/`.so` ABI matrix and no `wasmtime` bloat in
-  the binary). Rust scans manifests at startup into a `PluginRegistry` and
-  serves plugin files via a read-only `rnplugin://` custom protocol (mirroring
-  `assets.rs`, with a Blob-URL `import()` fallback if WebKitGTK hits custom-scheme
-  ESM quirks); the `audience` presenter window skips loading plugins. Community
-  plugins are opt-in (Obsidian-style user-trusted model), backed by a
-  `--safe-mode` CLI flag and Settings toggle so a broken plugin can never
-  block class notes.
+- **Runtime and trust model** (M, done). Plugins live in
+  `<data>/plugins/<id>/` as `manifest.json` + a single-file ESM `main.js`,
+  scanned by `plugins.rs` and served read-only over `rnplugin://`, only
+  while enabled; the `audience` window never loads them. Trust: full
+  access, opt-in per plugin, confirmed in a consent window plugins cannot
+  reach and bound to a hash of the code (see AGENTS.md "Plugins"); `--safe-mode` loads none.
+  Still open: plugin-bundled `.wasm`, the Blob-URL fallback should
+  WebKitGTK refuse custom-scheme modules, and plugin settings storage.
 - **Step 1 — Unify internal registries** (M, done). Replaced
   the three split `keydown` listeners (`AppShell.svelte` ×2 and
   `editor/shortcuts.svelte.ts`) and the duplicated `QuickOpen.svelte` command

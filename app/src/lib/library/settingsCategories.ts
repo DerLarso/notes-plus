@@ -6,6 +6,7 @@ import {
   IconPencil,
   IconPointer,
   IconPresentation,
+  IconPuzzle,
 } from "@tabler/icons-svelte";
 
 /**
@@ -20,5 +21,6 @@ export const SETTINGS_CATEGORIES = [
   { route: "/(dashboard)/settings/saving", label: "Saving", icon: IconDeviceFloppy },
   { route: "/(dashboard)/settings/window", label: "Window", icon: IconAppWindow },
   { route: "/(dashboard)/settings/presenting", label: "Presenting", icon: IconPresentation },
+  { route: "/(dashboard)/settings/plugins", label: "Plugins", icon: IconPuzzle },
   { route: "/(dashboard)/settings/about", label: "About", icon: IconInfoCircle },
 ] as const;
