@@ -25,6 +25,23 @@
   let preview = $state<{ i: number; at: number }>();
   let dragging = $state<number>();
 
+  // Hide the rail while writing and for a brief cooldown afterwards so
+  // strokes near the edge of the sheet cannot accidentally switch pages.
+  const DRAW_COOLDOWN_MS = 1200;
+  let suppressed = $state(false);
+  $effect(() => {
+    if (canvasManager.gesture) {
+      suppressed = true;
+      preview = undefined;
+      return;
+    }
+    if (!suppressed) return;
+    const timer = setTimeout(() => {
+      suppressed = false;
+    }, DRAW_COOLDOWN_MS);
+    return () => clearTimeout(timer);
+  });
+
   function pageAt(e: PointerEvent) {
     const r = track!.getBoundingClientRect();
     const at = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
@@ -58,7 +75,11 @@
 
 {#if n > 1}
   <div
-    class={["absolute top-20 z-20 w-8 flex justify-center group", left ? "left-1" : "right-1"]}
+    class={[
+      "absolute top-20 z-20 w-8 flex justify-center group transition-opacity duration-200",
+      left ? "left-1" : "right-1",
+      suppressed && dragging === undefined && "opacity-0 pointer-events-none",
+    ]}
     style:bottom="{canvasManager.bottomInset + 8}px"
     role="slider"
     aria-label="Pages"
