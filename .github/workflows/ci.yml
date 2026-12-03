@@ -80,3 +80,9 @@ jobs:
       - name: Frontend tests
         working-directory: app
         run: bunx vitest run
+
+      # Plugins built in this repo test with bun's own runner; they have no
+      # dependencies of their own.
+      - name: Plugin tests (GoodNotes)
+        working-directory: plugins/goodnotes
+        run: bun test
