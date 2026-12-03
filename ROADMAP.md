@@ -124,23 +124,23 @@ eraser end on WebKitGTK.
 and that a whole lecture works on Windows and Linux without thinking about
 the app.
 
-### alpha.4 (next)
+### alpha.4 (done)
 
 In order:
 
-- **Import alpha.3 notes** (S). alpha.3 saved a gzip stream with a
+- **Import alpha.3 notes** (S, done). alpha.3 saved a gzip stream with a
   `REDNOTES` header, a version, the id and MessagePack `Note` / `State`
   (`common/src/io.rs` at `v0.1.0-alpha.3`), not the zip archive. A legacy
   reader in `common/src/io/` that recognises the header and converts to
   `NoteData`, so those files open (and save as `.rnpf` archives) instead of
   landing on the Problems page as "not a note".
-- **Land the work in flight**: the ink cache (`perf/ink-cache`) and version
+- **Land the work in flight** (done): the ink cache (`perf/ink-cache`) and version
   history, which protects testers' notes while the app changes.
-- **Settings in categories** (S). `settings/+layout.svelte` with the
+- **Settings in categories** (S, done). `settings/+layout.svelte` with the
   category list and one route per category (Editor, Saving, Window,
   Presenting, About); later Library and Ink. Ctrl+, and a QuickOpen entry
   per category, so settings are reachable from the editor.
-- **Version and commit in the app** (S). `getVersion()` for the version, the
+- **Version and commit in the app** (S, done). `getVersion()` for the version, the
   commit from `git rev-parse --short HEAD` through a Vite `define`
   (`-dirty` with local changes). Shown in Settings → About with "Copy debug
   info" (version, commit, OS, webview version), and small in `ErrorPanel`.
@@ -162,8 +162,54 @@ In order:
   turns the selection with one pen or mouse, through `transformBlock`,
   snapping to 15° steps near one; small selections got edge handles
   outside the frame. Text and images still stay upright (tech debt 2).
-- **Version bump** to `0.1.0-alpha.4` in `app/package.json`,
+- **Version bump** (done) to `0.1.0-alpha.4` in `app/package.json`,
   `tauri.conf.json` and both `Cargo.toml`s, then tag.
+
+### alpha.5 (next)
+
+From alpha.4 field notes:
+
+- **Tool cursor visibility** (S, done). Show the tool cursor reliably over the whole
+  editor surface (even outside the document sheet, and not hidden behind
+  content or invisible on matching colours / PDFs): dual-contrast ring on
+  `ToolCursor`, `inkShown(inkColor)` for dark pages and held pen buttons,
+  `z-30`, fixed `hide-cursor` for the text tool and `[data-ui="true"]`
+  children, and layered base cursor rules in `app.css`.
+- **Lasso stroke-edge hit-testing** (S, done). Account for stroke width
+  (`thickness / 2`) in `"touch"` lasso selection (`polylineNearSegments` in
+  `geometry.ts` / `blocks.ts`), including single-point dot strokes, instead
+  of hitting only the centreline.
+- **Clear selection on page switch** (S, done). Reset the lasso selection when
+  changing pages (`lassoManager` watches `contentManager.page.id` and resets
+  unless the selection's layers belong to the newly active page, preserving
+  "Move to page" and undo/redo).
+- **Page settings from Page Overview** (S, done). `overlayManager` now keeps a
+  stack (`push` / `close` / `closeAll`), so opening Page setup from
+  `PageOverview` (`Ctrl+G`) layers it above the overview and returns there on
+  close; `PageSettings` also holds its page index during fade-out so it never
+  flashes page 1.
+- **Higher max stroke width** (S, done). Raised max widths in `tools/registry.ts`
+  (pen & shapes 40 → 100, highlighter 80 → 200, eraser 120 → 200) and adjusted
+  preset button dot scaling in `Toolbar.svelte`.
+- **Pinned popup headers** (S, done). `Overlay.svelte` keeps the title and
+  close button fixed at the top while only the body scrolls.
+- **Better scrollbars** (S, done). Theme-matched rounded scrollbars in
+  `app.css` and `color-scheme: dark` in `mocha.css` (WebView2/Chromium and
+  WebKitGTK).
+- **Rename layers** (S, done). Added a visible rename button, context menu
+  ("Rename…"), full-row rename input with auto-select and Escape-cancel, and
+  page-change reset in `EditorBar.svelte` (still undoable via `setLayerProps`).
+- **Mirror selection horizontally and vertically** (S, done). `mirrorBlock` in
+  `blocks.ts`, `mirrorSelection("x" | "y")` in `lassoManager`, and flip
+  buttons in `LassoMenu.svelte` (one undo step; ink reflects exactly, text
+  and images mirror position while staying upright).
+- **Crop images and PDFs** (M). Non-destructive (or raster) cropping for
+  inserted images and imported PDF pages; decide format/export model and
+  interactive crop handles.
+- **Page pattern as a movable "Background" layer** (M–L). Turn the paper
+  ruling/pattern into a reorderable "Background" layer so it can sit above
+  attachments (e.g. grid/lines over an image or PDF), plus an optional
+  setting for placing attachments on the same layer.
 
 ### Eventually
 
