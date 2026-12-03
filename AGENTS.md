@@ -450,6 +450,16 @@ for the page overview, F5, which otherwise reloads the webview, and the
 tab and window shortcuts) carry `allowInModal`. `register` returns a
 disposer.
 
+Buttons in the host chrome come from **slots** the same way
+(`lib/slots/slots.svelte.ts`, built-ins in `slots/builtin.ts`, registered
+in `AppShell`): `sidebarItems` is the whole dashboard sidebar except
+Collapse (`bottom` items sit at the foot, `badge` and `visible` are
+getters), and `toolbarItems` are the action buttons after the tools in the
+editor's main bar (paste, ruler, finger drawing). Items sort by `order`
+(built-ins in steps of 10, default 1000, `slots/order.ts`, tested); an id
+registered again replaces the earlier item. New buttons of that kind go
+into a slot, not into the markup.
+
 `lib/palette/`: `QuickOpen.svelte` (mounted in `AppShell`) lists the current
 note's pages and sections, open tabs, all notebooks (`FileSystemNavigator.
 allFiles`) and the registry's commands for the scope, ranked by `fuzzy.ts`

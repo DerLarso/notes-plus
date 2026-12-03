@@ -31,6 +31,7 @@
   import { palette } from "#lib/palette/palette.svelte.ts";
   import { commandRegistry } from "#lib/commands/registry.svelte.ts";
   import { registerBuiltinCommands } from "#lib/commands/builtin.ts";
+  import { registerBuiltinSlots } from "#lib/slots/builtin.ts";
   import DropOverlay from "#lib/components/DropOverlay.svelte";
   import { handleDroppedFiles } from "#lib/editor/import/drop.ts";
   import { useAutosave } from "#lib/editor/autosave.svelte.ts";
@@ -75,6 +76,7 @@
    */
   onMount(() => {
     const unregister = registerBuiltinCommands({ quit });
+    const unregisterSlots = registerBuiltinSlots();
     const onKeydown = (e: KeyboardEvent) => {
       const scope = page.route.id?.startsWith("/edit") && tabManager.tab ? "editor" : "dashboard";
       const modalOpen =
@@ -88,6 +90,7 @@
     return () => {
       window.removeEventListener("keydown", onKeydown);
       unregister();
+      unregisterSlots();
     };
   });
 

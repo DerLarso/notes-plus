@@ -8,7 +8,6 @@
     IconBookmarkPlus,
     IconTrash,
     IconScissors,
-    IconClipboard,
     IconLassoPolygon,
     IconSquareDashed,
     IconScribbleOff,
@@ -16,20 +15,17 @@
     IconTypography,
     IconPhoto,
     IconPlus,
-    IconRuler2,
-    IconHandFinger,
     IconChevronDown,
   } from "@tabler/icons-svelte";
   import { fade } from "svelte/transition";
   import ColorEditPopup from "#lib/components/ColorEditPopup.svelte";
   import Slider from "#lib/components/Slider.svelte";
   import { lassoManager } from "./state/lassoManager.svelte";
-  import { blockClipboard } from "#lib/state/blockClipboard.svelte.ts";
-  import { rulerManager } from "./state/rulerManager.svelte";
   import { settingsStore, updateSettings } from "#lib/state/settingsStore.svelte.ts";
   import { tabManager } from "#lib/state/tabManager.svelte.ts";
   import { canvasManager } from "./state/canvasManager.svelte";
   import { textEditor } from "./state/textEditor.svelte";
+  import { live, toolbarItems } from "#lib/slots/slots.svelte.ts";
   import { TOOL_IDS, toolDef, type Tool } from "./tools/registry";
   import { formatSize } from "#lib/util/format.ts";
   import { insertImageFile, pickFiles } from "./import/image";
@@ -544,39 +540,19 @@
     >
       <IconPhotoPlus />
     </button>
-    <!-- Always there (disabled when empty), so copying does not shift the bar. -->
-    <button
-      class={btn}
-      disabled={!blockClipboard.blocks.length}
-      onclick={() => blockClipboard.paste()}
-      aria-label="Paste"
-      title={blockClipboard.blocks.length
-        ? `Paste ${blockClipboard.blocks.length === 1 ? "the copied element" : `${blockClipboard.blocks.length} copied elements`} (Ctrl+V)`
-        : "Paste (copy something with the lasso first)"}
-    >
-      <IconClipboard />
-    </button>
-    <button
-      class={btnOn(rulerManager.visible)}
-      onclick={() =>
-        rulerManager.toggle(canvasManager.translateToRelative(canvasManager.width / 2, canvasManager.height / 2))}
-      aria-label="Ruler"
-      aria-pressed={rulerManager.visible}
-      title="Ruler: drag with one finger, turn with two (or the mouse wheel); the pen draws along it"
-    >
-      <IconRuler2 />
-    </button>
-    <button
-      class={btnOn(settingsStore.store.touch_draw)}
-      onclick={() => updateSettings({ touch_draw: !settingsStore.store.touch_draw })}
-      aria-label="Draw with a finger"
-      aria-pressed={settingsStore.store.touch_draw}
-      title={settingsStore.store.touch_draw
-        ? "Drawing with a finger: one finger uses the tool, two fingers move and zoom"
-        : "Draw with a finger (one finger uses the tool, two fingers move and zoom)"}
-    >
-      <IconHandFinger />
-    </button>
+    {#each toolbarItems.items as item (item.id)}
+      {@const active = item.active?.()}
+      <button
+        class={item.active ? btnOn(!!active) : btn}
+        disabled={item.disabled?.()}
+        onclick={() => item.run()}
+        aria-label={item.label}
+        aria-pressed={item.active ? !!active : undefined}
+        title={item.title ? live(item.title) : item.label}
+      >
+        <item.icon />
+      </button>
+    {/each}
 
     <!-- Pen presets: one tap switches tool, colour and width together, from any tool.
          Saving one is in the pen's options, so this part only changes when a preset does. -->

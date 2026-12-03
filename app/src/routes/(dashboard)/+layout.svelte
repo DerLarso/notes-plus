@@ -1,24 +1,9 @@
 <script lang="ts">
-  import { goto } from "$app/navigation";
-  import { resolve } from "$app/paths";
   import { settingsStore, updateSettings } from "#lib/state/settingsStore.svelte.ts";
-  import { commands } from "#lib/tauri/bindings.ts";
-  import { loadNotebooks, problemsStore } from "#lib/state/fsStore.svelte.ts";
-  import { popupManager } from "#lib/state/popupManager.svelte.ts";
-  import { tabManager } from "#lib/state/tabManager.svelte.ts";
-  import { titleBar } from "#lib/state/titleBar.svelte.ts";
+  import { loadNotebooks } from "#lib/state/fsStore.svelte.ts";
+  import { sidebarItems, type SidebarItem } from "#lib/slots/slots.svelte.ts";
   import { onMount } from "svelte";
-  import { newNote, openNotes } from "#lib/util/notes.svelte.ts";
-  import {
-    IconAlertTriangle,
-    IconBell,
-    IconFolder,
-    IconHome,
-    IconLayoutSidebarLeftCollapse,
-    IconLayoutSidebarLeftExpand,
-    IconPlus,
-    IconSettings,
-  } from "@tabler/icons-svelte";
+  import { IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand } from "@tabler/icons-svelte";
   import logo from "#lib/components/notes_static.svg?raw";
 
   let { children } = $props();
@@ -28,6 +13,37 @@
     loadNotebooks();
   });
 </script>
+
+{#snippet entry(item: SidebarItem)}
+  {#if item.visible?.() ?? true}
+    {@const badge = item.badge?.()}
+    {@const collapsed = settingsStore.store.sidebar_collapsed}
+    <button
+      class={["relative flex flex-row gap-2 items-center", item.alert && "text-destructive"]}
+      onclick={() => item.run()}
+      title={item.title ?? item.label}
+      aria-label={collapsed ? item.label : undefined}
+    >
+      <item.icon />
+      {#if !collapsed}
+        <p>{item.label}</p>
+      {/if}
+      {#if badge}
+        <span
+          class={[
+            "min-w-5 h-5 px-1 rounded-full text-xs font-bold grid place-items-center tabular-nums",
+            collapsed && "absolute -top-2 -right-2",
+            badge.tone === "destructive"
+              ? "bg-destructive text-destructive-content"
+              : "bg-warning text-warning-content",
+          ]}
+        >
+          {badge.count > 9 ? "9+" : badge.count}
+        </span>
+      {/if}
+    </button>
+  {/if}
+{/snippet}
 
 <div class="flex flex-row w-full h-full bg-base-1">
   <div class="bg-base-2 flex flex-col gap-8 p-4">
@@ -48,100 +64,14 @@
       {/key}
     </div>
     <div class="flex flex-col gap-4 h-full">
-      <button
-        class="flex flex-row gap-2 items-center"
-        onclick={() => {
-          goto(resolve("/(dashboard)"));
-        }}
-      >
-        <IconHome />
-        {#if !settingsStore.store.sidebar_collapsed}
-          <p>Home</p>
-        {/if}
-      </button>
-      <button
-        class="flex flex-row gap-2 items-center"
-        onclick={async () => {
-          await newNote();
-        }}
-      >
-        <IconPlus />
-        {#if !settingsStore.store.sidebar_collapsed}
-          <p>New Notebook</p>
-        {/if}
-      </button>
-      <button
-        class="flex flex-row gap-2 items-center"
-        onclick={async () => {
-          const data = await commands.openNotesDialog();
-          openNotes(data);
-        }}
-      >
-        <IconFolder />
-        {#if !settingsStore.store.sidebar_collapsed}
-          <p>Open files</p>
-        {/if}
-      </button>
-      {#if problemsStore.store.length > 0}
-        <!-- Only shown when something is wrong, so it draws the eye. -->
-        <button
-          class="relative flex flex-row gap-2 items-center text-destructive"
-          onclick={() => goto(resolve("/(dashboard)/problems"))}
-          title="Files that can't be opened"
-        >
-          <IconAlertTriangle />
-          {#if settingsStore.store.sidebar_collapsed}
-            <span
-              class="absolute -top-2 -right-2 min-w-5 h-5 px-1 rounded-full bg-destructive text-destructive-content text-xs font-bold grid place-items-center"
-            >
-              {problemsStore.store.length}
-            </span>
-          {:else}
-            <p>Problems</p>
-            <span
-              class="min-w-6 h-6 px-1.5 rounded-full bg-destructive text-destructive-content text-xs font-bold grid place-items-center"
-            >
-              {problemsStore.store.length}
-            </span>
-          {/if}
-        </button>
-      {/if}
-      {#if titleBar.system && tabManager.tabs.length === 0}
-        <button
-          class="relative flex flex-row gap-2 items-center mt-auto"
-          onclick={() => popupManager.toggleCenter()}
-          title="Notifications"
-        >
-          <IconBell />
-          {#if !settingsStore.store.sidebar_collapsed}
-            <p>Notifications</p>
-          {/if}
-          {#if popupManager.unreadPermanentCount > 0}
-            <span
-              class={[
-                "min-w-5 h-5 px-1 rounded-full text-xs font-bold grid place-items-center tabular-nums",
-                settingsStore.store.sidebar_collapsed && "absolute -top-2 -right-2",
-                popupManager.hasUnreadDestructive
-                  ? "bg-destructive text-destructive-content"
-                  : "bg-warning text-warning-content",
-              ]}
-            >
-              {popupManager.unreadPermanentCount > 9 ? "9+" : popupManager.unreadPermanentCount}
-            </span>
-          {/if}
-        </button>
-      {/if}
-      <button
-        class={["flex flex-row gap-2 items-center", !(titleBar.system && tabManager.tabs.length === 0) && "mt-auto"]}
-        onclick={() => {
-          goto(resolve("/(dashboard)/settings"));
-        }}
-      >
-        <IconSettings />
-        {#if !settingsStore.store.sidebar_collapsed}
-          <p>Settings</p>
-        {/if}
-      </button>
+      {#each sidebarItems.items.filter((i) => !i.bottom) as item (item.id)}
+        {@render entry(item)}
+      {/each}
+      <div class="mt-auto flex flex-col gap-4">
+        {#each sidebarItems.items.filter((i) => i.bottom) as item (item.id)}
+          {@render entry(item)}
+        {/each}
+      </div>
       <button
         class="flex flex-row gap-2 items-center text-content-3 hover:text-content-1 transition-all"
         onclick={() =>
