@@ -1,8 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { page } from "$app/state";
   import { updater } from "#lib/library/updater.svelte.ts";
-  import { goto } from "$app/navigation";
-  import { resolve } from "$app/paths";
   import { commands, events, type OpenData } from "#lib/tauri/bindings.ts";
   import { timeout } from "#lib/util/timeout.ts";
   import { overlayManager } from "#lib/state/overlayManager.svelte.ts";
@@ -16,7 +15,7 @@
   import ContextMenu from "./ContextMenu.svelte";
   import Tabs from "#lib/components/Tabs.svelte";
   import { closeWindow, tabManager } from "#lib/state/tabManager.svelte.ts";
-  import { newNote, openNotes } from "#lib/util/notes.svelte.ts";
+  import { openNotes } from "#lib/util/notes.svelte.ts";
   import Popups from "#lib/components/Popups.svelte";
   import NotificationCenter from "#lib/components/NotificationCenter.svelte";
   import { settingsStore } from "#lib/state/settingsStore.svelte.ts";
@@ -30,7 +29,8 @@
   import { handleDialog } from "#lib/util/dialog.ts";
   import QuickOpen from "#lib/palette/QuickOpen.svelte";
   import { palette } from "#lib/palette/palette.svelte.ts";
-  import { cycleTab, reopenClosedTab, switchTab } from "#lib/util/notes.svelte.ts";
+  import { commandRegistry } from "#lib/commands/registry.svelte.ts";
+  import { registerBuiltinCommands } from "#lib/commands/builtin.ts";
   import DropOverlay from "#lib/components/DropOverlay.svelte";
   import { handleDroppedFiles } from "#lib/editor/import/drop.ts";
   import { useAutosave } from "#lib/editor/autosave.svelte.ts";
@@ -70,26 +70,25 @@
   });
 
   /*
-   * App-wide shortcuts: quick open (Ctrl+K / Ctrl+P) and tabs (Ctrl+Tab,
-   * Ctrl+Shift+Tab, Ctrl+1-9 with 9 the last, Ctrl+W, Ctrl+Shift+T) and settings (Ctrl+,). The
-   * editor's own shortcuts live in editor/shortcuts.svelte.ts.
+   * Single unified keyboard dispatcher through `commandRegistry`, replacing
+   * the former split listeners in AppShell and editor/shortcuts.
    */
-  $effect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!e.ctrlKey || e.altKey || e.metaKey) return;
-      const key = e.key.toLowerCase();
-      const n = tabManager.tabs.length;
-      if (key === "k" || key === "p") palette.toggle();
-      else if (e.key === "Tab") cycleTab(e.shiftKey ? -1 : 1);
-      else if (/^[1-9]$/.test(e.key) && n) switchTab(e.key === "9" ? n - 1 : Number(e.key) - 1);
-      else if (key === "w" && !e.shiftKey && tabManager.activeTab !== -1) tabManager.remove(tabManager.activeTab);
-      else if (key === "t" && e.shiftKey) reopenClosedTab();
-      else if (e.key === ",") goto(resolve("/(dashboard)/settings"));
-      else return;
-      e.preventDefault();
+  onMount(() => {
+    const unregister = registerBuiltinCommands({ quit });
+    const onKeydown = (e: KeyboardEvent) => {
+      const scope = page.route.id?.startsWith("/edit") && tabManager.tab ? "editor" : "dashboard";
+      const modalOpen =
+        palette.open ||
+        popupManager.centerOpen ||
+        !!cropDialog.current ||
+        overlayManager.open !== undefined;
+      commandRegistry.handleKeydown(e, { scope, modalOpen });
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKeydown);
+    return () => {
+      window.removeEventListener("keydown", onKeydown);
+      unregister();
+    };
   });
 
   // Text is measured with the note font; re-measure once it has loaded.
@@ -138,46 +137,12 @@
   });
 
   $effect(() => {
-    const keydownEvent = async (e: KeyboardEvent) => {
-      if (e.key == "Escape") {
-        if (cropDialog.current) {
-          cropDialog.close();
-          return;
-        }
-        if (overlayManager.open !== undefined) {
-          overlayManager.close();
-          return;
-        }
-      }
-
-      if (!e.ctrlKey) return;
-      const key = e.key.toLowerCase();
-      if (key === "q") {
-        e.preventDefault();
-        await quit();
-      } else if (key === "j") {
-        e.preventDefault();
-        overlayManager.setOpen("jotDown");
-      } else if (key === "o") {
-        e.preventDefault();
-        const data = await commands.openNotesDialog();
-
-        openNotes(data);
-      } else if (key === "n" && e.shiftKey) {
-        e.preventDefault();
-        await commands.openInNewWindow(null);
-      } else if (key === "n") {
-        e.preventDefault();
-        await newNote();
-      }
-    };
     const contextMenuEvent = (e: PointerEvent) => e.preventDefault();
 
     // We use capture: true to ensure it catches the event before anything else
     document.addEventListener("contextmenu", contextMenuEvent, {
       capture: true,
     });
-    document.addEventListener("keydown", keydownEvent);
     const stopPenDrag = enablePenWindowDrag();
 
     const listeners = listenAll(
@@ -189,7 +154,6 @@
     );
 
     return () => {
-      document.removeEventListener("keydown", keydownEvent);
       stopPenDrag();
       document.removeEventListener("contextmenu", contextMenuEvent, {
         capture: true,

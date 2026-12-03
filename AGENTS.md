@@ -434,16 +434,26 @@ docked right) previews the page under the pointer and opens it on release;
 it works in both modes. It fades out and ignores input during a canvas
 gesture and for 1.2 s after, so ink near the edge cannot switch pages.
 
-### Quick open and tab shortcuts
+### Commands, quick open and shortcuts
+
+Every keyboard shortcut and Quick Open command is a `CommandDef` in one
+registry (`lib/commands/registry.svelte.ts`; the built-in ones in
+`builtin.ts`, shortcut parsing in `shortcuts.ts`, tested). `AppShell` has the
+only keydown listener and dispatches through it with the scope (editor or
+dashboard) and whether a modal is up (overlay, palette, crop dialog,
+notification centre). A command fires over a modal only with `allowInModal`
+and in a text field only with `allowInInput`; `enabled` guards both firing
+and listing. Shortcuts that must keep working over overlays (save, undo/redo
+for the page overview, F5, which otherwise reloads the webview, and the
+tab and window shortcuts) carry `allowInModal`. `register` returns a
+disposer.
 
 `lib/palette/`: `QuickOpen.svelte` (mounted in `AppShell`) lists the current
 note's pages and sections, open tabs, all notebooks (`FileSystemNavigator.
-allFiles`) and context commands, ranked by `fuzzy.ts` (tested). App-wide
-shortcuts (Ctrl+K/P, Ctrl+Tab, Ctrl+1-9, Ctrl+W, Ctrl+Shift+T, Ctrl+, for settings) are one
-keydown listener in `AppShell`; editor shortcuts stay in
-`editor/shortcuts.svelte.ts`. Tab switching goes through `switchTab` /
-`cycleTab` in `util/notes.svelte.ts`; `tabManager.recentlyClosed` keeps the
-files of the last ten closed tabs.
+allFiles`) and the registry's commands for the scope, ranked by `fuzzy.ts`
+(tested). Tab switching goes through `switchTab` / `cycleTab` in
+`util/notes.svelte.ts`; `tabManager.recentlyClosed` keeps the files of the
+last ten closed tabs.
 
 ### Presenter mode
 

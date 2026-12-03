@@ -694,13 +694,13 @@ versioned facade API.
   plugins are opt-in (Obsidian-style user-trusted model), backed by a
   `--safe-mode` CLI flag and Settings toggle so a broken plugin can never
   block class notes.
-- **Step 1 — Unify internal registries** (M). Before loading external code,
-  replace the three split `keydown` listeners (`AppShell.svelte` ×2 and
+- **Step 1 — Unify internal registries** (M, command registry done). Replaced
+  the three split `keydown` listeners (`AppShell.svelte` ×2 and
   `editor/shortcuts.svelte.ts`) and the duplicated `QuickOpen.svelte` command
-  list with a single `commandRegistry` (`when: "global" | "editor" | "dashboard"`,
-  `isTyping` guard, modal suppression, conflict handling, free `Ctrl+K`
-  entries and future user-remappable bindings). Introduce reactive UI slot
-  registries for the home sidebar, editor toolbar and modals.
+  list with a single `commandRegistry` (`lib/commands/`, `when: "global" | "editor" | "dashboard"`,
+  typing & modal guards, disposable registration, free `Ctrl+K` entries).
+  Still open: reactive UI slot registries for the home sidebar, editor toolbar
+  and modals.
 - **Step 2 — Versioned `PluginAPI` facade** (M). Never expose raw singletons
   (`tabManager`, `contentManager`, `canvasManager`): plugins read via
   `$state.snapshot`, mutate through `tabManager.transact`-wrapped methods that

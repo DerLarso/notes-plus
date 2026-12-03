@@ -1,45 +1,24 @@
 <script lang="ts">
-  import { goto } from "$app/navigation";
-  import { resolve } from "$app/paths";
   import { page } from "$app/state";
   import { tick, untrack } from "svelte";
   import {
     IconAppWindow,
     IconBookmark,
-    IconDeviceFloppy,
+    IconCommand,
     IconFile,
-    IconFileExport,
     IconFileSearch,
-    IconFilePlus,
-    IconFileTypePdf,
-    IconHome,
-    IconLayoutGrid,
-    IconLayoutRows,
-    IconMoon,
     IconNotebook,
-    IconPlus,
-    IconPresentation,
-    IconRuler2,
     IconSearch,
-    IconSettings,
     IconStar,
   } from "@tabler/icons-svelte";
-  import { handleSave } from "#lib/editor/handleSave.svelte.ts";
-  import { SETTINGS_CATEGORIES } from "#lib/library/settingsCategories.ts";
-  import { pickFiles } from "#lib/editor/import/image.ts";
-  import { pdfImport } from "#lib/editor/import/pdfImport.svelte.ts";
+  import { commandRegistry } from "#lib/commands/registry.svelte.ts";
   import { groups } from "#lib/editor/sections.ts";
-  import { canvasManager } from "#lib/editor/state/canvasManager.svelte.ts";
-  import { rulerManager } from "#lib/editor/state/rulerManager.svelte.ts";
   import { pageDateLabel } from "#lib/editor/pageDate.ts";
   import { openNotebook } from "#lib/library/actions.svelte.ts";
-  import { presenter } from "#lib/present/presenter.svelte.ts";
   import { contentManager } from "#lib/state/contentManager.svelte.ts";
   import { fsStore, loadNotebooks, pinnedStore, recentStore } from "#lib/state/fsStore.svelte.ts";
-  import { overlayManager } from "#lib/state/overlayManager.svelte.ts";
-  import { settingsStore, updateSettings } from "#lib/state/settingsStore.svelte.ts";
   import { tabManager } from "#lib/state/tabManager.svelte.ts";
-  import { newNote, openAtPage, switchTab } from "#lib/util/notes.svelte.ts";
+  import { openAtPage, switchTab } from "#lib/util/notes.svelte.ts";
   import { commands as backend, type SearchHit } from "#lib/tauri/bindings.ts";
   import { rank } from "./fuzzy";
   import { palette } from "./palette.svelte";
@@ -81,52 +60,20 @@
   const inEditor = $derived(!!page.route.id?.startsWith("/edit") && !!tabManager.tab);
 
   function commands(): Item[] {
-    const c = (key: string, label: string, icon: Icon, run: () => unknown, detail?: string): Item => ({
-      key: `cmd-${key}`,
-      kind: "Command",
-      label,
-      detail,
-      icon,
-      run,
+    return commandRegistry.list(inEditor ? "editor" : "dashboard").map((cmd) => {
+      const label = typeof cmd.label === "function" ? cmd.label() : cmd.label!;
+      const detail =
+        cmd.shortcutLabel ??
+        (Array.isArray(cmd.shortcut) ? cmd.shortcut[0] : cmd.shortcut);
+      return {
+        key: `cmd-${cmd.id}`,
+        kind: "Command",
+        label,
+        detail,
+        icon: cmd.icon ?? IconCommand,
+        run: () => cmd.run(),
+      };
     });
-    const always = [
-      c("new-note", "New notebook", IconPlus, newNote),
-      c("home", "Home", IconHome, () => goto(resolve("/(dashboard)"))),
-      c("settings", "Settings", IconSettings, () => goto(resolve("/(dashboard)/settings")), "Ctrl+,"),
-      ...SETTINGS_CATEGORIES.map((s) =>
-        c(`settings-${s.route}`, `Settings: ${s.label}`, s.icon, () => goto(resolve(s.route))),
-      ),
-    ];
-    if (!inEditor) return always;
-    const cur = contentManager.currentPage;
-    return [
-      c("new-page", "New page", IconFilePlus, () => contentManager.addPage()),
-      c("overview", "All pages", IconLayoutGrid, () => overlayManager.setOpen("pages"), "Ctrl+G"),
-      c("page-setup", "Page setup", IconSettings, () => overlayManager.setOpen(`pagesettings-${cur}`)),
-      c("bookmark", contentManager.page.bookmarked ? "Remove bookmark" : "Bookmark this page", IconStar, () =>
-        contentManager.toggleBookmark(cur),
-      ),
-      c(
-        "scroll",
-        contentManager.scroll ? "Show one page at a time" : "Scroll through pages",
-        IconLayoutRows,
-        () => canvasManager.setScroll(!contentManager.scroll),
-      ),
-      c("ruler", rulerManager.visible ? "Hide ruler" : "Show ruler", IconRuler2, () =>
-        rulerManager.toggle(canvasManager.translateToRelative(canvasManager.width / 2, canvasManager.height / 2)),
-      ),
-      c("dark", settingsStore.store.dark_pages ? "Show pages light" : "Show pages dark", IconMoon, () =>
-        updateSettings({ dark_pages: !settingsStore.store.dark_pages }),
-      ),
-      c("import-pdf", "Import PDF…", IconFileTypePdf, async () => {
-        const [file] = await pickFiles("application/pdf,.pdf");
-        if (file) await pdfImport.start(file);
-      }),
-      c("export", "Export…", IconFileExport, () => goto(resolve("/export/[id]", { id: contentManager.id })), "Ctrl+E"),
-      c("present", presenter.active ? "Stop presenting" : "Present", IconPresentation, () => presenter.toggle(), "F5"),
-      c("save", "Save", IconDeviceFloppy, () => handleSave(false), "Ctrl+S"),
-      ...always,
-    ];
   }
 
   function pages(): Item[] {

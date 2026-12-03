@@ -1,6 +1,5 @@
 <script lang="ts">
   import { inputToPath, smoothedToPath } from "#lib/editor/svg.ts";
-  import { useShortcuts } from "#lib/editor/shortcuts.svelte.ts";
   import ToolCursor from "#lib/editor/ToolCursor.svelte";
   import { contentManager } from "#lib/state/contentManager.svelte.ts";
   import { lassoManager } from "#lib/editor/state/lassoManager.svelte.ts";
@@ -134,7 +133,6 @@
     return () => document.removeEventListener("paste", onPaste);
   });
 
-  useShortcuts();
   usePresenterSync();
 </script>
 
