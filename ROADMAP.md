@@ -1,7 +1,7 @@
 # RedNotes Plus roadmap
 
 Where the app goes from "works in class" to a notes app you would pick over
-OneNote, Notability or GoodNotes. Written Nov 2026. CLAUDE.md keeps the record
+OneNote, Notability or GoodNotes. Written Nov 2026. AGENTS.md keeps the record
 of what is done and why; this file is the plan.
 
 Sizes are rough: **S** an evening, **M** a few days, **L** a week or more.
@@ -165,7 +165,7 @@ In order:
 - **Version bump** (done) to `0.1.0-alpha.4` in `app/package.json`,
   `tauri.conf.json` and both `Cargo.toml`s, then tag.
 
-### alpha.5 (next)
+### alpha.5 (done)
 
 From alpha.4 field notes:
 
@@ -225,6 +225,68 @@ From alpha.4 field notes:
   presenter view. Added the "Put attachments on their own layer" setting
   (`attachments_own_layer` in Settings → Editing) so inserted images and
   PDF-as-images land on a dedicated "Attachments" layer below Background.
+
+### alpha.6 (next)
+
+From alpha.5 classroom notes and polish picks (in suggested order):
+
+- **Fix scaling strokes preview** (S, done). Investigate and fix the occasional weird
+  stretched image while dragging lasso scale handles (`selectionTransform` in
+  `edit/[id]/+page.svelte` and the selection canvas preview; disappears on
+  release): blits the cached selection bitmap directly on `selectionCtx` with a
+  device-pixel Canvas 2D transform (`InkCache.blit` / `paintSelectionPreview`)
+  instead of CSS-scaling the full-viewport `<canvas>`.
+- **Highlighter multiply blend** (S, done). Highlighter strokes blend with
+  multiply on light paper (`screen` on dark paper), so ink underneath on the
+  same layer stays crisp. As in the editor, where each layer is a canvas of
+  its own, they blend only within their layer: thumbnails, the presenter,
+  SVG (`isolation: isolate`) and vector PDF (transparency groups) draw such a
+  layer apart first (`drawLayer`). Blending with a PDF page or other layers
+  would need the editor's layer stack reworked first.
+- **Reorder colours and pen presets** (S, done). Hold (pen, finger) or drag
+  (mouse) a swatch or pen preset to move it (`holdReorder.svelte.ts`); a hold
+  released in place or a right-click edits the swatch or opens the preset's
+  remove menu. The pen's press-and-hold right-click on Windows counts as a
+  hold, and pen/finger drags scroll the strip by hand.
+- **Customize stroke width presets** (S, done). Made the three toolbar width presets
+  customizable separately for pen, highlighter and shapes (`pen_size_presets`,
+  `highlighter_size_presets`, `shape_size_presets` in `Settings`), via both the
+  custom size popover and right-click/long-press on any preset dot, with a reset
+  option and keeping the custom slider button at the end.
+- **Jot Notes revamp: checkboxes, due dates and page references** (S–M, done).
+  Upgraded `jotNotes` in `data.json` from plain strings to structured `JotNote`
+  entries (with automatic migration from legacy strings):
+  - *Checkboxes* on by default, with strikethrough on completed items and a
+    "Clear completed" button.
+  - *Optional date* per jot (e.g. a due date), picked using `DatePicker.svelte`.
+  - *Page references*: opt-in (off by default) via a button and `Alt+L` in
+    `JotDown` when triggered from the editor, and attachable from the dashboard;
+    clicking jumps straight to that notebook and `page_id`. One-way jump (never
+    stored in `.rnpf`), with a non-persisted indicator in `ViewControls` when
+    the current page has open jots pointing to it so they can be checked off on
+    the spot.
+- **Vector PDF export** (M, done). From Phase 6: replaced raster-JPEG PDF export
+  with vector paths, fills, ExtGState transparency/multiply blend modes, ruling
+  and selectable text (`vectorPdf.ts` / `pdfWriter.ts`), with automatic
+  high-res raster fallback for non-WinAnsi Unicode text blocks.
+- **Embed `.rnpf` file data in exports** (M, done). Opt-in toggle (off by default)
+  in Export for **PDF** (`/EmbeddedFiles`), **PNG** (private ancillary `rnPf` chunk)
+  and **SVG** (`<metadata id="rednotes-rnpf">`); JPG left out for now. Embeds a
+  trimmed `.rnpf` containing only what was exported (`pack_note_bytes`), and
+  dropping or inserting an exported file with embedded data offers to open it
+  as an editable notebook (`open_embedded_note`).
+- **Several windows — Notes side by side, step 1** (M, done). From Phase 5:
+  `WindowRegistry` (`windows.rs`) tracks open files per window and last-focused
+  window; tab context menu ("Move to new window", "Duplicate in new window"),
+  tab drag-out tear-off, and `Ctrl+Shift+N` open extra windows while focusing
+  existing owners instead of opening unlinked duplicates. **"Duplicate in new
+  window"** opens a synced linked window for the same notebook (independent
+  page/zoom/pan, shared `AssetStore` session, live sync through the owner
+  window as block-level diffs (`layerDiff.ts`), undo per window, and
+  automatic owner promotion if the owner closes).
+- **Presenter extras** (S each, done). From Phase 5: page-only laser trails
+  (sheet-clipped and cleared on page switch), spotlight overlay around the
+  laser tip, and a pauseable/resettable timer in `PresenterBar`.
 
 ### Eventually
 
@@ -559,7 +621,7 @@ Features the big apps charge for.
   line.
 - **Notes side by side** (M, then L). Lecture slides next to your notes,
   like GoodNotes on the iPad or OneNote on Windows. In two steps:
-  1. **Several windows** (M). "Open in new window" in a tab's menu, or drag
+  1. **Several windows** (M, done). "Open in new window" in a tab's menu, or drag
      a tab out of the bar; Windows Snap or a tiling WM places them side by
      side. Cheaper than it sounds: each window runs its own copy of the
      frontend, so the singletons (`tabManager`, `canvasManager`, history)
@@ -576,9 +638,13 @@ Features the big apps charge for.
      comes after windows have shown what is used.
 - **Study mode** (M). "Tape" over parts of a page that you tap to reveal, and
   flashcards made from selections.
+- **Rich text support** (M–L). Inline formatting inside `TextBlock` (bold,
+  italic, underline, colour runs, bullet/numbered lists, headings), replacing
+  the plain `<textarea>` + `measureText` setup (tech debt 2) with a shared
+  rich-text model rendered consistently on canvas, SVG and vector PDF exports.
 - **LaTeX and handwriting-to-maths** (L). LaTeX blocks first; convert
   handwritten formulas later.
-- **Presenter extras** (S each). Page-only laser trails, spotlight, a timer in
+- **Presenter extras** (S each, done). Page-only laser trails, spotlight, a timer in
   `PresenterBar`.
 
 ## Phase 6 — Your notes everywhere
@@ -595,8 +661,8 @@ Features the big apps charge for.
   budget per note); "Version history…" opens one as a copy or restores it.
   Still open: a setting to turn it off or change how long versions stay,
   and versions that share attachments instead of copying them.
-- **Vector PDF export** (M). Today PDF export is raster (JPEG). Vector ink
-  keeps files small and sharp and makes exports usable elsewhere.
+- **Vector PDF export** (M, done). Vector ink keeps files small and sharp and
+  makes exports usable elsewhere (`vectorPdf.ts` / `pdfWriter.ts`).
 - **Import from other apps** (L, research first). Realistic routes: PDFs
   exported from GoodNotes or Notability (already importable, but re-render
   their annotations as editable ink where the PDF has them as vector paths),
@@ -684,6 +750,6 @@ Do these when a feature needs them, not up front.
 - **Rendering off the main thread** (M). Thumbnails, previews and export
   (`toDataURL` showed up in the eraser profile) can render in a Web Worker
   with `OffscreenCanvas`. If the live canvas becomes the limit, WebGPU inside
-  Tauri, as CLAUDE.md already decided. Check support first: WebGPU and
+  Tauri, as AGENTS.md already decided. Check support first: WebGPU and
   `OffscreenCanvas` arrive later in WebKitGTK than in Chromium, so Linux may
   need the Canvas 2D path to stay.
