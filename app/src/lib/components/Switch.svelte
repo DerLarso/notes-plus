@@ -4,28 +4,32 @@
     checked = $bindable(),
     label,
     description,
+    disabled = false,
     onChange,
   }: {
     id: string;
     checked?: boolean;
     label?: string;
     description?: string;
+    disabled?: boolean;
     onChange?: (v: boolean) => Promise<void> | void;
   } = $props();
 </script>
 
-<input type="checkbox" {checked} {id} class="hidden" />
+<input type="checkbox" {checked} {id} {disabled} class="hidden" />
 
 <!-- type="button": inside a form a plain button submits it. -->
 <button
   type="button"
   role="checkbox"
   aria-checked={checked}
+  {disabled}
   onclick={async () => {
+    if (disabled) return;
     if (onChange) await onChange(!checked);
     else checked = !checked;
   }}
-  class="flex flex-row items-center gap-4"
+  class={["flex flex-row items-center gap-4", disabled && "opacity-45 cursor-not-allowed"]}
 >
   <div
     class={[

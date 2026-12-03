@@ -2,14 +2,18 @@ import { lassoManager } from "#lib/editor/state/lassoManager.svelte.ts";
 import { contentManager } from "#lib/state/contentManager.svelte.ts";
 import { popupManager } from "#lib/state/popupManager.svelte.ts";
 import { settingsStore } from "#lib/state/settingsStore.svelte.ts";
-import { commands, type Page } from "#lib/tauri/bindings.ts";
+import { tabManager } from "#lib/state/tabManager.svelte.ts";
+import { commands, type NoteData, type Page } from "#lib/tauri/bindings.ts";
 import { boundsFromRect, type ContentBounds } from "#lib/util/canvasBounds.ts";
+import { snapshotNote } from "../plain.svelte";
 import { assetDataUrl, type Assets } from "../assets";
 import { usedAssets } from "../blocks";
 import { pageDateLabel } from "../pageDate";
 import { pageArea, renderArea } from "../render/page";
 import { areaToSvg } from "../render/svg";
-import { buildPdf, type PdfPage } from "./pdfWriter";
+import { buildVectorPdf, type VectorPdfPage } from "./pdfWriter";
+import { buildVectorPdfPage } from "./vectorPdf";
+import { base64ToBytes, bytesToBase64, embedInPng, embedInSvg } from "./embed";
 import { nominalSize, regionBounds } from "./regions";
 import { CSS_PX_PER_UNIT, UNITS_PER_INCH } from "../pageFormats";
 import { isDarkPaper } from "../inkColor";
@@ -36,10 +40,12 @@ export interface ExportOptions {
   mode: ExportMode;
   pages: PageChoice;
   format: ExportFormat;
-  /** Pixels per CSS pixel (96 per inch) for PNG/JPG/PDF. */
+  /** Pixels per CSS pixel (96 per inch) for PNG/JPG. */
   scale: number;
   /** Include paper colour, ruling and PDF backgrounds. */
   paper: boolean;
+  /** Embed editable `.rnpf` data of what was exported (PDF, PNG, SVG only). */
+  embed?: boolean;
 }
 
 const UNITS_TO_PT = 72 / UNITS_PER_INCH;
@@ -120,11 +126,60 @@ export function takeRequestedPages(): string[] | undefined {
 }
 
 function toBase64(bytes: Uint8Array) {
-  let s = "";
-  const CHUNK = 0x8000; // stay under the argument limit of fromCharCode
-  for (let i = 0; i < bytes.length; i += CHUNK)
-    s += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
-  return btoa(s);
+  return bytesToBase64(bytes);
+}
+
+/**
+ * Builds a trimmed `NoteData` containing only the pages (and, for selection
+ * exports, only the selected blocks) covered by `jobs`, then packs it into
+ * `.rnpf` bytes via the backend.
+ */
+async function packEmbeddedRnpf(jobs: ExportJob[], includePaper: boolean): Promise<{ base64: string; bytes: Uint8Array } | null> {
+  const tab = tabManager.tab;
+  if (!tab || jobs.length === 0) return null;
+  const full = snapshotNote(tab.note);
+  const pageById = new Map(full.content.pages.map((p) => [p.id, p]));
+  const seen = new Set<string>();
+  const exportedPages: Page[] = [];
+
+  for (const job of jobs) {
+    if (job.only) {
+      const src = pageById.get(job.page.id) ?? job.page;
+      const copy: Page = {
+        ...src,
+        layers: src.layers.map((l) => ({
+          ...l,
+          blocks: l.blocks.filter((b) => job.only!.has(b.id)),
+        })),
+      };
+      if (!includePaper) {
+        copy.background_asset = null;
+        copy.background_crop = null;
+      }
+      exportedPages.push(copy);
+    } else if (!seen.has(job.page.id)) {
+      seen.add(job.page.id);
+      exportedPages.push(pageById.get(job.page.id) ?? job.page);
+    }
+  }
+
+  const trimmed: NoteData = {
+    meta: { ...full.meta, id: crypto.randomUUID(), folder: null, tags: [] },
+    content: { pages: exportedPages },
+    state: {
+      zoom: 1,
+      pan_x: 0,
+      pan_y: 0,
+      current_page: 0,
+      current_layer: 0,
+      collapsed_sections: [],
+      scroll: false,
+    },
+  };
+
+  const b64 = await commands.packNoteBytes(tab.assets, trimmed);
+  if (!b64) return null;
+  return { base64: b64, bytes: base64ToBytes(b64) };
 }
 
 async function canvasBytes(canvas: HTMLCanvasElement, type: string, quality?: number) {
@@ -191,19 +246,25 @@ export async function runExport(o: ExportOptions): Promise<boolean> {
   const base = baseName();
 
   if (ext === "pdf") {
-    const pages: PdfPage[] = [];
+    const pages: VectorPdfPage[] = [];
     for (const job of jobs) {
-      const canvas = await raster(job, o, true);
-      if (!canvas) continue;
-      pages.push({
-        jpeg: await canvasBytes(canvas, "image/jpeg", 0.92),
-        pixelWidth: canvas.width,
-        pixelHeight: canvas.height,
-        width: job.size.width * UNITS_TO_PT,
-        height: job.size.height * UNITS_TO_PT,
-      });
+      const dateLabel = settingsStore.store.page_dates ? pageDateLabel(job.page) : undefined;
+      pages.push(
+        await buildVectorPdfPage(job.page, contentManager.assets, job.area, {
+          paper: o.paper,
+          only: job.only,
+          dateLabel,
+          widthPt: job.size.width * UNITS_TO_PT,
+          heightPt: job.size.height * UNITS_TO_PT,
+        }),
+      );
     }
-    return done(await commands.exportFile(toBase64(buildPdf(pages)), `${base}.pdf`, info.filter, ext));
+    const embedded = o.embed ? await packEmbeddedRnpf(jobs, o.paper) : null;
+    const pdfBytes = buildVectorPdf(
+      pages,
+      embedded ? { name: `${base}.rnpf`, bytes: embedded.bytes } : undefined,
+    );
+    return done(await commands.exportFile(toBase64(pdfBytes), `${base}.pdf`, info.filter, ext));
   }
 
   const files: { name: string; data_base64: string }[] = [];
@@ -212,18 +273,26 @@ export async function runExport(o: ExportOptions): Promise<boolean> {
     if (ext === "svg") {
       const assets = await embeddedAssets(job.page);
       const dateLabel = settingsStore.store.page_dates ? pageDateLabel(job.page) : undefined;
-      const svg = areaToSvg(job.page, assets, job.area, {
+      let svg = areaToSvg(job.page, assets, job.area, {
         paper: o.paper,
         only: job.only,
         // Sized in CSS pixels, so it has its real size when printed.
         size: { width: job.size.width * CSS_PX_PER_UNIT, height: job.size.height * CSS_PX_PER_UNIT },
         dateLabel,
       });
+      if (o.embed) {
+        const embedded = await packEmbeddedRnpf([job], o.paper);
+        if (embedded) svg = embedInSvg(svg, embedded.base64);
+      }
       bytes = new TextEncoder().encode(svg);
     } else {
       const canvas = await raster(job, o, ext === "jpg");
       if (!canvas) continue;
       bytes = await canvasBytes(canvas, info.mime, ext === "jpg" ? 0.92 : undefined);
+      if (ext === "png" && o.embed) {
+        const embedded = await packEmbeddedRnpf([job], o.paper);
+        if (embedded) bytes = embedInPng(bytes, embedded.bytes);
+      }
     }
     const suffix = jobs.length > 1 ? ` - ${String(i + 1).padStart(2, "0")} ${job.name}` : "";
     files.push({ name: `${base}${suffix}.${ext}`, data_base64: toBase64(bytes) });

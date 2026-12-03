@@ -122,6 +122,7 @@
   let format = $state<ExportFormat>("pdf");
   let scale = $state(2);
   let paper = $state(true);
+  let embed = $state(false);
   let busy = $state(false);
 
   let previewPage = $state(contentManager.currentPage);
@@ -188,7 +189,7 @@
   async function doExport() {
     busy = true;
     try {
-      await runExport({ mode, pages, format, scale, paper });
+      await runExport({ mode, pages, format, scale, paper, embed: format !== "jpg" && embed });
     } finally {
       busy = false;
     }
@@ -434,7 +435,19 @@
             paper = v;
           }}
         />
-        {#if format !== "svg"}
+        <Switch
+          id="export-embed"
+          label="Embed editable notebook"
+          description={format === "jpg"
+            ? "Not available for JPG. Switch to PDF, PNG, or SVG to embed editable RedNotes data."
+            : "Includes the exported pages as `.rnpf` data inside the file so it can be re-opened and edited later."}
+          checked={format !== "jpg" && embed}
+          disabled={format === "jpg"}
+          onChange={(v) => {
+            embed = v;
+          }}
+        />
+        {#if format === "png" || format === "jpg"}
           <div class="flex flex-row items-center gap-3">
             <span class="flex-1 font-semibold text-content-2">Resolution</span>
             <div class="flex flex-row p-1 rounded-xl bg-base-1">
