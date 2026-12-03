@@ -29,7 +29,10 @@ export interface PageImage {
 const cache = new Map<Page, PageImage>();
 
 export function pageDeps(page: Page): unknown[] {
-  return page.layers.flatMap((l) => [l.blocks, l.visible]);
+  return [
+    page.background_crop,
+    ...page.layers.flatMap((l) => [l.id, l.blocks, l.visible]),
+  ];
 }
 
 export function sameDeps(a: unknown[], b: unknown[]): boolean {

@@ -1,6 +1,7 @@
 import type { Block, Page } from "#lib/tauri/bindings.ts";
 import { unionBounds, type ContentBounds } from "#lib/util/canvasBounds.ts";
 import { blockBounds, translateBlock } from "./blocks";
+import { isContentLayer } from "./layers";
 import { isEndless, pageRect } from "./pageFormats";
 
 /*
@@ -24,7 +25,7 @@ export function moveBlocksToPage(pages: Page[], from: number, to: number, ids: S
   const dst = pages[to];
   if (!src || !dst) return { ok: false, reason: "nothing" };
 
-  const usable = (i: number) => !dst.layers[i].locked && dst.layers[i].visible;
+  const usable = (i: number) => isContentLayer(dst.layers[i]) && !dst.layers[i].locked && dst.layers[i].visible;
   const fallback = dst.layers.findIndex((_, i) => usable(i));
   if (fallback === -1) return { ok: false, reason: "no-layer" };
 
@@ -89,6 +90,9 @@ export function mergePages(pages: Page[], indices: number[], newId: () => string
   const bgTexts: string[] = [];
   if (target.background_text) bgTexts.push(target.background_text);
 
+  const targetContentIndices = layers.flatMap((l, i) => (isContentLayer(l) ? [i] : []));
+  const firstContent = targetContentIndices[0] ?? 0;
+
   for (const i of rest) {
     const p = pages[i];
     if (p.background_asset && p.width > 0 && p.height > 0)
@@ -100,11 +104,18 @@ export function mergePages(pages: Page[], indices: number[], newId: () => string
         y: 0,
         width: p.width,
         height: p.height,
+        ...(p.background_crop ? { crop: p.background_crop } : {}),
       });
     if (p.background_text) bgTexts.push(p.background_text);
-    p.layers.forEach((l, li) => layers[Math.min(li, layers.length - 1)].blocks.push(...l.blocks));
+    let contentRank = 0;
+    for (const l of p.layers) {
+      if (!isContentLayer(l)) continue;
+      const dstIdx = targetContentIndices[Math.min(contentRank, targetContentIndices.length - 1)] ?? firstContent;
+      layers[dstIdx].blocks.push(...l.blocks);
+      contentRank++;
+    }
   }
-  if (backgrounds.length) layers[0].blocks.unshift(...backgrounds);
+  if (backgrounds.length) layers[firstContent].blocks.unshift(...backgrounds);
 
   const background_text = bgTexts.length ? bgTexts.join("\n") : target.background_text;
   const gone = new Set(rest);

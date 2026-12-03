@@ -23,6 +23,7 @@
   import { laserManager } from "#lib/editor/state/laserManager.svelte.ts";
   import PdfImportDialog from "#lib/editor/import/PdfImportDialog.svelte";
   import { usePresenterSync } from "#lib/present/sync.svelte.ts";
+  import { isPatternLayer, isPdfLayer } from "#lib/editor/layers.ts";
   import { resolve } from "$app/paths";
 
   let cursorX = $state(0);
@@ -155,21 +156,28 @@
   role="document"
 >
   <ScrollPages />
-  <Paper />
-  <div
-    class={[
-      "absolute w-full h-full top-0 transition-opacity",
-      { "opacity-35": canvasManager.dimmed },
-    ]}
-  >
+  <Paper part="base" />
+  <!-- While a selection is up, ink and the PDF fade but the ruling does not,
+       so each layer dims itself (Paper dims its PDF part). -->
+  <div class="absolute w-full h-full top-0">
     {#each contentManager.layers as layer (`layer-${layer.id}`)}
-      <canvas
-        class="absolute top-0"
-        style="width: {canvasManager.width}px; height: {canvasManager.height}px;"
-        width={Math.round(canvasManager.width * canvasManager.dpr)}
-        height={Math.round(canvasManager.height * canvasManager.dpr)}
-        use:canvasManager.assignContext={layer.id}
-      ></canvas>
+      {#if isPdfLayer(layer)}
+        {#if layer.visible}
+          <Paper part="pdf" />
+        {/if}
+      {:else if isPatternLayer(layer)}
+        {#if layer.visible}
+          <Paper part="pattern" />
+        {/if}
+      {:else}
+        <canvas
+          class={["absolute top-0 transition-opacity", { "opacity-35": canvasManager.dimmed }]}
+          style="width: {canvasManager.width}px; height: {canvasManager.height}px;"
+          width={Math.round(canvasManager.width * canvasManager.dpr)}
+          height={Math.round(canvasManager.height * canvasManager.dpr)}
+          use:canvasManager.assignContext={layer.id}
+        ></canvas>
+      {/if}
     {/each}
   </div>
   <!-- The lasso selection; moving or scaling it only transforms this canvas. -->

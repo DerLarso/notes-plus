@@ -1,4 +1,10 @@
 import { sessionAssets } from "#lib/editor/assets.ts";
+import {
+  firstContentLayerIndex,
+  isContentLayer,
+  makeContentLayer,
+  makePatternLayer,
+} from "#lib/editor/layers.ts";
 import { startSection } from "#lib/editor/sections.ts";
 import { mergePages } from "#lib/editor/movePage.ts";
 import { resizePage } from "#lib/editor/resizePage.ts";
@@ -56,9 +62,13 @@ class ContentManager {
       // regions belong to their page only.
       background_asset: null,
       background_text: null,
+      background_crop: null,
       bookmarked: null,
       regions: [],
-      layers: [{ ...$state.snapshot(defaultsStore.store.layer), id: crypto.randomUUID(), blocks: [] }],
+      layers: [
+        makePatternLayer(),
+        { ...$state.snapshot(defaultsStore.store.layer), id: crypto.randomUUID(), blocks: [], kind: undefined },
+      ],
       name,
       created_at: Date.now(),
     };
@@ -271,27 +281,24 @@ class ContentManager {
   }
 
   public addLayer() {
-    const n = this.layers.length + 1;
+    const n = this.layers.filter(isContentLayer).length + 1;
     this.#replaceLayers("Add layer", (layers) => [
       ...layers,
-      {
-        id: crypto.randomUUID(),
-        name: `Layer ${n}`,
-        blocks: [],
-        visible: true,
-        locked: false,
-      },
+      makeContentLayer(`Layer ${n}`),
     ]);
     this.activeLayer = this.layers.length - 1;
   }
 
   public deleteLayer(index: number) {
-    if (this.layers.length <= 1) return;
+    const target = this.layers[index];
+    if (!target || !isContentLayer(target)) return;
+    if (this.layers.filter(isContentLayer).length <= 1) return;
+    const active = this.layers[this.activeLayer];
     this.#replaceLayers("Delete layer", (layers) =>
       layers.filter((_, j) => j !== index),
     );
-    if (this.activeLayer >= this.layers.length)
-      this.activeLayer = this.layers.length - 1;
+    const nextActive = active ? this.layers.indexOf(active) : -1;
+    this.activeLayer = nextActive !== -1 ? nextActive : Math.max(0, firstContentLayerIndex(this.layers));
   }
 
   public moveLayer(from: number, to: number) {
@@ -302,7 +309,8 @@ class ContentManager {
       layers.splice(to, 0, l);
       return layers;
     });
-    this.activeLayer = this.layers.indexOf(active);
+    const nextActive = active ? this.layers.indexOf(active) : -1;
+    if (nextActive !== -1) this.#note.state.current_layer = nextActive;
   }
 
   /** Rename, hide or lock a layer. */
@@ -343,11 +351,16 @@ class ContentManager {
   }
 
   get activeLayer() {
-    return Math.min(this.#note.state.current_layer, this.layers.length - 1);
+    const i = Math.min(this.#note.state.current_layer, this.layers.length - 1);
+    if (i >= 0 && this.layers[i] && isContentLayer(this.layers[i])) return i;
+    const first = firstContentLayerIndex(this.layers);
+    return first === -1 ? 0 : first;
   }
 
   set activeLayer(i: number) {
-    if (i >= 0 && i < this.layers.length) this.#note.state.current_layer = i;
+    if (i >= 0 && i < this.layers.length && isContentLayer(this.layers[i])) {
+      this.#note.state.current_layer = i;
+    }
   }
 
   get currentPage() {
@@ -356,8 +369,10 @@ class ContentManager {
 
   set currentPage(page: number) {
     if (page >= 0 && page < this.pages.length) {
-      if (page !== this.#note.state.current_page)
-        this.#note.state.current_layer = 0;
+      if (page !== this.#note.state.current_page) {
+        const first = firstContentLayerIndex(this.pages[page].layers);
+        this.#note.state.current_layer = first === -1 ? 0 : first;
+      }
       this.#note.state.current_page = page;
     }
   }

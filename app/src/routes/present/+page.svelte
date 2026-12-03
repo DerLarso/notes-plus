@@ -4,7 +4,8 @@
   import { onMount } from "svelte";
   import { endlessBounds, isEndless, pageRect } from "#lib/editor/pageFormats.ts";
   import { pageDateLabel } from "#lib/editor/pageDate.ts";
-  import { drawBlocks, drawPaper } from "#lib/editor/render/draw.ts";
+  import { hasPatternLayer, hasPdfLayer, isPatternLayer, isPdfLayer } from "#lib/editor/layers.ts";
+  import { drawBlocks, drawPaperBase, drawPaperPattern, drawPaperPdf } from "#lib/editor/render/draw.ts";
   import { adaptInk } from "#lib/editor/inkColor.ts";
   import { loadImage } from "#lib/editor/render/images.ts";
   import { sessionAssets, type Assets } from "#lib/editor/assets.ts";
@@ -94,7 +95,10 @@
       ? boundsFromRect(0, 0, page.width, Math.max(visible.max.y, endlessBounds(page, 24).max.y))
       : pageRect(page);
     const dateLabel = pageDates ? pageDateLabel(page) : undefined;
-    drawPaper(ctx, page, sheet ?? visible, assets, k, dateLabel);
+    const paperArea = sheet ?? visible;
+    drawPaperBase(ctx, page, paperArea, dateLabel);
+    if (!hasPdfLayer(page.layers)) drawPaperPdf(ctx, page, assets);
+    if (!hasPatternLayer(page.layers)) drawPaperPattern(ctx, page, paperArea, k);
 
     ctx.save();
     if (sheet) {
@@ -104,7 +108,12 @@
     }
     const paper = page.background_color;
     const adapt = (c: string) => adaptInk(c, paper);
-    for (const l of page.layers) if (l.visible) drawBlocks(ctx, l.blocks, assets, undefined, undefined, adapt);
+    for (const l of page.layers) {
+      if (!l.visible) continue;
+      if (isPdfLayer(l)) drawPaperPdf(ctx, page, assets);
+      else if (isPatternLayer(l)) drawPaperPattern(ctx, page, paperArea, k);
+      else drawBlocks(ctx, l.blocks, assets, undefined, undefined, adapt);
+    }
 
     if (ink) {
       ctx.globalAlpha = ink.opacity;

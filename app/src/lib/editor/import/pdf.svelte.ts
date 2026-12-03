@@ -9,6 +9,7 @@ import { popupManager } from "#lib/state/popupManager.svelte.ts";
 import { tabManager } from "#lib/state/tabManager.svelte.ts";
 import type { Block, Page } from "#lib/tauri/bindings.ts";
 import { newId } from "../blocks";
+import { makeContentLayer, makePatternLayer, makePdfLayer } from "../layers";
 import { pageRect } from "../pageFormats";
 import { detectScan, PT_TO_UNITS, sizeFactor, type PdfSizing } from "./pdfScale";
 
@@ -193,9 +194,10 @@ export async function importPdfPages(
       background_color: "#ffffff",
       background_asset: r.asset,
       background_text: r.text || null,
+      background_crop: null,
       regions: [],
       created_at: Date.now(),
-      layers: [{ id: crypto.randomUUID(), name: "Layer 1", blocks: [], visible: true, locked: false }],
+      layers: [makePdfLayer(), makePatternLayer(), makeContentLayer("Layer 1")],
     }));
     const at = dest.at === "after" ? contentManager.currentPage + 1 : contentManager.pages.length;
     contentManager.insertPages(newPages, at, label);

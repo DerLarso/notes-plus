@@ -19,8 +19,9 @@
       page.pattern_color,
       page.background_color,
       page.background_asset,
+      page.background_crop,
       settingsStore.store.page_dates && page.created_at,
-      ...page.layers.flatMap((l) => [l.blocks, l.visible]),
+      ...page.layers.flatMap((l) => [l.id, l.blocks, l.visible]),
     ];
   }
 

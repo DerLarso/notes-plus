@@ -2,6 +2,7 @@ import type { Block, Page } from "#lib/tauri/bindings.ts";
 import { boundsFromRect, type ContentBounds } from "#lib/util/canvasBounds.ts";
 import { assertNever } from "../blocks";
 import { uncroppedRect } from "../crop";
+import { hasPatternLayer, hasPdfLayer, isPatternLayer, isPdfLayer } from "../layers";
 import { PAGE_DATE } from "../pageDate";
 import { endlessMinHeight, isEndless, pageRect } from "../pageFormats";
 import { dotCopies, lineCopies, paperGuides, paperLabels, paperTile } from "../paper";
@@ -99,20 +100,32 @@ function intersect(a: ContentBounds, b: ContentBounds): ContentBounds | null {
   return x1 > x0 && y1 > y0 ? boundsFromRect(x0, y0, x1 - x0, y1 - y0) : null;
 }
 
-function paperSvg(page: Page, area: ContentBounds, assets: Assets, dateLabel?: string): string {
+function paperBaseSvg(page: Page, area: ContentBounds, dateLabel?: string): string {
   const parts = [
     `<rect x="${n(area.min.x)}" y="${n(area.min.y)}" width="${n(area.width)}" height="${n(area.height)}" fill="${esc(page.background_color)}"/>`,
   ];
-
-  const bg = page.background_asset && assets(page.background_asset);
-  if (bg && page.width > 0 && page.height > 0)
-    parts.push(`<image href="${esc(bg)}" x="0" y="0" width="${page.width}" height="${page.height}" preserveAspectRatio="none"/>`);
-
   if (dateLabel && page.width > 0)
     parts.push(
       `<text x="${n(page.width - PAGE_DATE.right)}" y="${n(PAGE_DATE.top)}" text-anchor="end" font-size="${PAGE_DATE.size}" font-family="sans-serif" fill="${esc(PAGE_DATE.color)}">${esc(dateLabel)}</text>`,
     );
+  return parts.join("");
+}
 
+function paperPdfSvg(page: Page, assets: Assets): string {
+  const bg = page.background_asset && assets(page.background_asset);
+  if (!(bg && page.width > 0 && page.height > 0)) return "";
+  if (!page.background_crop) {
+    return `<image href="${esc(bg)}" x="0" y="0" width="${page.width}" height="${page.height}" preserveAspectRatio="none"/>`;
+  }
+  const full = uncroppedRect({ x: 0, y: 0, width: page.width, height: page.height }, page.background_crop);
+  return (
+    `<defs><clipPath id="pdf-crop"><rect x="0" y="0" width="${n(page.width)}" height="${n(page.height)}"/></clipPath></defs>` +
+    `<image href="${esc(bg)}" x="${n(full.x)}" y="${n(full.y)}" width="${n(full.width)}" height="${n(full.height)}" preserveAspectRatio="none" clip-path="url(#pdf-crop)"/>`
+  );
+}
+
+function paperPatternSvg(page: Page, area: ContentBounds): string {
+  const parts: string[] = [];
   const c = esc(page.pattern_color);
   const t = paperTile(page.pattern, page.pattern_scale);
   if (t) {
@@ -156,11 +169,24 @@ export function areaToSvg(
     ? `<defs><clipPath id="sheet"><rect x="0" y="0" width="${sheet.width}" height="${sheet.height}"/></clipPath></defs>`
     : "";
 
-  const blocks = page.layers
+  const base =
+    paper && paperArea
+      ? paperBaseSvg(page, paperArea, dateLabel) +
+        (!hasPdfLayer(page.layers) ? paperPdfSvg(page, assets) : "") +
+        (!hasPatternLayer(page.layers) ? paperPatternSvg(page, paperArea) : "")
+      : "";
+
+  const ink = (c: string) => adaptInk(c, page.background_color);
+  const layers = page.layers
     .filter((l) => l.visible)
-    .flatMap((l) => l.blocks)
-    .filter((b) => !only || only.has(b.id))
-    .map((b) => blockSvg(b, assets, (c) => adaptInk(c, page.background_color)))
+    .map((l) => {
+      if (isPdfLayer(l)) return paper && paperArea ? paperPdfSvg(page, assets) : "";
+      if (isPatternLayer(l)) return paper && paperArea ? paperPatternSvg(page, paperArea) : "";
+      return l.blocks
+        .filter((b) => !only || only.has(b.id))
+        .map((b) => blockSvg(b, assets, ink))
+        .join("");
+    })
     .join("");
 
   const outW = size?.width ?? area.width;
@@ -169,8 +195,8 @@ export function areaToSvg(
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" width="${n(outW)}" height="${n(outH)}" ` +
     `viewBox="${n(area.min.x)} ${n(area.min.y)} ${n(area.width)} ${n(area.height)}">` +
-    (paper && paperArea ? paperSvg(page, paperArea, assets, dateLabel) : "") +
+    base +
     clip +
-    `<g${sheet ? ' clip-path="url(#sheet)"' : ""}>${blocks}</g></svg>`
+    `<g${sheet ? ' clip-path="url(#sheet)"' : ""}>${layers}</g></svg>`
   );
 }

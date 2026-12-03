@@ -121,31 +121,15 @@ export function drawBlocks(
   }
 }
 
-/**
- * Fills the paper colour, background image and ruling inside `area`, and
- * the page's date in its top margin if `dateLabel` is given (see pageDate.ts).
- */
-export function drawPaper(
+/** Fills the solid paper colour and optional page date inside `area`. */
+export function drawPaperBase(
   ctx: CanvasRenderingContext2D,
   page: Page,
   area: ContentBounds,
-  assets: Assets,
-  zoom = 1,
   dateLabel?: string,
-  /** Show a PDF background inverted, as "Dark pages" does on screen. */
-  invertBackground = false,
 ) {
   ctx.fillStyle = page.background_color;
   ctx.fillRect(area.min.x, area.min.y, area.width, area.height);
-
-  if (page.background_asset && page.width > 0 && page.height > 0) {
-    const img = getImage(assets(page.background_asset));
-    if (img) {
-      if (invertBackground) ctx.filter = "invert(0.86) hue-rotate(180deg)";
-      ctx.drawImage(img, 0, 0, page.width, page.height);
-      ctx.filter = "none";
-    }
-  }
 
   if (dateLabel && page.width > 0) {
     ctx.save();
@@ -155,7 +139,47 @@ export function drawPaper(
     ctx.fillText(dateLabel, page.width - PAGE_DATE.right, PAGE_DATE.top);
     ctx.restore();
   }
+}
 
+/** Draws the page's imported PDF background, respecting `background_crop`. */
+export function drawPaperPdf(
+  ctx: CanvasRenderingContext2D,
+  page: Page,
+  assets: Assets,
+  invertBackground = false,
+) {
+  if (!(page.background_asset && page.width > 0 && page.height > 0)) return;
+  const img = getImage(assets(page.background_asset));
+  if (!img) return;
+  if (invertBackground) ctx.filter = "invert(0.86) hue-rotate(180deg)";
+  if (page.background_crop) {
+    const c = page.background_crop;
+    const nw = img.naturalWidth || img.width;
+    const nh = img.naturalHeight || img.height;
+    ctx.drawImage(
+      img,
+      c.x * nw,
+      c.y * nh,
+      c.width * nw,
+      c.height * nh,
+      0,
+      0,
+      page.width,
+      page.height,
+    );
+  } else {
+    ctx.drawImage(img, 0, 0, page.width, page.height);
+  }
+  ctx.filter = "none";
+}
+
+/** Draws the page's ruling pattern, guides and template labels inside `area`. */
+export function drawPaperPattern(
+  ctx: CanvasRenderingContext2D,
+  page: Page,
+  area: ContentBounds,
+  zoom = 1,
+) {
   const tile = paperTile(page.pattern, page.pattern_scale);
   const guides = paperGuides(page, area.max.y);
   const labels = paperLabels(page);
@@ -219,4 +243,23 @@ export function drawPaper(
     ctx.fillText(l.text, l.x, l.y);
   }
   ctx.restore();
+}
+
+/**
+ * Fills the paper colour, background image and ruling inside `area`, and
+ * the page's date in its top margin if `dateLabel` is given (see pageDate.ts).
+ */
+export function drawPaper(
+  ctx: CanvasRenderingContext2D,
+  page: Page,
+  area: ContentBounds,
+  assets: Assets,
+  zoom = 1,
+  dateLabel?: string,
+  /** Show a PDF background inverted, as "Dark pages" does on screen. */
+  invertBackground = false,
+) {
+  drawPaperBase(ctx, page, area, dateLabel);
+  drawPaperPdf(ctx, page, assets, invertBackground);
+  drawPaperPattern(ctx, page, area, zoom);
 }

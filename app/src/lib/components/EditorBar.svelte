@@ -14,6 +14,7 @@
     IconEye,
     IconEyeOff,
     IconFileTypePdf,
+    IconGridDots,
     IconLayoutGrid,
     IconLock,
     IconLockOpen,
@@ -26,6 +27,7 @@
     IconPhoto,
   } from "@tabler/icons-svelte";
   import { contextMenu, type MenuItem } from "#lib/state/contextMenu.svelte.ts";
+  import { isContentLayer, isPatternLayer, isPdfLayer } from "#lib/editor/layers.ts";
   import type { Layer } from "#lib/tauri/bindings.ts";
   import { settingsStore, updateSettings } from "#lib/state/settingsStore.svelte.ts";
   import { pageDateLabel } from "#lib/editor/pageDate.ts";
@@ -67,7 +69,10 @@
     if (name && name !== layer.name) contentManager.setLayerProps(i, { name });
   }
 
+  const contentLayerCount = $derived(contentManager.layers.filter(isContentLayer).length);
+
   function layerMenu(layer: Layer, i: number): MenuItem[] {
+    const content = isContentLayer(layer);
     return [
       { label: "Rename…", icon: IconCursorText, onSelect: () => startRename(layer.id) },
       {
@@ -75,11 +80,15 @@
         icon: layer.visible ? IconEyeOff : IconEye,
         onSelect: () => contentManager.setLayerProps(i, { visible: !layer.visible }),
       },
-      {
-        label: layer.locked ? "Unlock layer" : "Lock layer",
-        icon: layer.locked ? IconLockOpen : IconLock,
-        onSelect: () => contentManager.setLayerProps(i, { locked: !layer.locked }),
-      },
+      ...(content
+        ? [
+            {
+              label: layer.locked ? "Unlock layer" : "Lock layer",
+              icon: layer.locked ? IconLockOpen : IconLock,
+              onSelect: () => contentManager.setLayerProps(i, { locked: !layer.locked }),
+            },
+          ]
+        : []),
       {
         label: "Move up",
         icon: IconArrowUp,
@@ -92,14 +101,18 @@
         disabled: i === 0,
         onSelect: () => contentManager.moveLayer(i, i - 1),
       },
-      {
-        label: "Delete layer",
-        icon: IconTrash,
-        destructive: true,
-        separator: true,
-        disabled: contentManager.layers.length <= 1,
-        onSelect: () => contentManager.deleteLayer(i),
-      },
+      ...(content
+        ? [
+            {
+              label: "Delete layer",
+              icon: IconTrash,
+              destructive: true,
+              separator: true,
+              disabled: contentLayerCount <= 1,
+              onSelect: () => contentManager.deleteLayer(i),
+            },
+          ]
+        : []),
     ];
   }
 
@@ -297,11 +310,14 @@
       </div>
     {:else}
       <p class="text-sm text-content-3 px-1 pb-2">
-        New ink goes to the highlighted layer. The top of the list is drawn on top.
+        New ink goes to the highlighted layer. Move Background or PDF layers up or down to change what sits on top.
       </p>
       <ol class="flex flex-col-reverse gap-2">
         {#each contentManager.layers as layer, i (layer.id)}
-          {@const active = contentManager.activeLayer === i}
+          {@const content = isContentLayer(layer)}
+          {@const pattern = isPatternLayer(layer)}
+          {@const pdf = isPdfLayer(layer)}
+          {@const active = content && contentManager.activeLayer === i}
           <li
             class={[
               "rounded-xl border-2 flex flex-row items-center gap-0.5 p-1 transition-all",
@@ -350,18 +366,33 @@
               >
                 {#if layer.visible}<IconEye size={18} />{:else}<IconEyeOff size={18} />{/if}
               </button>
+              {#if content}
+                <button
+                  class={layerBtn}
+                  onclick={() => contentManager.setLayerProps(i, { locked: !layer.locked })}
+                  aria-label={layer.locked ? `Unlock ${layer.name}` : `Lock ${layer.name}`}
+                  aria-pressed={layer.locked}
+                  title={layer.locked ? "Unlock" : "Lock"}
+                >
+                  {#if layer.locked}<IconLock size={18} />{:else}<IconLockOpen size={18} />{/if}
+                </button>
+              {:else}
+                <span
+                  class="w-8 h-9 shrink-0 grid place-items-center text-content-3"
+                  title={pattern ? "Page pattern layer" : "Imported PDF layer"}
+                  aria-hidden="true"
+                >
+                  {#if pdf}<IconFileTypePdf size={18} />{:else}<IconGridDots size={18} />{/if}
+                </span>
+              {/if}
               <button
-                class={layerBtn}
-                onclick={() => contentManager.setLayerProps(i, { locked: !layer.locked })}
-                aria-label={layer.locked ? `Unlock ${layer.name}` : `Lock ${layer.name}`}
-                aria-pressed={layer.locked}
-                title={layer.locked ? "Unlock" : "Lock"}
-              >
-                {#if layer.locked}<IconLock size={18} />{:else}<IconLockOpen size={18} />{/if}
-              </button>
-              <button
-                class="flex-1 min-w-0 h-9 px-1.5 text-left truncate rounded-lg text-sm font-medium"
-                onclick={() => (contentManager.activeLayer = i)}
+                class={[
+                  "flex-1 min-w-0 h-9 px-1.5 text-left truncate rounded-lg text-sm font-medium",
+                  !content && "text-content-2",
+                ]}
+                onclick={() => {
+                  if (content) contentManager.activeLayer = i;
+                }}
                 ondblclick={() => startRename(layer.id)}
                 aria-current={active}
                 title="{layer.name} (double-click to rename)"
@@ -396,15 +427,19 @@
                   <IconChevronDown size={15} />
                 </button>
               </div>
-              <button
-                class={layerBtn}
-                disabled={contentManager.layers.length <= 1}
-                onclick={() => contentManager.deleteLayer(i)}
-                aria-label="Delete {layer.name}"
-                title="Delete layer"
-              >
-                <IconTrash size={17} />
-              </button>
+              {#if content}
+                <button
+                  class={layerBtn}
+                  disabled={contentLayerCount <= 1}
+                  onclick={() => contentManager.deleteLayer(i)}
+                  aria-label="Delete {layer.name}"
+                  title="Delete layer"
+                >
+                  <IconTrash size={17} />
+                </button>
+              {:else}
+                <span class="w-8 h-9 shrink-0" aria-hidden="true"></span>
+              {/if}
             {/if}
           </li>
         {/each}

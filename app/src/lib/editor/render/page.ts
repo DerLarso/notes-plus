@@ -2,7 +2,8 @@ import { encodeCanvas } from "#lib/util/encode.ts";
 import type { NoteData, Page } from "#lib/tauri/bindings.ts";
 import { boundsFromRect, padBounds, type ContentBounds } from "#lib/util/canvasBounds.ts";
 import { contentBounds, endlessBounds, endlessMinHeight, isEndless, pageRect } from "../pageFormats";
-import { drawBlocks, drawPaper, type Assets } from "./draw";
+import { hasPatternLayer, hasPdfLayer, isPatternLayer, isPdfLayer } from "../layers";
+import { drawBlocks, drawPaperBase, drawPaperPattern, drawPaperPdf, type Assets } from "./draw";
 import { adaptInk } from "../inkColor";
 import { loadImage } from "./images";
 import { pageDateLabel } from "../pageDate";
@@ -90,7 +91,12 @@ export async function renderArea(
     : pageRect(page);
   const paperArea = sheet ? intersect(area, sheet) : area;
   const date = settingsStore.store.page_dates ? pageDateLabel(page) : undefined;
-  if (paper && paperArea) drawPaper(ctx, page, paperArea, assets, Math.min(kx, ky), date, invertBackground);
+  const zoom = Math.min(kx, ky);
+  if (paper && paperArea) {
+    drawPaperBase(ctx, page, paperArea, date);
+    if (!hasPdfLayer(page.layers)) drawPaperPdf(ctx, page, assets, invertBackground);
+    if (!hasPatternLayer(page.layers)) drawPaperPattern(ctx, page, paperArea, zoom);
+  }
 
   if (sheet) {
     ctx.beginPath();
@@ -101,6 +107,14 @@ export async function renderArea(
   const ink = (c: string) => adaptInk(c, page.background_color);
   for (const l of page.layers) {
     if (!l.visible) continue;
+    if (isPdfLayer(l)) {
+      if (paper && paperArea) drawPaperPdf(ctx, page, assets, invertBackground);
+      continue;
+    }
+    if (isPatternLayer(l)) {
+      if (paper && paperArea) drawPaperPattern(ctx, page, paperArea, zoom);
+      continue;
+    }
     drawBlocks(ctx, only ? l.blocks.filter((b) => only.has(b.id)) : l.blocks, assets, undefined, undefined, ink);
   }
 
