@@ -692,9 +692,13 @@ Features the big apps charge for.
   their annotations as editable ink where the PDF has them as vector paths),
   and OneNote through the Microsoft Graph export. Native `.goodnotes` and
   `.one` files are undocumented; only attempt them after checking what open
-  tools already parse. Format importers (`.xopp`, Markdown, `.goodnotes`,
-  etc.) are natural candidates for file-handler plugins once the plugin system
-  below is in place.
+  tools already parse. Format importers (`.xopp`, Markdown, ...) are
+  file-handler plugins (Step 3 below). `.goodnotes` import is the first
+  (`plugins/goodnotes/`, from a reverse-engineered format description):
+  ink with pressure, highlighters, shapes, connectors, sticky notes, text,
+  images, older RTF text boxes, and the paper or imported PDF page. Still
+  open: stroke width calibration against GoodNotes, rotated shapes,
+  arrowheads, and export back to `.goodnotes`.
 - **Mobile builds**: see the platform track (Android tablets, then phones).
   iOS/iPadOS is not planned.
 

@@ -679,6 +679,30 @@ are not notes, images or PDFs on as `application/octet-stream`
 extension. "Import…" (sidebar, Quick Open) shows only while an importer
 is registered.
 
+Plugins built in this repo live in `plugins/<id>/` (TypeScript, `bun run
+build` bundles `dist/main.js` + `manifest.json`, `bun test` runs their
+tests); copy `dist/` into the plugins folder as `<id>/` to install.
+`plugins/goodnotes/` imports `.goodnotes` notebooks.
+
+**Trust model (decided Dec 2026): full access, explicit consent.** An
+enabled plugin runs in the webview with everything the app can do. So:
+nothing is enabled by default, and a plugin can never enable itself or
+another plugin. Only `enable_plugin` enables, and only after the user
+says yes in the `plugin-consent` window (`routes/plugin-consent`), which
+Rust opens. That window never loads plugins (the root layout skips the
+app shell for it, as for `audience`), and `answer_plugin_consent` /
+`plugin_consent_request` ignore every other window label, which webview
+code cannot fake. The editor windows may not create, script or navigate
+windows (`core:default` has no such permission; never add one); closing
+the consent window counts as no. An in-app overlay would not do: a
+plugin could click it. Consent lives in `<data>/plugin-consent.json`,
+written only by Rust; the webview has no store or fs permission, so
+nothing in it can write that file (never add `store:` or `fs:`
+permissions to the `default` capability). Consent records a hash of the
+manifest and main file, so changed code is off until confirmed again
+(`PluginInfo.fingerprint`; a window reloads a plugin whose hash changed).
+Disabling needs no confirmation.
+
 ## Notifications
 
 Toasts (`popupManager.add`) are also kept in a history of the last 50
