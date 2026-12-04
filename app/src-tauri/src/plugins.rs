@@ -443,8 +443,9 @@ pub(crate) fn install_plugin_archive_into(
     let mut zip = ZipArchive::new(file)
         .map_err(|e| format!("Not a valid .rnpp zip archive: {e}"))?;
 
-    // Find manifest.json at root or one folder deep.
-    let mut manifest_entry: Option<(String, String)> = None; // (entry_name, prefix)
+    // Find manifest.json at root or one folder deep (store index so Windows
+    // backslash entry names like `goodnotes\manifest.json` work too).
+    let mut manifest_entry: Option<(usize, String)> = None; // (index, prefix)
     for i in 0..zip.len() {
         let entry = zip.by_index(i).map_err(|e| format!("Archive error: {e}"))?;
         if entry.is_dir() {
@@ -455,7 +456,7 @@ pub(crate) fn install_plugin_archive_into(
             .map_err(|e| format!("Archive entry name error: {e}"))?
             .replace('\\', "/");
         if name == "manifest.json" {
-            manifest_entry = Some((name, String::new()));
+            manifest_entry = Some((i, String::new()));
             break;
         }
         if let Some((top, rest)) = name.split_once('/')
@@ -463,14 +464,14 @@ pub(crate) fn install_plugin_archive_into(
             && !top.is_empty()
             && !top.contains("..")
         {
-            manifest_entry = Some((name.clone(), format!("{top}/")));
+            manifest_entry = Some((i, format!("{top}/")));
         }
     }
-    let (manifest_name, prefix) = manifest_entry
+    let (manifest_idx, prefix) = manifest_entry
         .ok_or_else(|| "Archive contains no manifest.json.".to_string())?;
 
     let mut manifest_bytes = Vec::new();
-    zip.by_name(&manifest_name)
+    zip.by_index(manifest_idx)
         .map_err(|e| format!("Could not read manifest.json: {e}"))?
         .read_to_end(&mut manifest_bytes)
         .map_err(|e| format!("Could not read manifest.json: {e}"))?;
@@ -799,6 +800,21 @@ mod tests {
         // The old version's backup and the staging folder are gone.
         let left: Vec<_> = fs::read_dir(&plugins).unwrap().flatten().map(|e| e.file_name()).collect();
         assert_eq!(left, vec![std::ffi::OsString::from("demo")]);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn installs_windows_backslash_rnpp_archive() {
+        let root = temp();
+        let plugins = root.join("plugins");
+        let manifest = r#"{"id":"winplug","name":"WinPlug","version":"1.0.0","apiVersion":1}"#;
+        let rnpp = make_rnpp(
+            &root,
+            &[("winplug\\manifest.json", manifest), ("winplug\\main.js", "export default () => {}")],
+        );
+        let info = install_plugin_archive_into(&plugins, &rnpp, &BTreeMap::new()).unwrap();
+        assert_eq!(info.id, "winplug");
+        assert!(plugins.join("winplug").join("main.js").is_file());
         fs::remove_dir_all(root).unwrap();
     }
 
