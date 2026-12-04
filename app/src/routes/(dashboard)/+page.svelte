@@ -94,7 +94,7 @@
   {:else if updater.status === "available" && updater.update}
     <button
       class="flex flex-row gap-3 items-center p-3 rounded-xl border-2 border-primary/50 bg-primary/10 text-left hover:bg-primary/20 active:scale-[0.99] transition-all"
-      onclick={() => goto(resolve("/(dashboard)/settings/about"))}
+      onclick={() => goto(`${resolve("/(dashboard)/settings")}#about`)}
     >
       <IconRefresh class="text-primary shrink-0" />
       <span class="flex-1">

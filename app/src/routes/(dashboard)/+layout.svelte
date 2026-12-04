@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { afterNavigate } from "$app/navigation";
   import { settingsStore, updateSettings } from "#lib/state/settingsStore.svelte.ts";
   import { loadNotebooks } from "#lib/state/fsStore.svelte.ts";
   import { sidebarItems, type SidebarItem } from "#lib/slots/slots.svelte.ts";
@@ -7,6 +8,15 @@
   import logo from "#lib/components/notes_static.svg?raw";
 
   let { children } = $props();
+  let scroller = $state<HTMLDivElement>();
+
+  // Dashboard pages share this inner scroll container, so reset scroll when switching routes.
+  afterNavigate(({ from, to }) => {
+    if (!scroller) return;
+    if (from?.url.pathname === to?.url.pathname) return;
+    if (to?.url.hash) return;
+    scroller.scrollTop = 0;
+  });
 
   // Index once for every dashboard page, so the Problems badge shows anywhere.
   onMount(() => {
@@ -87,7 +97,7 @@
       </button>
     </div>
   </div>
-  <div class="flex-1 p-4 overflow-y-auto h-full">
+  <div bind:this={scroller} class="flex-1 p-4 overflow-y-auto h-full">
     {@render children()}
   </div>
 </div>

@@ -1,5 +1,6 @@
 import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
+import { page } from "$app/state";
 import {
   IconAppWindow,
   IconBell,
@@ -31,7 +32,7 @@ import { cropDialog } from "#lib/editor/state/cropDialog.svelte.ts";
 import { lassoManager } from "#lib/editor/state/lassoManager.svelte.ts";
 import { rulerManager } from "#lib/editor/state/rulerManager.svelte.ts";
 import type { Tool } from "#lib/editor/tools/registry.ts";
-import { SETTINGS_CATEGORIES } from "#lib/library/settingsCategories.ts";
+import { SETTINGS_CATEGORIES, SETTINGS_JUMP_EVENT } from "#lib/library/settingsCategories.ts";
 import { palette } from "#lib/palette/palette.svelte.ts";
 import { presenter } from "#lib/present/presenter.svelte.ts";
 import { blockClipboard } from "#lib/state/blockClipboard.svelte.ts";
@@ -329,10 +330,16 @@ export function registerBuiltinCommands(opts: { quit: () => Promise<void> }): ()
     },
     ...SETTINGS_CATEGORIES.map(
       (s): CommandDef => ({
-        id: `app.settings.${s.route}`,
+        id: `app.settings.${s.id}`,
         label: `Settings: ${s.label}`,
         icon: s.icon,
-        run: () => goto(resolve(s.route)),
+        run: () => {
+          if (page.route.id === "/(dashboard)/settings" && page.url.hash === `#${s.id}`) {
+            window.dispatchEvent(new CustomEvent(SETTINGS_JUMP_EVENT, { detail: s.id }));
+            return;
+          }
+          return goto(`${resolve("/(dashboard)/settings")}#${s.id}`);
+        },
       }),
     ),
     {

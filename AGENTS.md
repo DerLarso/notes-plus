@@ -714,6 +714,17 @@ manifest and main file, so changed code is off until confirmed again
 (`PluginInfo.fingerprint`; a window reloads a plugin whose hash changed).
 Disabling needs no confirmation.
 
+## Settings page
+
+Settings are one scrolling page (`routes/(dashboard)/settings/+page.svelte`),
+not a route per category. `SETTINGS_CATEGORIES`
+(`library/settingsCategories.ts`) lists the sections in order; each `id` is
+the section's anchor (`/settings#pen`), which the sidebar and QuickOpen jump
+to (`SETTINGS_JUMP_EVENT` when the hash is already set). The larger sections
+are components in `lib/components/settings/`. A search box filters the
+settings and dims sections without a match (`library/settingsSearch.ts`,
+tested), and the sidebar follows the scroll (`pickActiveCategory`).
+
 ## Notifications
 
 Toasts (`popupManager.add`) are also kept in a history of the last 50
