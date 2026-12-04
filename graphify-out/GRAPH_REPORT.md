@@ -1,435 +1,571 @@
-# Graph Report - notes-plus  (2026-11-30)
+# Graph Report - notes-plus  (2026-12-04)
 
 ## Corpus Check
-- 257 files · ~129,890 words
+- 282 files · ~195,289 words
 - Verdict: corpus is large enough that graph structure adds value.
-- Unclassified: 11 file(s) not represented in the graph (top: (none) 4, .toml 2, .xml 2)
 
 ## Summary
-- 2472 nodes · 6064 edges · 105 communities (93 shown, 12 thin omitted)
-- Extraction: 96% EXTRACTED · 4% INFERRED · 0% AMBIGUOUS · INFERRED: 215 edges (avg confidence: 0.88)
+- 3483 nodes · 8701 edges · 151 communities (131 shown, 20 thin omitted)
+- Extraction: 97% EXTRACTED · 3% INFERRED · 0% AMBIGUOUS · INFERRED: 292 edges (avg confidence: 0.87)
 - Token cost: 0 input · 0 output
 
-## Graph Freshness
-- Built from commit: `25e015d1`
-- Run `git rev-parse HEAD` and compare to check if the graph is stale.
-- Run `graphify update .` after code changes (no API cost).
-
 ## Community Hubs (Navigation)
-- Rust Note Data Structs
-- PageOverview.svelte
-- present/+page.svelte
-- canvasManager.svelte.ts
-- Tauri Notes Commands and Errors
-- SVG Paper and Background Rendering
-- image.ts
-- Export Page UI and Modes
+- Canvas State & Tools
+- Plugin API & Registries
+- Lasso Selection & Cropping
+- Library Browser & Drag-Drop
+- Page Overview & Sections
+- Block Geometry & Tests
+- Rust Plugin Host
+- Presenter & SVG/Page Rendering
+- Page Formats & Bounds
+- Ruler Tool & State
+- Vector PDF & Paper Patterns
+- Tauri Note Commands
+- Core Content Data Model
 - Lasso Context Menu
-- Editor Toolbar and Presets
-- #lib
-- display_error.rs
-- Page Settings and Modal Overlays
-- Project Docs and Architecture
-- QuickOpen.svelte
-- browser.ts
-- GitHub Release Workflow
-- Block Drawing and Text Overlay
-- FillPicker.svelte
-- Point2D
-- registry.ts
-- PageThumbnail.svelte
-- app_src_lib_tauri_bindings
-- Full-Text Search Index (Rust)
-- Library Directory Indexing (Rust)
-- PDF Import Dialog and Ranges
-- CanvasManager Viewport and Painting
-- Color Picker and Conversion
-- Stroke Shape Recognition
-- RnpfError
-- Backend Settings Commands (Rust)
-- GitHub CI Workflow
-- ContentManager Note Accessors
-- Backend Asset Sessions (Rust)
-- Tauri App Builder and Lifecycle
-- ViewControls.svelte
-- Ruler Geometry and Snapping
-- Pointer and Touch Input Controller
-- jot_down.rs
-- contextMenu
-- LassoManager Selection Operations
-- Library File Commands (Rust)
-- Tauri Application Configuration
-- Library Folder Navigation
-- Editor Workspace Persistence
-- export.rs
-- Recent and Pinned Library State
-- Frontend Runtime Dependencies
-- Notebook Action Dialogs
-- Export Region Layout
-- Continuous Scroll Column Layout
-- Undo/Redo History Manager
-- Native Drag-and-Drop Events (Rust)
-- Notebook Settings and Tagging
-- Brand Identity and Desktop Icons
-- Dark-Paper Ink Color Adaptation
-- actions.svelte.ts
-- Folder Picker Component
-- iOS AppIcon Asset Set
-- RNPF Archive Constants and Decoding
-- RNPF Format Migrations (v2-v7)
-- canvasBounds.ts
-- Frontend Dev Dependencies
-- textHandlers.ts
-- TabManager and Tab State
-- Android Adaptive Launcher Icons
-- AppShell.svelte
-- TextEditor State and Redraw Scheduler
-- Geometric Figures and Axes
-- FileBrowser.svelte
-- openPdf
-- Scroll Page Bitmap Cache
-- NoteCard.svelte
-- DatePicker.svelte
-- editor/svg.ts
-- AssetStore
-- Root Layout and Typography
-- Custom Slider Component
-- defaultsStore.svelte.ts
-- Vite and SvelteKit Build Config
-- Bindings Script and Runes Tests
-- Toolbar Settings Persistence
-- Package Scripts
-- Stylus Barrel Button Overrides
-- Pen Presets Management
-- Ruler Overlay Component
-- fsStore.svelte.ts
-- laserHandlers.ts
-- ContextMenu UI Component
-- Selection Z-Order Arrangement
-- listenAll
-- Library Draggable Directive
-- FromToBin
-- lassoHandlers.ts
+- Multi-Window Lifecycle
+- Page Dates & Rail
+- Canvas Painting & Scheduler
+- Version Pruning & Retention
+- Color Picker & Conversions
+- Editor Toolbar & Presets
+- Notebook Dialogs & Tags
+- PDF Import Dialog & Scaling
+- Tauri Base Configuration
+- App Shell & Settings Store
+- Tabs, Autosave & Linked Notes
+- Undo History & Layer Diff
+- Export Route & Region Editing
+- Rust Asset Session Store
+- Library Index & Error Types
+- RNPF Archive Reader/Writer
+- Rust Serialization & Metadata
+- Svelte Shell & Consent Views
+- Pointer & Touch Input Controller
+- Builtin Commands & Note Import
+- Legacy Alpha3 Format Converter
+- Note Cards & Context Menu
+- Layer Management Operations
+- CI Check Workflow
+- Architecture & Design Docs
+- Page Setup Dialog
+- Shape Recognition & Snapping
+- Popup Manager & History
+- Dashboard & Settings UI
+- Full-Text Note Search
+- Tab Bar & Editor Chrome
+- Workspace State & Lasso Filter
+- Tauri App Setup & Paths
+- Thumbnails & Asset URLs
+- Export Region Canvas & List
+- Editor Page & Laser Sync
+- Jot Down & Modal Overlays
+- Library Actions & Menus
+- OS Drag-Drop & Tauri Events
+- Block Clipboard & Image Paste
+- Tauri Data & Library Commands
+- Recent Files & Library State
+- RNPF Archive Tests & Assets
+- RNPF Schema Migrations
+- Export Runner & Job Planner
+- About Page & Release Notes
+- Ink Bitmap Cache
+- Dashboard & Library Stores
+- Shared Canvas Block Renderer
+- GoodNotes Format Specification
+- GoodNotes Binary & LZ4 Decoder
+- Drop Overlay & Present Protocol
+- Release & Bindings Scripts
+- Quick Open Command Palette
+- GoodNotes Block Converter
+- Linked Notes Sync Manager
+- GoodNotes Document & RTF Parser
+- File System Tree Navigator
+- Rust Settings Commands
+- Updater Publish Workflow
+- PDF Binary Writer
+- PDF.js Import Loader
+- Stroke Denoising & Freehand SVG
+- Dark Paper Ink Adaptation
+- Paper Component & Date Label
+- Scroll Mode Layout & Clamping
+- Folder Picker & Fuzzy Search
+- Embedded RNPF Export Utility
+- iOS App Icon Assets
+- GoodNotes Plugin Entrypoint
+- Version History UI & Restore
+- Copy Offset Deduplication
+- GoodNotes Protobuf Stroke Helpers
+- App Runtime Dependencies
+- Export Regions Layout Logic
+- Closed Shape Fills & Picker
+- Rust File Export Commands
+- App Dev Dependencies
+- Jot Page Picker Modal
+- Android Launcher Icon Assets
+- Desktop & Windows Store Icons
+- Scroll Page Image Cache
+- Zoom & Page View Controls
+- Geometric Figures Tool
+- Rust Presenter Commands
+- Rust Version History Commands
+- Frontend Fonts & Freehand Deps
+- Vite & SvelteKit Build Config
+- Page Clipboard & Asset Copying
+- Imported Note Page Builder
+- Plugin Media Store Importer
+- Jot Notes Frontend Store
+- CLI Argument & File URI Handler
+- Linux Packaging Configuration
+- Release Workflow Triggers & Jobs
+- Release Build Matrix Config
+- Pen Presets Logic & Tests
+- Presenter Window State
+- Rust PNG Clipboard Command
+- Rust Jot Down Commands
+- Release Workflow Build Steps
+- Frontend NPM Scripts
+- Hold-to-Reorder Gesture
+- Toolbar Preset Reordering
+- Library Draggable Action
+- Release Workflow Environment
+- Release Action Parameters
+- Block Z-Order Arrangement
+- Share Copy Stripping Logic
+- GoodNotes Plugin Manifest
+- Palette Fuzzy Ranking
 - TypeScript Configuration
-- Color Input and Swatch
-- Tauri Default Capabilities
-- fuzzy.ts
-- Tauri Windows Build Script
-- SvelteKit Static SSR Config
-- Cargo Crate Manifests
+- GoodNotes Package Scripts
+- Color Input & Swatch Controls
+- Default Tauri Capabilities
+- Plugin Consent Capabilities
+- Release Draft Job
+- UI Style & Testing Guidelines
+- App Auto-Updater Client
+- Rust Result Error Display
+- Release Notes Job
+- Settings Route Redirect
+- Release Updater Config
+- Windows Build Script
+- Brand SVG Icons
+- Root Layout SSR Config
+- Cargo Workspace Crates
+- SvelteKit Root HTML Shell
+- Linux NVIDIA Workaround Doc
+- Project Overview Doc
 
 ## God Nodes (most connected - your core abstractions)
-1. `CanvasManager` - 84 edges
-2. `ContentManager` - 81 edges
-3. `RnpfError` - 56 edges
-4. `LassoManager` - 48 edges
-5. `TabManager` - 38 edges
-6. `vitest` - 38 edges
-7. `contentManager` - 37 edges
-8. `@tabler/icons-svelte` - 36 edges
-9. `Point2D` - 30 edges
-10. `tabManager` - 27 edges
+1. `CanvasManager` - 89 edges
+2. `ContentManager` - 85 edges
+3. `RnpfError` - 66 edges
+4. `LassoManager` - 58 edges
+5. `@tabler/icons-svelte` - 53 edges
+6. `vitest` - 49 edges
+7. `TabManager` - 46 edges
+8. `PopupManager` - 45 edges
+9. `contentManager` - 39 edges
+10. `settingsStore` - 35 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `valid_id()` --calls--> `is_valid_asset_id()`  [INFERRED]
-  app/src-tauri/src/assets.rs → common/src/io/archive.rs
 - `get_notebooks()` --calls--> `build_index()`  [INFERRED]
   app/src-tauri/src/commands/data.rs → common/src/io/index.rs
 - `rename_folder()` --calls--> `build_index()`  [INFERRED]
   app/src-tauri/src/commands/library.rs → common/src/io/index.rs
-- `get_recent_files()` --calls--> `build_index()`  [INFERRED]
-  app/src-tauri/src/commands/library_state.rs → common/src/io/index.rs
 - `entry()` --calls--> `index_file()`  [INFERRED]
   app/src-tauri/src/commands/library_state.rs → common/src/io/index.rs
+- `get_recent_files()` --calls--> `build_index()`  [INFERRED]
+  app/src-tauri/src/commands/library_state.rs → common/src/io/index.rs
+- `AppError` --references--> `RnpfError`  [EXTRACTED]
+  app/src-tauri/src/structs/error.rs → common/src/io/archive.rs
 
 ## Import Cycles
+- 1-file cycle: `common/src/structs/data/meta.rs -> common/src/structs/data/meta.rs`
 - 1-file cycle: `app/src-tauri/src/commands/data.rs -> app/src-tauri/src/commands/data.rs`
+- 1-file cycle: `app/src-tauri/src/util/paths.rs -> app/src-tauri/src/util/paths.rs`
 - 1-file cycle: `app/src-tauri/src/commands/library.rs -> app/src-tauri/src/commands/library.rs`
 - 1-file cycle: `app/src-tauri/src/commands/library_state.rs -> app/src-tauri/src/commands/library_state.rs`
-- 1-file cycle: `common/src/structs/data/meta.rs -> common/src/structs/data/meta.rs`
-- 2-file cycle: `common/src/io/archive.rs -> common/src/io/migrate.rs -> common/src/io/archive.rs`
-- 2-file cycle: `app/src-tauri/src/util/handle_drag_drop.rs -> app/src-tauri/src/util/mod.rs -> app/src-tauri/src/util/handle_drag_drop.rs`
-- 2-file cycle: `app/src-tauri/src/commands/export.rs -> app/src-tauri/src/commands/mod.rs -> app/src-tauri/src/commands/export.rs`
-- 2-file cycle: `common/src/structs/data/mod.rs -> common/src/structs/data/note.rs -> common/src/structs/data/mod.rs`
-- 2-file cycle: `app/src-tauri/src/structs/error.rs -> common/src/io/index.rs -> app/src-tauri/src/structs/error.rs`
 - 2-file cycle: `app/src-tauri/src/structs/error.rs -> app/src-tauri/src/util/handle_args.rs -> app/src-tauri/src/structs/error.rs`
 - 2-file cycle: `app/src-tauri/src/structs/error.rs -> common/src/io/archive.rs -> app/src-tauri/src/structs/error.rs`
-- 2-file cycle: `app/src-tauri/src/structs/error.rs -> app/src-tauri/src/util/display_error.rs -> app/src-tauri/src/structs/error.rs`
-- 2-file cycle: `app/src-tauri/src/events/mod.rs -> app/src-tauri/src/util/dialog.rs -> app/src-tauri/src/events/mod.rs`
+- 2-file cycle: `app/src-tauri/src/structs/error.rs -> common/src/io/index.rs -> app/src-tauri/src/structs/error.rs`
+- 2-file cycle: `app/src-tauri/src/util/handle_args.rs -> app/src-tauri/src/util/mod.rs -> app/src-tauri/src/util/handle_args.rs`
+- 2-file cycle: `common/src/io/archive.rs -> common/src/io/migrate.rs -> common/src/io/archive.rs`
 - 2-file cycle: `app/src/lib/state/contentManager.svelte.ts -> app/src/lib/state/tabManager.svelte.ts -> app/src/lib/state/contentManager.svelte.ts`
-- 3-file cycle: `common/src/io/archive.rs -> common/src/structs/data/meta.rs -> common/src/io/index.rs -> common/src/io/archive.rs`
-- 3-file cycle: `app/src-tauri/src/structs/error.rs -> common/src/io/index.rs -> common/src/io/archive.rs -> app/src-tauri/src/structs/error.rs`
-- 3-file cycle: `app/src-tauri/src/structs/error.rs -> app/src-tauri/src/util/display_error.rs -> common/src/io/index.rs -> app/src-tauri/src/structs/error.rs`
+- 2-file cycle: `app/src-tauri/src/util/handle_drag_drop.rs -> app/src-tauri/src/util/mod.rs -> app/src-tauri/src/util/handle_drag_drop.rs`
+- 2-file cycle: `app/src/lib/state/linkedNotes.svelte.ts -> app/src/lib/state/tabManager.svelte.ts -> app/src/lib/state/linkedNotes.svelte.ts`
+- 2-file cycle: `app/src-tauri/src/commands/export.rs -> app/src-tauri/src/commands/mod.rs -> app/src-tauri/src/commands/export.rs`
+- 2-file cycle: `app/src-tauri/src/commands/lifecycle.rs -> app/src-tauri/src/commands/mod.rs -> app/src-tauri/src/commands/lifecycle.rs`
+- 2-file cycle: `app/src-tauri/src/events/mod.rs -> app/src-tauri/src/util/dialog.rs -> app/src-tauri/src/events/mod.rs`
+- 2-file cycle: `app/src/lib/editor/handleSave.svelte.ts -> app/src/lib/state/linkedNotes.svelte.ts -> app/src/lib/editor/handleSave.svelte.ts`
 - 3-file cycle: `app/src-tauri/src/structs/error.rs -> app/src-tauri/src/util/display_error.rs -> app/src-tauri/src/util/handle_args.rs -> app/src-tauri/src/structs/error.rs`
 - 3-file cycle: `app/src-tauri/src/commands/notes.rs -> app/src-tauri/src/util/display_error.rs -> app/src-tauri/src/util/handle_args.rs -> app/src-tauri/src/commands/notes.rs`
-- 3-file cycle: `app/src-tauri/src/commands/notes.rs -> app/src-tauri/src/structs/error.rs -> app/src-tauri/src/util/handle_args.rs -> app/src-tauri/src/commands/notes.rs`
+- 3-file cycle: `app/src-tauri/src/util/display_error.rs -> app/src-tauri/src/util/handle_args.rs -> app/src-tauri/src/util/mod.rs -> app/src-tauri/src/util/display_error.rs`
 
 ## Hyperedges (group relationships)
-- **Cross-Platform Tauri Webview Strategy** — claude_tauri_over_gpui_decision, roadmap_cross_platform_strategy, roadmap_linux_parity_track, roadmap_android_tablet_track [EXTRACTED 1.00]
-- **Immutability-Driven Reactive Rendering & History Pipeline** — claude_immutability_rule, claude_frontend_state_singletons, claude_layered_canvas_rendering, roadmap_phase7_under_the_hood [EXTRACTED 1.00]
-- **Custom-Protocol Asset & Plugin Serving Architecture** — claude_asset_session_store, claude_rnpf_file_format, claude_presenter_mode, roadmap_plugin_system [INFERRED 0.85]
 - **Notes+ Android Adaptive Launcher Icon Set (mdpi to xxxhdpi)** — app_src_tauri_icons_android_mipmap_mdpi_ic_launcher_icon, app_src_tauri_icons_android_mipmap_mdpi_ic_launcher_foreground_icon, app_src_tauri_icons_android_mipmap_mdpi_ic_launcher_round_icon, app_src_tauri_icons_android_mipmap_hdpi_ic_launcher_icon, app_src_tauri_icons_android_mipmap_hdpi_ic_launcher_foreground_icon, app_src_tauri_icons_android_mipmap_hdpi_ic_launcher_round_icon, app_src_tauri_icons_android_mipmap_xhdpi_ic_launcher_icon, app_src_tauri_icons_android_mipmap_xhdpi_ic_launcher_foreground_icon, app_src_tauri_icons_android_mipmap_xhdpi_ic_launcher_round_icon, app_src_tauri_icons_android_mipmap_xxhdpi_ic_launcher_icon, app_src_tauri_icons_android_mipmap_xxhdpi_ic_launcher_foreground_icon, app_src_tauri_icons_android_mipmap_xxhdpi_ic_launcher_round_icon, app_src_tauri_icons_android_mipmap_xxxhdpi_ic_launcher_icon, app_src_tauri_icons_android_mipmap_xxxhdpi_ic_launcher_foreground_icon, app_src_tauri_icons_android_mipmap_xxxhdpi_ic_launcher_round_icon [INFERRED 0.95]
 - **Android Standard Launcher Icon Density Ladder (mdpi to xxxhdpi)** — app_src_tauri_icons_android_mipmap_mdpi_ic_launcher_icon, app_src_tauri_icons_android_mipmap_hdpi_ic_launcher_icon, app_src_tauri_icons_android_mipmap_xhdpi_ic_launcher_icon, app_src_tauri_icons_android_mipmap_xxhdpi_ic_launcher_icon, app_src_tauri_icons_android_mipmap_xxxhdpi_ic_launcher_icon [INFERRED 0.95]
 - **Android Adaptive Foreground Icon Density Ladder (mdpi to xxxhdpi)** — app_src_tauri_icons_android_mipmap_mdpi_ic_launcher_foreground_icon, app_src_tauri_icons_android_mipmap_hdpi_ic_launcher_foreground_icon, app_src_tauri_icons_android_mipmap_xhdpi_ic_launcher_foreground_icon, app_src_tauri_icons_android_mipmap_xxhdpi_ic_launcher_foreground_icon, app_src_tauri_icons_android_mipmap_xxxhdpi_ic_launcher_foreground_icon [INFERRED 0.95]
 - **Android Round Launcher Icon Density Ladder (mdpi to xxxhdpi)** — app_src_tauri_icons_android_mipmap_mdpi_ic_launcher_round_icon, app_src_tauri_icons_android_mipmap_hdpi_ic_launcher_round_icon, app_src_tauri_icons_android_mipmap_xhdpi_ic_launcher_round_icon, app_src_tauri_icons_android_mipmap_xxhdpi_ic_launcher_round_icon, app_src_tauri_icons_android_mipmap_xxxhdpi_ic_launcher_round_icon [INFERRED 0.95]
 - **Notes+ iOS AppIcon Multi-Resolution Asset Set** — app_src_tauri_icons_ios_appicon_20x20_1x_icon, app_src_tauri_icons_ios_appicon_20x20_2x_1_icon, app_src_tauri_icons_ios_appicon_20x20_2x_icon, app_src_tauri_icons_ios_appicon_20x20_3x_icon, app_src_tauri_icons_ios_appicon_29x29_1x_icon, app_src_tauri_icons_ios_appicon_29x29_2x_1_icon, app_src_tauri_icons_ios_appicon_29x29_2x_icon, app_src_tauri_icons_ios_appicon_29x29_3x_icon, app_src_tauri_icons_ios_appicon_40x40_1x_icon, app_src_tauri_icons_ios_appicon_40x40_2x_1_icon, app_src_tauri_icons_ios_appicon_40x40_2x_icon, app_src_tauri_icons_ios_appicon_40x40_3x_icon, app_src_tauri_icons_ios_appicon_512_2x_icon, app_src_tauri_icons_ios_appicon_60x60_2x_icon, app_src_tauri_icons_ios_appicon_60x60_3x_icon, app_src_tauri_icons_ios_appicon_76x76_1x_icon, app_src_tauri_icons_ios_appicon_76x76_2x_icon, app_src_tauri_icons_ios_appicon_83_5x83_5_2x_icon [INFERRED 0.95]
-- **Notes+ Cross-Platform Visual Brand Identity Assets** — app_static_favicon, app_src_lib_components_notes_static, app_src_tauri_icons_icon, app_static_favicon_notes_plus_brand_motif [INFERRED 0.95]
 - **Tauri Desktop Multi-Resolution Icon Set** — app_src_tauri_icons_icon, app_src_tauri_icons_32x32, app_src_tauri_icons_64x64, app_src_tauri_icons_128x128, app_src_tauri_icons_128x128_2x [INFERRED 0.95]
 - **Windows Store and AppX Tile Logo Set** — app_src_tauri_icons_icon, app_src_tauri_icons_storelogo, app_src_tauri_icons_square30x30logo, app_src_tauri_icons_square44x44logo, app_src_tauri_icons_square71x71logo, app_src_tauri_icons_square89x89logo, app_src_tauri_icons_square107x107logo, app_src_tauri_icons_square142x142logo, app_src_tauri_icons_square150x150logo, app_src_tauri_icons_square284x284logo, app_src_tauri_icons_square310x310logo [INFERRED 0.95]
+- **Project Documentation and AI Assistant Instruction Hierarchy** — claude_claude_md, agents_rednotes_plus, style_ui_style_guide, roadmap_project_roadmap [EXTRACTED 1.00]
+- **Core Note Storage, State, and Rendering Architecture** — agents_data_model, agents_rnpf_format, agents_asset_store, agents_frontend_state, agents_rendering_pipeline [EXTRACTED 1.00]
+- **Runtime Plugin and Extension Architecture** — agents_plugin_system, agents_commands_slots_palette, roadmap_plugin_roadmap [EXTRACTED 1.00]
+- **GoodNotes Binary Encoding Stack** — plugins_goodnotes_format_protobuf_conventions, plugins_goodnotes_format_length_delimited_streams, plugins_goodnotes_format_bv41_lz4_framing, plugins_goodnotes_format_tpl_binary_images [EXTRACTED 1.00]
+- **GoodNotes Page Element Kinds** — plugins_goodnotes_format_stroke_element, plugins_goodnotes_format_image_element, plugins_goodnotes_format_shape_textbox_element, plugins_goodnotes_format_connector_element, plugins_goodnotes_format_sticky_note_element, plugins_goodnotes_format_legacy_rtf_textbox [EXTRACTED 1.00]
 
-## Communities (105 total, 12 thin omitted)
+## Communities (151 total, 20 thin omitted)
 
-### Community 0 - "Rust Note Data Structs"
+### Community 0 - "Canvas State & Tools"
+Cohesion: 0.05
+Nodes (37): TextBlock, canvasManager, lassoManager, TextDraft, TextEditor, textEditor, d, el (+29 more)
+
+### Community 1 - "Plugin API & Registries"
 Cohesion: 0.06
-Nodes (32): get_defaults(), A4_HEIGHT, A4_WIDTH, BackgroundPattern, Cornell, Dots, Isometric, Lines (+24 more)
+Nodes (35): CommandDef, CommandIcon, CommandRegistry, CommandScope, KeyContext, RegisteredCommand, isTypingTarget(), KeyLike (+27 more)
 
-### Community 1 - "PageOverview.svelte"
+### Community 2 - "Lasso Selection & Cropping"
+Cohesion: 0.05
+Nodes (19): apply(), clamp(), CORNERS, DragMode, EDGES, full, moveDrag(), rect (+11 more)
+
+### Community 3 - "Library Browser & Drag-Drop"
+Cohesion: 0.05
+Nodes (44): afterDrop(), clearSelection(), crumbs, customOrder, dateFormat, files, folders, fs (+36 more)
+
+### Community 4 - "Page Overview & Sections"
 Cohesion: 0.06
-Nodes (50): clip, clipLabel, close(), drag, dragged, Drop, drop, endDrag() (+42 more)
+Nodes (48): clip, clipLabel, close(), drag, dragged, Drop, drop, endDrag() (+40 more)
 
-### Community 2 - "present/+page.svelte"
-Cohesion: 0.10
-Nodes (44): adaptInk(), pageDateLabel(), contentBounds(), CSS_PX_PER_UNIT, detectFormat(), ENDLESS_GROW_MARGIN, endlessBounds(), endlessMinHeight() (+36 more)
+### Community 5 - "Block Geometry & Tests"
+Cohesion: 0.07
+Nodes (36): assertNever(), blockColor(), blockInPolygon(), inside(), boundsCache, boundsOfPoints(), clearTextBounds(), computeBounds() (+28 more)
 
-### Community 3 - "canvasManager.svelte.ts"
+### Community 6 - "Rust Plugin Host"
+Cohesion: 0.09
+Nodes (40): answer(), answer_plugin_consent(), API_VERSION, CONSENT_FILE, consent_is_bound_to_the_code(), consent_path(), CONSENT_WINDOW, default_main() (+32 more)
+
+### Community 7 - "Presenter & SVG/Page Rendering"
+Cohesion: 0.11
+Nodes (42): uncroppedRect(), hasPatternLayer(), hasPdfLayer(), isPatternLayer(), isPdfLayer(), layerKind(), pageDateLabel(), endlessBounds() (+34 more)
+
+### Community 8 - "Page Formats & Bounds"
 Cohesion: 0.08
-Nodes (42): firstButton, tabToClose, visible, LassoMode, DEFAULT_FILL, onPaint(), Painter, painters (+34 more)
+Nodes (30): blockBounds(), fitExtent(), isContentLayer(), mergePages(), moveBlocksToPage(), usable(), MoveResult, nudgeOnto() (+22 more)
 
-### Community 4 - "Tauri Notes Commands and Errors"
-Cohesion: 0.10
-Nodes (35): add_asset(), close_asset_session(), copy_assets(), is_library_note(), new_note(), open_notes(), open_notes_dialog(), open_paths() (+27 more)
-
-### Community 5 - "SVG Paper and Background Rendering"
+### Community 9 - "Ruler Tool & State"
 Cohesion: 0.08
-Nodes (40): {
+Nodes (32): Similarity, along(), EDGE_MARGIN, EdgeLine, grid, GRIDS, gridStep(), hitRuler() (+24 more)
+
+### Community 10 - "Vector PDF & Paper Patterns"
+Cohesion: 0.09
+Nodes (39): {
     color,
     scale,
     pattern,
-  }, guides, id, tile, PAGE_DATE, area, background, dateLabel (+32 more)
+  }, guides, id, tile, buildVectorPdfPage(), drawBlockPdf(), drawPattern(), drawPdfBg() (+31 more)
 
-### Community 6 - "image.ts"
-Cohesion: 0.15
-Nodes (14): dropPoint(), handleDroppedFiles(), decode(), insertImageFile(), normalize(), readAsDataUrl(), isPdf(), PdfImport (+6 more)
+### Community 11 - "Tauri Note Commands"
+Cohesion: 0.11
+Nodes (37): add_asset(), close_asset_session(), copy_assets(), is_library_note(), new_note(), open_and_emit(), open_and_emit_to(), open_embedded_note() (+29 more)
 
-### Community 7 - "Export Page UI and Modes"
-Cohesion: 0.04
-Nodes (61): assetDataUrl(), Assets, schemeBase(), usedAssets(), baseName(), canCopy(), canvasBytes(), copyExport() (+53 more)
-
-### Community 8 - "Lasso Context Menu"
-Cohesion: 0.05
-Nodes (31): ARRANGE, arrangeOpen, below, box, color, colorOpen, commonWidth, custom (+23 more)
-
-### Community 9 - "Editor Toolbar and Presets"
+### Community 12 - "Core Content Data Model"
 Cohesion: 0.06
-Nodes (27): colors, current, def, dock, editingIndex, figureOpen, fillOpen, gripMove() (+19 more)
+Nodes (34): A4_HEIGHT, A4_WIDTH, BackgroundPattern, Cornell, Dots, Isometric, Lines, Margin (+26 more)
 
-### Community 10 - "#lib"
+### Community 13 - "Lasso Context Menu"
+Cohesion: 0.04
+Nodes (34): ARRANGE, arrangeOpen, below, box, color, colorOpen, commonWidth, custom (+26 more)
+
+### Community 14 - "Multi-Window Lifecycle"
+Cohesion: 0.09
+Nodes (24): focus_file_window(), leave_linked_note(), open_in_new_window(), open_linked_window(), quit(), ready(), register_open_file(), unregister_open_file() (+16 more)
+
+### Community 15 - "Page Dates & Rail"
 Cohesion: 0.07
-Nodes (27): {
+Nodes (39): commitTime(), days, hours, id, minutes, month, monthFormat, open (+31 more)
+
+### Community 16 - "Canvas Painting & Scheduler"
+Cohesion: 0.07
+Nodes (4): requestRedraw(), CanvasManager, eraseEntry(), circleIntersectsBounds()
+
+### Community 17 - "Version Pruning & Retention"
+Cohesion: 0.09
+Nodes (37): an_old_note_then_edited_keeps_one_version_not_two(), BUDGET_FACTOR, DAY_MS, every_ten_minutes(), EXTENSION, find(), honours_custom_retention_and_unlimited(), HOUR_MS (+29 more)
+
+### Community 18 - "Color Picker & Conversions"
+Cohesion: 0.07
+Nodes (33): commit(), h, hexInput, hueColor, onHexBlur(), onHexInput(), onSvDown(), onSvMove() (+25 more)
+
+### Community 19 - "Editor Toolbar & Presets"
+Cohesion: 0.05
+Nodes (31): colors, current, def, dock, editingIndex, figureOpen, fillOpen, gripKey() (+23 more)
+
+### Community 20 - "Notebook Dialogs & Tags"
+Cohesion: 0.07
+Nodes (32): allPages, busy, canConfirm, close(), confirmLabel, d, folder, input (+24 more)
+
+### Community 21 - "PDF Import Dialog & Scaling"
+Cohesion: 0.06
+Nodes (33): formatPageRanges(), parsePageRanges(), PdfDestination, applyRange(), at, chosen, count, mode (+25 more)
+
+### Community 22 - "Tauri Base Configuration"
+Cohesion: 0.05
+Nodes (39): app, security, windows, build, beforeBuildCommand, beforeDevCommand, devUrl, frontendDist (+31 more)
+
+### Community 23 - "App Shell & Settings Store"
+Cohesion: 0.09
+Nodes (17): { children }, openNote(), useAutosave(), updater, UpdateStatus, jotStore, settingsStore, tabManager (+9 more)
+
+### Community 24 - "Tabs, Autosave & Linked Notes"
+Cohesion: 0.09
+Nodes (27): quit(), handleSave(), preview(), previewKey(), previews, saveTab(), byId, lists (+19 more)
+
+### Community 25 - "Undo History & Layer Diff"
+Cohesion: 0.10
+Nodes (13): EditorState, HistoryChange, HistoryEntry, HistoryManager, idsChanged(), itemsChanged(), LayerPatch, applyLayerDiff() (+5 more)
+
+### Community 26 - "Export Route & Region Editing"
+Cohesion: 0.06
+Nodes (33): addRegion(), busy, copyable, copying, count, embed, format, jobs (+25 more)
+
+### Community 27 - "Rust Asset Session Store"
+Cohesion: 0.11
+Nodes (13): AssetStore, keeps_dropped_attachments_for_undo(), Location, Cache, File, note_with_images(), SCHEME, Session (+5 more)
+
+### Community 28 - "Library Index & Error Types"
+Cohesion: 0.08
+Nodes (29): AppError, Args, Index, Rnpf, Tauri, Result, build_index(), classifies_problems() (+21 more)
+
+### Community 29 - "RNPF Archive Reader/Writer"
+Cohesion: 0.13
+Nodes (17): read_bounded(), Rnpf, RnpfError, ArchiveError, FileError, InvalidAsset, InvalidFile, InvalidPath (+9 more)
+
+### Community 30 - "Rust Serialization & Metadata"
+Cohesion: 0.08
+Nodes (15): update_support(), UpdateSupport, DevBuild, PackageManager, Portable, Supported, Unsupported, PenPreset (+7 more)
+
+### Community 31 - "Svelte Shell & Consent Views"
+Cohesion: 0.07
+Nodes (21): {
     value = $bindable(),
     onClose,
     onDelete,
     canDelete = true,
-  }, attachments, count, inEditor, label, notebooks, plural(), copied (+19 more)
+  }, {
+    label,
+    description,
+    component = $bindable(),
+    value = $bindable(),
+    id,
+    placeholder,
+    onFocus,
+    onBlur,
+    onKeyDown,
+    children,
+    tabIndex,
+  }, copiedId, Filter, filter, ICON_BOX, items, permanentCount (+13 more)
 
-### Community 11 - "display_error.rs"
-Cohesion: 0.14
-Nodes (13): AppError, Args, Index, Rnpf, Tauri, Result, Result<T>, ResultExt (+5 more)
-
-### Community 12 - "Page Settings and Modal Overlays"
-Cohesion: 0.08
-Nodes (18): alike, chooseFormat(), chooseOrientation(), detected, exactScale, icon(), orientation, page (+10 more)
-
-### Community 13 - "Project Docs and Architecture"
-Cohesion: 0.08
-Nodes (24): SvelteKit Root HTML Shell (app.html), Dark Paper Ink Adaptation, Frontend State Singletons (Svelte 5 Runes), Ink Denoising & Outlining Pipeline, Library, External, Recent & Pinned Notebooks, NoteData Data Model, Presenter Mode (Audience Window), Quick Open Palette & Shortcut Routing (+16 more)
-
-### Community 14 - "QuickOpen.svelte"
-Cohesion: 0.06
-Nodes (34): compact, insertPdf(), renaming, assignTab(), hasActiveTab, hasTabs, horizontalWheel(), merged (+26 more)
-
-### Community 15 - "browser.ts"
+### Community 32 - "Pointer & Touch Input Controller"
 Cohesion: 0.12
-Nodes (18): setFolderOrder(), BrowserPrefs, BrowserView, collator, DEFAULT_PREFS, folderDropPath(), loadPrefs(), notebookMoves() (+10 more)
+Nodes (31): canvasController(), callHandler(), cancelInk(), endInk(), gestureNow(), inkDone(), inkMove(), isUIEvent() (+23 more)
 
-### Community 16 - "GitHub Release Workflow"
+### Community 33 - "Builtin Commands & Note Import"
+Cohesion: 0.16
+Nodes (23): registerBuiltinCommands(), TOOL_KEYS, dropPoint(), handleDroppedFiles(), pickFiles(), importFiles(), pickAndImport(), PdfImport (+15 more)
+
+### Community 34 - "Legacy Alpha3 Format Converter"
+Cohesion: 0.10
+Nodes (25): backup_path(), convert(), gives_empty_notes_a_page_and_layer(), leaves_other_files_alone(), LegacyBlock, Stroke, LegacyLayer, LegacyNote (+17 more)
+
+### Community 35 - "Note Cards & Context Menu"
+Cohesion: 0.08
+Nodes (20): h, left, menu, panel, top, w, dateFormat, dragged (+12 more)
+
+### Community 37 - "CI Check Workflow"
 Cohesion: 0.06
-Nodes (34): env, name, runs-on, steps, strategy, GITHUB_TOKEN, NO_STRIP, name (+26 more)
+Nodes (32): name, runs-on, steps, strategy, concurrency, cancel-in-progress, group, name (+24 more)
 
-### Community 17 - "Block Drawing and Text Overlay"
-Cohesion: 0.09
-Nodes (27): blockVisibleIn(), recolorBlock(), StrokeBlock, fillPathData(), isClosedStroke(), strokeFill(), square, TINT_OPACITY (+19 more)
+### Community 38 - "Architecture & Design Docs"
+Cohesion: 0.07
+Nodes (29): AssetStore and Attachment Sessions, Auto-Updater, Command Registry, UI Slots, and Quick Open, NoteData Data Model, Embedded Notebooks in Exports, Frontend State Singletons and Immutability Rule, Jot Notes, Layers, Rotation, and Non-Destructive Crop (+21 more)
 
-### Community 18 - "FillPicker.svelte"
-Cohesion: 0.40
-Nodes (3): MODES, {
-    value,
-    palette,
-    ink,
-    onchange,
-    oncommit,
-  }, FillMode
-
-### Community 19 - "Point2D"
-Cohesion: 0.21
-Nodes (6): Similarity, EdgeLine, RulerPose, ScaleHandle, RulerManager, Point2D
-
-### Community 20 - "registry.ts"
-Cohesion: 0.17
-Nodes (8): highlighter, pen, defaultColors(), defaultSizes(), Palette, TOOL_IDS, toolDef(), TOOLS
-
-### Community 21 - "PageThumbnail.svelte"
-Cohesion: 0.20
-Nodes (6): cache, near, observe(), { page, maxSize = 240 }, ratio, src
-
-### Community 22 - "app_src_lib_tauri_bindings"
+### Community 39 - "Page Setup Dialog"
 Cohesion: 0.06
-Nodes (37): assertNever(), blockAsset(), blockBounds(), blockColor(), blockInPolygon(), inside(), boundsCache, clearTextBounds() (+29 more)
+Nodes (23): activeIndex, alike, chooseFormat(), chooseOrientation(), detected, exactScale, icon(), openIndex (+15 more)
 
-### Community 23 - "Full-Text Search Index (Rust)"
+### Community 40 - "Shape Recognition & Snapping"
 Cohesion: 0.12
+Nodes (21): boxCenter(), diagonal(), dist(), dragTransform(), EDGE_STEPS, edgePoints(), ellipseError(), findCorners() (+13 more)
+
+### Community 41 - "Popup Manager & History"
+Cohesion: 0.10
+Nodes (9): appendNotification(), defaultPopupKind(), MAX_NOTIFICATIONS, Popup, PopupAction, PopupInput, PopupKind, PopupManager (+1 more)
+
+### Community 42 - "Dashboard & Settings UI"
+Cohesion: 0.13
+Nodes (14): ACCENT, currentPopup, ICON_BOX, popup, {
+    id,
+    checked = $bindable(),
+    label,
+    description,
+    disabled = false,
+    onChange,
+  }, PRESSURE_THINNING, pressurePreview(), updateSettings() (+6 more)
+
+### Community 43 - "Full-Text Note Search"
+Cohesion: 0.13
 Nodes (19): Entry, SearchCache, finds_titles_then_pages_with_snippets(), fold(), folds_case_and_accents(), needs_every_word_and_counts_the_title_for_its_pages(), note(), NoteText (+11 more)
 
-### Community 24 - "Library Directory Indexing (Rust)"
-Cohesion: 0.08
-Nodes (26): build_index(), classifies_problems(), classify(), detail(), err_not_found(), File, index_file(), IndexError (+18 more)
-
-### Community 25 - "PDF Import Dialog and Ranges"
-Cohesion: 0.06
-Nodes (37): formatPageRanges(), parsePageRanges(), importPdfPages(), PdfDestination, PdfSource, applyRange(), at, chosen (+29 more)
-
-### Community 26 - "CanvasManager Viewport and Painting"
-Cohesion: 0.08
-Nodes (3): CanvasManager, ink(), clamp()
-
-### Community 27 - "Color Picker and Conversion"
-Cohesion: 0.11
-Nodes (26): commit(), h, hexInput, hueColor, onHexBlur(), onHexInput(), onSvDown(), onSvMove() (+18 more)
-
-### Community 28 - "Stroke Shape Recognition"
-Cohesion: 0.14
-Nodes (20): boxCenter(), diagonal(), dist(), dragTransform(), EDGE_STEPS, edgePoints(), ellipseError(), findCorners() (+12 more)
-
-### Community 29 - "RnpfError"
-Cohesion: 0.12
-Nodes (14): is_valid_asset_id(), read_bounded(), Rnpf, RnpfError, ArchiveError, FileError, InvalidAsset, InvalidFile (+6 more)
-
-### Community 30 - "Backend Settings Commands (Rust)"
-Cohesion: 0.11
-Nodes (23): get_settings(), load_settings(), save_settings(), set_settings(), SettingsUpdate, BarrelButton, Eraser, Highlighter (+15 more)
-
-### Community 31 - "GitHub CI Workflow"
-Cohesion: 0.07
-Nodes (27): name, runs-on, steps, strategy, concurrency, cancel-in-progress, group, name (+19 more)
-
-### Community 33 - "Backend Asset Sessions (Rust)"
-Cohesion: 0.10
-Nodes (9): Location, Cache, File, note_with_images(), SCHEME, Session, SessionSlot, AssetFile (+1 more)
-
-### Community 34 - "Tauri App Builder and Lifecycle"
-Cohesion: 0.18
-Nodes (6): quit(), ready(), AUDIENCE, Presenting, start_presenting(), stop_presenting()
-
-### Community 35 - "ViewControls.svelte"
-Cohesion: 0.18
-Nodes (8): atEnd, current, draft, editing, holdStart(), pageCount, startEdit(), zoomWidth
-
-### Community 36 - "Ruler Geometry and Snapping"
-Cohesion: 0.16
-Nodes (18): along(), EDGE_MARGIN, GRIDS, gridStep(), hitRuler(), moveRuler(), normalize(), pointOn() (+10 more)
-
-### Community 37 - "Pointer and Touch Input Controller"
-Cohesion: 0.20
-Nodes (20): canvasController(), callHandler(), cancelInk(), endInk(), gestureNow(), inkDone(), inkMove(), isUIEvent() (+12 more)
-
-### Community 38 - "jot_down.rs"
-Cohesion: 0.13
-Nodes (8): list_jot_notes(), load_jot_notes(), save_jot_notes(), set_jot_notes(), create_main_window(), run(), export_bindings(), get_builder()
-
-### Community 39 - "contextMenu"
-Cohesion: 0.28
-Nodes (3): contextMenu(), cancel(), onPointerMove()
-
-### Community 40 - "LassoManager Selection Operations"
+### Community 44 - "Tab Bar & Editor Chrome"
 Cohesion: 0.09
-Nodes (10): cloneBlock(), newId(), translateBlock(), fillFields(), isClosedShape(), withoutFill(), mergePages(), LassoManager (+2 more)
+Nodes (20): compact, contentLayerCount, insertPdf(), layerMenu(), renaming, startRename(), assignTab(), hasActiveTab (+12 more)
 
-### Community 41 - "Library File Commands (Rust)"
+### Community 45 - "Workspace State & Lasso Filter"
+Cohesion: 0.10
+Nodes (20): Figure, parseShapeFill(), ALL, BLOCK_TYPES, parseTypes(), toggleType(), inkGeneration(), onPaint() (+12 more)
+
+### Community 46 - "Tauri App Setup & Paths"
+Cohesion: 0.12
+Nodes (18): create_main_window(), run(), init_safe_mode(), APP_HANDLE, get(), init(), cache_dir(), data_dir() (+10 more)
+
+### Community 47 - "Thumbnails & Asset URLs"
+Cohesion: 0.09
+Nodes (16): cache, near, observe(), { page, maxSize = 240, assets }, ratio, src, schemeBase(), sessionAssets() (+8 more)
+
+### Community 48 - "Export Region Canvas & List"
+Cohesion: 0.07
+Nodes (18): boxH, boxW, draft, extent, frozen, k, moveDrag(), ox (+10 more)
+
+### Community 49 - "Editor Page & Laser Sync"
+Cohesion: 0.09
+Nodes (13): LaserManager, laserManager, presenter, LaserStroke, usePresenterSync(), TabManager, clip, cursorVisible (+5 more)
+
+### Community 50 - "Jot Down & Modal Overlays"
+Cohesion: 0.09
+Nodes (15): activeTab, currentRef, dueAt, input, linkPage, note, showDate, visible (+7 more)
+
+### Community 51 - "Library Actions & Menus"
 Cohesion: 0.19
-Nodes (19): checked_note_path(), get_notebooks(), Notebooks, notebooks_dir(), only_notes_inside_the_folder_are_accepted(), search_notes(), trash_note_file(), duplicate_note() (+11 more)
+Nodes (26): confirm(), LINKED_NEW_NOTE, notePreview(), clearRecent(), duplicateNotebook(), isPinned(), moveNotebook(), moveNotebooks() (+18 more)
 
-### Community 42 - "Tauri Application Configuration"
-Cohesion: 0.08
-Nodes (24): app, security, windows, build, beforeBuildCommand, beforeDevCommand, devUrl, frontendDist (+16 more)
+### Community 52 - "OS Drag-Drop & Tauri Events"
+Cohesion: 0.12
+Nodes (14): DragDropFileEvent, DroppedFile, DroppedFiles, PresentEnded, export_bindings(), attachment_mime(), counts(), dropped_mime() (+6 more)
 
-### Community 43 - "Library Folder Navigation"
-Cohesion: 0.13
-Nodes (9): count(), scan(), FileSystemNavigator, walk(), FolderEntry, getAllFolders(), isFile(), isFolder() (+1 more)
-
-### Community 44 - "Editor Workspace Persistence"
-Cohesion: 0.14
-Nodes (14): Figure, parseShapeFill(), ShapeFill, loadWorkspace(), saveWorkspace(), loadWorkspace(), ranges, store (+6 more)
-
-### Community 45 - "export.rs"
+### Community 53 - "Block Clipboard & Image Paste"
 Cohesion: 0.15
-Nodes (13): CLIPBOARD, copy_image(), copy_png(), copy_text(), with_clipboard(), export_file(), export_files(), ExportedFile (+5 more)
+Nodes (18): cloneBlock(), LassoMode, newId(), translateBlock(), DEFAULT_FILL, decode(), insertImageFile(), normalize() (+10 more)
 
-### Community 46 - "Recent and Pinned Library State"
-Cohesion: 0.17
+### Community 54 - "Tauri Data & Library Commands"
+Cohesion: 0.18
+Nodes (19): checked_note_path(), get_defaults(), get_notebooks(), Notebooks, notebooks_dir(), only_notes_inside_the_folder_are_accepted(), search_notes(), trash_note_file() (+11 more)
+
+### Community 55 - "Recent Files & Library State"
+Cohesion: 0.19
 Nodes (24): clear_recent_files(), compares_paths_like_the_file_system(), DATA_LOCK, entry(), FOLDER_ORDER_KEY, get_folder_orders(), get_pinned_files(), get_recent_files() (+16 more)
 
-### Community 47 - "Frontend Runtime Dependencies"
-Cohesion: 0.14
-Nodes (17): dependencies, @tauri-apps/api@^2.12.5, @tauri-apps/plugin-dialog@^2.8.4, @tauri-apps/plugin-fs@^2.7.1, @tauri-apps/plugin-notification@~2.8.1, @tauri-apps/plugin-store@~2.5.1, description, imports (+9 more)
+### Community 56 - "RNPF Archive Tests & Assets"
+Cohesion: 0.09
+Nodes (15): ASSET_INDEX, AssetSources, AssetSources<'a>, .NONE, copies_assets_from_the_source_archive(), decode_data_url(), decodes_data_urls(), MAX_DATA_ENTRY_BYTES (+7 more)
 
-### Community 48 - "Notebook Action Dialogs"
-Cohesion: 0.12
-Nodes (25): allPages, busy, canConfirm, close(), confirm(), confirmLabel, d, folder (+17 more)
-
-### Community 49 - "Export Region Layout"
-Cohesion: 0.12
-Nodes (18): drag, {
-    regions,
-    selected = $bindable(),
-    offset = 0,
-    onreorder,
-    onremove,
-  }, rowHeight, target, coverContent(), FIXED_FORMATS, FixedFormat, fixedFormat() (+10 more)
-
-### Community 50 - "Continuous Scroll Column Layout"
-Cohesion: 0.18
-Nodes (11): columnBounds(), columnLayout(), offsetFrom(), PAGE_GAP, pageAtPoint(), pageAtY(), Size, Slot (+3 more)
-
-### Community 51 - "Undo/Redo History Manager"
-Cohesion: 0.13
-Nodes (3): HistoryManager, idsChanged(), itemsChanged()
-
-### Community 52 - "Native Drag-and-Drop Events (Rust)"
-Cohesion: 0.22
-Nodes (10): open_and_emit(), DragDropFileEvent, attachment_mime(), counts(), handle_drag_drop(), NONE, recognises_images_and_pdfs(), accepts_rnpf_regardless_of_case() (+2 more)
-
-### Community 53 - "Notebook Settings and Tagging"
-Cohesion: 0.24
-Nodes (10): tagged, add(), draft, {
-    id,
-    tags,
-    suggestions = [],
-    onChange,
-  }, keydown(), offered, remove(), allTags() (+2 more)
-
-### Community 54 - "Brand Identity and Desktop Icons"
-Cohesion: 0.12
-Nodes (20): Notes+ Static UI Brand Icon SVG (Monochrome currentColor), Theme-Adaptive Monochrome Alpha Mask (currentColor), Notes+ Desktop App Icon 128x128 PNG, Notes+ Desktop App Icon 128x128@2x HiDPI PNG, Notes+ Desktop App Icon 32x32 PNG, Notes+ Desktop App Icon 64x64 PNG, Notes+ Master Desktop App Icon PNG (Tauri Master Raster), Notes+ Windows Store Square107x107Logo PNG (+12 more)
-
-### Community 55 - "Dark-Paper Ink Color Adaptation"
-Cohesion: 0.23
-Nodes (16): adapt(), cache, contrast(), displayPaper(), flip(), fromLinear(), fromOklab(), isDarkPaper() (+8 more)
-
-### Community 56 - "actions.svelte.ts"
+### Community 57 - "RNPF Schema Migrations"
 Cohesion: 0.16
-Nodes (20): quit(), saveTab(), clearRecent(), duplicateNotebook(), isPinned(), libraryDialog, openForDialog(), openNotebook() (+12 more)
+Nodes (23): crop_rects_round_trip(), current_version_is_untouched(), filled_strokes_round_trip(), migrate_content(), migrate_state(), migrates_v2_strokes(), OLDEST_SUPPORTED_VERSION, parse_version() (+15 more)
 
-### Community 57 - "Folder Picker Component"
+### Community 58 - "Export Runner & Job Planner"
+Cohesion: 0.13
+Nodes (25): assetDataUrl(), usedAssets(), baseName(), canCopy(), canvasBytes(), copyExport(), copySelectionImage(), done() (+17 more)
+
+### Community 59 - "About Page & Release Notes"
+Cohesion: 0.12
+Nodes (18): copied, copy(), details, {
+    error,
+    reset,
+    where = "this view",
+  }, message, InlinePart, NoteBlock, parseInline() (+10 more)
+
+### Community 60 - "Ink Bitmap Cache"
+Cohesion: 0.19
+Nodes (12): Assets, InkColor, contains(), InkCache, InkLook, intersect(), Placement, sameBounds() (+4 more)
+
+### Community 61 - "Dashboard & Library Stores"
+Cohesion: 0.10
+Nodes (18): folderOrdersStore, pinnedStore, problemsStore, recentStore, editingDateId, formatDueDate(), hasCompletedJots, jotNoteInputs (+10 more)
+
+### Community 62 - "Shared Canvas Block Renderer"
+Cohesion: 0.13
+Nodes (19): blockVisibleIn(), strokeFill(), drawBlock(), drawBlocks(), getImage(), images, touch(), invalidateInk() (+11 more)
+
+### Community 63 - "GoodNotes Format Specification"
+Cohesion: 0.16
+Nodes (21): Apple LZ4 Block Framing (bv41), Connector / Line Element (Kind 22), GoodNotes Page Coordinate System (132 units/inch), GoodNotes Archive Format (.goodnotes), Image Element (Kind 1), index.events.pb (Document Operation Log), Archive Index Streams (index.notes.pb, index.attachments.pb, index.search.pb), Legacy RTF Text Box Element (Kind 8) (+13 more)
+
+### Community 64 - "GoodNotes Binary & LZ4 Decoder"
+Cohesion: 0.16
+Nodes (18): bv41(), delimited(), f64(), fail(), lz4Block(), length(), magic(), Node (+10 more)
+
+### Community 65 - "Drop Overlay & Present Protocol"
+Cohesion: 0.11
+Nodes (12): attachments, count, inEditor, label, notebooks, others, plural(), AUDIENCE (+4 more)
+
+### Community 66 - "Release & Bindings Scripts"
+Cohesion: 0.09
+Nodes (14): args, root, run, current, edits, esc, files, json (+6 more)
+
+### Community 67 - "Quick Open Command Palette"
+Cohesion: 0.11
+Nodes (19): commandRegistry, Palette, palette, commands(), hits, Icon, inEditor, inNotes() (+11 more)
+
+### Community 68 - "GoodNotes Block Converter"
+Cohesion: 0.15
+Nodes (21): ImportedBlock, ImportedNote, Ink, blocks(), centreLine(), hex(), median(), pressureFor() (+13 more)
+
+### Community 69 - "Linked Notes Sync Manager"
+Cohesion: 0.16
+Nodes (5): LinkedNotesManager, myLabel(), savedMessage(), send(), Tab
+
+### Community 70 - "GoodNotes Document & RTF Parser"
+Cohesion: 0.12
+Nodes (19): bytes(), uf(), A4, arr(), floats(), GnConnector, GnImage, GnPage (+11 more)
+
+### Community 71 - "File System Tree Navigator"
+Cohesion: 0.14
+Nodes (8): count(), scan(), FileSystemNavigator, walk(), FolderEntry, getAllFolders(), isFile(), isFolder()
+
+### Community 72 - "Rust Settings Commands"
+Cohesion: 0.14
+Nodes (19): get_settings(), load_settings(), save_settings(), set_settings(), SettingsUpdate, BarrelButton, Eraser, Highlighter (+11 more)
+
+### Community 73 - "Updater Publish Workflow"
+Cohesion: 0.09
+Nodes (21): GH_REPO, GH_TOKEN, RELEASE_BODY, TAG, jobs, publish, name, on (+13 more)
+
+### Community 74 - "PDF Binary Writer"
+Cohesion: 0.19
+Nodes (13): buildPdf(), buildVectorPdf(), latin1Bytes(), num(), PdfBuilder, PdfEmbeddedFile, PdfExtGState, PdfForm (+5 more)
+
+### Community 75 - "PDF.js Import Loader"
+Cohesion: 0.16
+Nodes (9): importPdfPages(), openPdf(), PdfSource, render(), renderPdfPage(), detectScan(), PT_TO_UNITS, sizeFactor() (+1 more)
+
+### Community 76 - "Stroke Denoising & Freehand SVG"
+Cohesion: 0.20
+Nodes (12): denoise(), gridStep(), staircase, asStrokePoints(), centerLine(), getSvgPathFromStroke(), inputToPath(), smoothedToPath() (+4 more)
+
+### Community 77 - "Dark Paper Ink Adaptation"
+Cohesion: 0.24
+Nodes (17): adapt(), adaptInk(), cache, contrast(), displayPaper(), flip(), fromLinear(), fromOklab() (+9 more)
+
+### Community 78 - "Paper Component & Date Label"
+Cohesion: 0.10
+Nodes (19): PAGE_DATE, area, background, dateLabel, hasSvg, page, { part = "base" }, pdfRect (+11 more)
+
+### Community 79 - "Scroll Mode Layout & Clamping"
+Cohesion: 0.16
+Nodes (12): columnBounds(), columnLayout(), offsetFrom(), PAGE_GAP, pageAtPoint(), pageAtY(), Size, Slot (+4 more)
+
+### Community 80 - "Folder Picker & Fuzzy Search"
 Cohesion: 0.13
 Nodes (14): active, folders, {
     id,
@@ -437,173 +573,192 @@ Nodes (14): active, folders, {
     onchange,
   }, keydown(), normalize(), open, Option, options (+6 more)
 
-### Community 58 - "iOS AppIcon Asset Set"
+### Community 81 - "Embedded RNPF Export Utility"
+Cohesion: 0.20
+Nodes (17): base64ToBytes(), bytesToBase64(), CHUNK_TYPE, crc32(), CRC_TABLE, embedInPng(), embedInSvg(), extractEmbeddedRnpf() (+9 more)
+
+### Community 82 - "iOS App Icon Assets"
 Cohesion: 0.12
 Nodes (19): iOS AppIcon 20x20@1x (20x20px Notifications, Diagonal Gradient Pencil & Plus), iOS AppIcon 20x20@2x-1 (40x40px Notifications Variant, Diagonal Gradient Pencil & Plus), iOS AppIcon 20x20@2x (40x40px Notifications, Diagonal Gradient Pencil & Plus), iOS AppIcon 20x20@3x (60x60px Notifications, Diagonal Gradient Pencil & Plus), iOS AppIcon 29x29@1x (29x29px Settings, Diagonal Gradient Pencil & Plus), iOS AppIcon 29x29@2x-1 (58x58px Settings Variant, Diagonal Gradient Pencil & Plus), iOS AppIcon 29x29@2x (58x58px Settings, Diagonal Gradient Pencil & Plus), iOS AppIcon 29x29@3x (87x87px Settings, Diagonal Gradient Pencil & Plus) (+11 more)
 
-### Community 59 - "RNPF Archive Constants and Decoding"
-Cohesion: 0.09
-Nodes (18): ASSET_INDEX, AssetSources, AssetSources<'a>, .NONE, copies_assets_from_the_source_archive(), decode_data_url(), decodes_data_urls(), MAX_DATA_ENTRY_BYTES (+10 more)
+### Community 83 - "GoodNotes Plugin Entrypoint"
+Cohesion: 0.20
+Nodes (12): str(), convert(), blob(), media(), index(), readNotebook(), activate(), importGoodNotes() (+4 more)
 
-### Community 60 - "RNPF Format Migrations (v2-v7)"
-Cohesion: 0.22
-Nodes (17): current_version_is_untouched(), filled_strokes_round_trip(), migrate_content(), migrates_v2_strokes(), OLDEST_SUPPORTED_VERSION, parse_version(), parses_versions(), rejects_malformed_blocks() (+9 more)
+### Community 84 - "Version History UI & Restore"
+Cohesion: 0.17
+Nodes (11): busy, close(), confirming, d, run(), versions, listVersions(), openVersionCopy() (+3 more)
 
-### Community 61 - "canvasBounds.ts"
-Cohesion: 0.07
-Nodes (27): {
-    page,
-    area,
-    pixelWidth,
-    paper = true,
-    only,
-  }, src, ExportJob, boxH, boxW, draft, extent, fitExtent() (+19 more)
+### Community 85 - "Copy Offset Deduplication"
+Cohesion: 0.15
+Nodes (11): coarseKey(), computeShapeKey(), isCopyOffset(), keys, origin(), shapeKey(), image, text (+3 more)
 
-### Community 62 - "Frontend Dev Dependencies"
+### Community 86 - "GoodNotes Protobuf Stroke Helpers"
+Cohesion: 0.32
+Nodes (16): f32(), num(), pb(), sub(), connector(), endpoint(), element(), parsePage() (+8 more)
+
+### Community 87 - "App Runtime Dependencies"
 Cohesion: 0.12
-Nodes (16): devDependencies, perfect-freehand@^1.2.3, svelte@^5.57.3, svelte-check@^4.7.8, @tabler/icons-svelte@^3.52.0, tailwindcss@^4.3.5, @tauri-apps/cli@^2.12.5, @types/bun@^1.4.4 (+8 more)
+Nodes (17): dependencies, pdfjs-dist@^6, @tauri-apps/api@^2.12.5, @tauri-apps/plugin-dialog@^2.8.4, @tauri-apps/plugin-fs@^2.7.1, @tauri-apps/plugin-notification@~2.8.1, @tauri-apps/plugin-opener@^2.7.3, @tauri-apps/plugin-process@^2 (+9 more)
 
-### Community 63 - "textHandlers.ts"
+### Community 88 - "Export Regions Layout Logic"
+Cohesion: 0.25
+Nodes (13): coverContent(), FIXED_FORMATS, FixedFormat, fixedFormat(), FREE, isFree(), move(), nextRegion() (+5 more)
+
+### Community 89 - "Closed Shape Fills & Picker"
+Cohesion: 0.18
+Nodes (10): MODES, {
+    value,
+    palette,
+    ink,
+    onchange,
+    oncommit,
+  }, fillFields(), FillMode, fillPathData(), isClosedShape(), isClosedStroke(), ShapeFill (+2 more)
+
+### Community 90 - "Rust File Export Commands"
+Cohesion: 0.19
+Nodes (11): export_file(), export_files(), ExportedFile, finds_a_free_name(), free_path(), is_windows_reserved(), sanitize(), sanitizes_windows_names() (+3 more)
+
+### Community 91 - "App Dev Dependencies"
+Cohesion: 0.12
+Nodes (16): devDependencies, @fontsource-variable/funnel-sans@^5.3.0, svelte@^5.57.3, svelte-check@^4.7.8, @tabler/icons-svelte@^3.52.0, tailwindcss@^4.3.5, @tauri-apps/cli@^2.12.5, @types/bun@^1.4.4 (+8 more)
+
+### Community 92 - "Jot Page Picker Modal"
 Cohesion: 0.13
-Nodes (6): eraser, ToolDef, shape, text, ToolHandler, ToolHandlers
+Nodes (13): choose(), Chosen, chosen, close(), {
+    current,
+    onPick,
+  }, JOT_PAGE_PICKER, loading, Notebook (+5 more)
 
-### Community 64 - "TabManager and Tab State"
-Cohesion: 0.12
-Nodes (6): sessionAssets(), handleSave(), preview(), SaveToken, Tab, TabManager
-
-### Community 65 - "Android Adaptive Launcher Icons"
+### Community 93 - "Android Launcher Icon Assets"
 Cohesion: 0.31
 Nodes (16): Android hdpi Adaptive Foreground Icon (Notes+ Warm-Gradient Pencil & Plus), Android hdpi Launcher Icon (Notes+ Warm-Gradient Pencil & Plus), Android hdpi Round Launcher Icon (Circular-Cropped Pencil & Plus), Android mdpi Adaptive Foreground Icon (Notes+ Warm-Gradient Pencil & Plus), Android mdpi Launcher Icon (Notes+ Warm-Gradient Pencil & Plus), Android mdpi Round Launcher Icon (Circular-Cropped Pencil & Plus), Android xhdpi Adaptive Foreground Icon (Notes+ Warm-Gradient Pencil & Plus), Android xhdpi Launcher Icon (Notes+ Warm-Gradient Pencil & Plus) (+8 more)
 
-### Community 66 - "AppShell.svelte"
-Cohesion: 0.11
-Nodes (20): { children }, openNote(), useAutosave(), textEditor, jotStore, settingsStore, TitleBar, titleBar (+12 more)
+### Community 94 - "Desktop & Windows Store Icons"
+Cohesion: 0.13
+Nodes (15): Notes+ Desktop App Icon 128x128 PNG, Notes+ Desktop App Icon 128x128@2x HiDPI PNG, Notes+ Desktop App Icon 32x32 PNG, Notes+ Desktop App Icon 64x64 PNG, Notes+ Master Desktop App Icon PNG (Tauri Master Raster), Notes+ Windows Store Square107x107Logo PNG, Notes+ Windows Store Square142x142Logo PNG, Notes+ Windows Store Square150x150Logo PNG (+7 more)
 
-### Community 67 - "TextEditor State and Redraw Scheduler"
-Cohesion: 0.16
-Nodes (4): TextBlock, requestRedraw(), TextDraft, TextEditor
-
-### Community 68 - "Geometric Figures and Axes"
-Cohesion: 0.21
-Nodes (10): arrowHead(), axis(), FIGURE_LABELS, figureIcon(), FIGURES, figureShapes(), ORIGIN_3D, shapeSvgPath() (+2 more)
-
-### Community 69 - "FileBrowser.svelte"
-Cohesion: 0.08
-Nodes (20): afterDrop(), clearSelection(), crumbs, customOrder, dateFormat, files, folders, fs (+12 more)
-
-### Community 70 - "openPdf"
-Cohesion: 0.20
-Nodes (4): pdfjs-dist@^6, openPdf(), render(), pdfjs-dist
-
-### Community 71 - "Scroll Page Bitmap Cache"
+### Community 95 - "Scroll Page Image Cache"
 Cohesion: 0.25
 Nodes (12): cache, cachedImage(), imageKey(), imageScale(), pageDeps(), PageImage, renderImage(), sameDeps() (+4 more)
 
-### Community 72 - "NoteCard.svelte"
-Cohesion: 0.16
-Nodes (14): dateFormat, dragged, {
-    file,
-    onclick,
-    external = false,
-    onremove,
-    canDrag = false,
-    dragItem,
-    reorder,
-    onDrop,
-    notebookIndex,
-    selecting = false,
-    selected = false,
-  }, item(), menu(), pinned, opening, file() (+6 more)
+### Community 96 - "Zoom & Page View Controls"
+Cohesion: 0.15
+Nodes (10): atEnd, current, draft, editing, holdStart(), jotsOpen, pageCount, pageJots (+2 more)
 
-### Community 73 - "DatePicker.svelte"
-Cohesion: 0.07
-Nodes (37): commitTime(), days, hours, id, minutes, month, monthFormat, open (+29 more)
+### Community 97 - "Geometric Figures Tool"
+Cohesion: 0.24
+Nodes (9): arrowHead(), axis(), FIGURE_LABELS, figureIcon(), FIGURES, figureShapes(), ORIGIN_3D, shapeSvgPath() (+1 more)
 
-### Community 74 - "editor/svg.ts"
-Cohesion: 0.06
-Nodes (31): {
-    id,
-    checked = $bindable(),
-    label,
-    description,
-    onChange,
-  }, denoise(), gridStep(), staircase, PRESSURE_THINNING, pressurePreview(), eraseEntry(), LaserManager (+23 more)
+### Community 98 - "Rust Presenter Commands"
+Cohesion: 0.27
+Nodes (7): AUDIENCE, PRESENTER, presenter_closed(), Presenting, set_presenter(), start_presenting(), stop_presenting()
 
-### Community 75 - "AssetStore"
-Cohesion: 0.42
-Nodes (3): AssetStore, keeps_dropped_attachments_for_undo(), valid_id()
+### Community 99 - "Rust Version History Commands"
+Cohesion: 0.38
+Nodes (10): dir_for(), keep_version(), list_versions(), note_id(), NoteVersion, open_version_copy(), prune_versions(), restore_version() (+2 more)
 
-### Community 76 - "Root Layout and Typography"
-Cohesion: 0.18
-Nodes (6): @fontsource-variable/funnel-display@^5.3.0, @fontsource-variable/funnel-sans@^5.3.0, AUDIENCE, { children }, @fontsource-variable/funnel-display, @fontsource-variable/funnel-sans
+### Community 100 - "Frontend Fonts & Freehand Deps"
+Cohesion: 0.17
+Nodes (11): description, @fontsource-variable/funnel-display@^5.3.0, perfect-freehand@^1.2.3, imports, #lib/*, license, name, type (+3 more)
 
-### Community 77 - "Custom Slider Component"
-Cohesion: 0.18
-Nodes (7): decimals, dragging, el, fraction, set(), snap(), {
-    value,
-    min,
-    max,
-    step = 1,
-    label,
-    track,
-    thumb,
-    onchange,
-    oncommit,
-  }
+### Community 101 - "Vite & SvelteKit Build Config"
+Cohesion: 0.17
+Nodes (9): @sveltejs/adapter-static@^4.0.0, @sveltejs/vite-plugin-svelte@^7.3.1, @tailwindcss/vite@^4.3.5, vite@^8.3.8, commit(), @sveltejs/adapter-static, @sveltejs/vite-plugin-svelte, @tailwindcss/vite (+1 more)
 
-### Community 78 - "defaultsStore.svelte.ts"
-Cohesion: 0.29
-Nodes (5): defaultLayer, defaultNote, defaultPage, EMPTY_NOTE, deepFreeze()
+### Community 102 - "Page Clipboard & Asset Copying"
+Cohesion: 0.33
+Nodes (6): blockAsset(), freshCopy(), pageAssets(), page, PageClipboard, plural()
 
-### Community 79 - "Vite and SvelteKit Build Config"
-Cohesion: 0.18
-Nodes (10): @sveltejs/adapter-static@^4.0.0, @sveltejs/kit@^3.0.0, @sveltejs/vite-plugin-svelte@^7.3.1, @tailwindcss/vite@^4.3.5, vite@^8.3.8, @sveltejs/adapter-static, @sveltejs/kit, @sveltejs/vite-plugin-svelte (+2 more)
+### Community 103 - "Imported Note Page Builder"
+Cohesion: 0.32
+Nodes (9): color(), finite(), template, toBlock(), toPage(), makeContentLayer(), makePatternLayer(), makePdfLayer() (+1 more)
 
-### Community 80 - "Bindings Script and Runes Tests"
-Cohesion: 0.20
-Nodes (5): args, root, run, root, tsFiles()
+### Community 104 - "Plugin Media Store Importer"
+Cohesion: 0.33
+Nodes (5): errorText(), importNotebook(), MediaStore, sniff(), ImportedMedia
 
-### Community 81 - "Toolbar Settings Persistence"
-Cohesion: 0.18
-Nodes (11): saveCustom(), applyPreset(), closeEditor(), deleteColor(), gripKey(), gripUp(), persistColors(), presetMenu() (+3 more)
+### Community 106 - "CLI Argument & File URI Handler"
+Cohesion: 0.27
+Nodes (8): ArgsError, InvalidPath, decode_file_uri(), decodes_file_uris_with_spaces(), file_uris_with_a_host(), handle_args(), hex_val(), resolve_arg_path()
 
-### Community 82 - "Package Scripts"
+### Community 107 - "Linux Packaging Configuration"
+Cohesion: 0.17
+Nodes (11): bundle, linux, conflicts, desktopTemplate, replaces, deb, rpm, productName (+3 more)
+
+### Community 108 - "Release Workflow Triggers & Jobs"
+Cohesion: 0.17
+Nodes (11): jobs, plugins, name, on, push, permissions, contents, name (+3 more)
+
+### Community 109 - "Release Build Matrix Config"
+Cohesion: 0.17
+Nodes (12): env, name, needs, runs-on, strategy, NO_STRIP, name, os (+4 more)
+
+### Community 110 - "Pen Presets Logic & Tests"
+Cohesion: 0.31
+Nodes (8): isCurrentPreset(), MAX_PRESETS, presetDot(), red, withoutPreset(), withPreset(), canSavePreset, savePreset()
+
+### Community 112 - "Rust PNG Clipboard Command"
+Cohesion: 0.27
+Nodes (5): CLIPBOARD, copy_image(), copy_png(), copy_text(), with_clipboard()
+
+### Community 113 - "Rust Jot Down Commands"
+Cohesion: 0.40
+Nodes (7): JotNote, JotPageRef, list_jot_notes(), load_jot_notes(), parse_jot_value(), save_jot_notes(), set_jot_notes()
+
+### Community 114 - "Release Workflow Build Steps"
+Cohesion: 0.25
+Nodes (11): steps, steps, steps, steps, id, if, name, run (+3 more)
+
+### Community 115 - "Frontend NPM Scripts"
 Cohesion: 0.20
 Nodes (10): scripts, bindings, build, check, check:watch, dev, prebuild, preview (+2 more)
 
-### Community 83 - "Stylus Barrel Button Overrides"
-Cohesion: 0.36
-Nodes (7): BarrelAction, BUTTON_AUXILIARY, BUTTON_ERASER, BUTTON_PRIMARY, BUTTON_SECONDARY, PenOverride, penOverride()
+### Community 116 - "Hold-to-Reorder Gesture"
+Cohesion: 0.27
+Nodes (3): HoldReorder, HoldReorderOptions, Press
 
-### Community 84 - "Pen Presets Management"
-Cohesion: 0.36
-Nodes (7): isCurrentPreset(), MAX_PRESETS, presetDot(), red, withoutPreset(), withPreset(), canSavePreset
+### Community 117 - "Toolbar Preset Reordering"
+Cohesion: 0.20
+Nodes (10): moveItem(), applyPreset(), closeEditor(), deleteColor(), persistColors(), presetLabel(), presetMenu(), presetReorder (+2 more)
 
-### Community 85 - "Ruler Overlay Component"
-Cohesion: 0.18
-Nodes (10): on(), grid, hl, hw, labelEvery, labels, step, ticks (+2 more)
-
-### Community 86 - "fsStore.svelte.ts"
-Cohesion: 0.09
-Nodes (16): @tauri-apps/plugin-opener@^2.7.3, folderOrdersStore, pinnedStore, problemsStore, recentStore, JotStore, Store, jotNoteInputs (+8 more)
-
-### Community 88 - "ContextMenu UI Component"
-Cohesion: 0.14
-Nodes (10): h, left, menu, panel, top, w, ContextMenuState, contextMenuState (+2 more)
-
-### Community 89 - "Selection Z-Order Arrangement"
-Cohesion: 0.31
-Nodes (3): Arrange, arrange(), blocks
-
-### Community 92 - "Library Draggable Directive"
+### Community 118 - "Library Draggable Action"
 Cohesion: 0.31
 Nodes (7): draggable(), begin(), end(), onCancel(), onDown(), onMove(), onUp()
 
-### Community 99 - "TypeScript Configuration"
+### Community 119 - "Release Workflow Environment"
+Cohesion: 0.20
+Nodes (10): BODY, GH_TOKEN, GITHUB_TOKEN, PRERELEASE, RELEASE_ID, REPO, TAG, TAURI_SIGNING_PRIVATE_KEY (+2 more)
+
+### Community 120 - "Release Action Parameters"
+Cohesion: 0.22
+Nodes (9): with, args, includeUpdaterJson, projectPath, releaseId, tag-name, tagName, tauriScript (+1 more)
+
+### Community 121 - "Block Z-Order Arrangement"
+Cohesion: 0.32
+Nodes (3): Arrange, arrange(), blocks
+
+### Community 122 - "Share Copy Stripping Logic"
+Cohesion: 0.29
+Nodes (5): shareCopy(), ShareOptions, fresh, none, note
+
+### Community 123 - "GoodNotes Plugin Manifest"
+Cohesion: 0.25
+Nodes (7): apiVersion, author, description, id, main, name, version
+
+### Community 124 - "Palette Fuzzy Ranking"
+Cohesion: 0.57
+Nodes (5): fold(), fuzzyScore(), isBoundary(), rank(), wordScore()
+
+### Community 125 - "TypeScript Configuration"
 Cohesion: 0.29
 Nodes (6): compilerOptions, sourceMap, strict, extends, include, $app/tsconfig
 
-### Community 100 - "Color Input and Swatch"
+### Community 126 - "GoodNotes Package Scripts"
+Cohesion: 0.29
+Nodes (6): name, private, scripts, build, test, type
+
+### Community 127 - "Color Input & Swatch Controls"
 Cohesion: 0.33
 Nodes (3): draft, {
     id,
@@ -617,33 +772,49 @@ Nodes (3): draft, {
     onchange,
   }
 
-### Community 105 - "Tauri Default Capabilities"
+### Community 130 - "Default Tauri Capabilities"
 Cohesion: 0.33
 Nodes (5): description, identifier, permissions, $schema, windows
 
-### Community 107 - "fuzzy.ts"
-Cohesion: 0.57
-Nodes (5): fold(), fuzzyScore(), isBoundary(), rank(), wordScore()
+### Community 131 - "Plugin Consent Capabilities"
+Cohesion: 0.33
+Nodes (5): description, identifier, permissions, $schema, windows
+
+### Community 132 - "Release Draft Job"
+Cohesion: 0.33
+Nodes (6): name, needs, outputs, runs-on, draft, id
+
+### Community 133 - "UI Style & Testing Guidelines"
+Cohesion: 0.50
+Nodes (3): Notifications and Popup History, Component Class Sets and Touch Targets, Semantic Colour Tokens (Catppuccin Mocha)
+
+### Community 136 - "Release Notes Job"
+Cohesion: 0.40
+Nodes (5): notes, name, outputs, runs-on, body
+
+### Community 138 - "Release Updater Config"
+Cohesion: 0.50
+Nodes (3): bundle, createUpdaterArtifacts, $schema
 
 ## Knowledge Gaps
-- **87 isolated node(s):** `rednotes-plus`, `File`, `File`, `Folder`, `Cornell` (+82 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 955 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **12 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **114 isolated node(s):** `Args`, `Index`, `Rnpf`, `Tauri`, `$app/tsconfig` (+109 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1294 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **20 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `create_main_window()` connect `jot_down.rs` to `#lib`?**
-  _High betweenness centrality (0.298) - this node is a cross-community bridge._
-- **What connects `rednotes-plus`, `File`, `File` to the rest of the system?**
-  _87 weakly-connected nodes found - possible documentation gaps or missing edges._
-- **Should `Rust Note Data Structs` be split into smaller, more focused modules?**
-  _Cohesion score 0.06334841628959276 - nodes in this community are weakly interconnected._
-- **Why does `LassoManager` connect `LassoManager Selection Operations` to `lassoHandlers.ts`, `canvasManager.svelte.ts`, `AppShell.svelte`, `image.ts`, `Export Page UI and Modes`, `Lasso Context Menu`, `Editor Toolbar and Presets`, `Editor Workspace Persistence`, `QuickOpen.svelte`, `Block Drawing and Text Overlay`, `app_src_lib_tauri_bindings`, `Selection Z-Order Arrangement`, `canvasBounds.ts`?**
-  _High betweenness centrality (0.048) - this node is a cross-community bridge._
-- **Should `PageOverview.svelte` be split into smaller, more focused modules?**
-  _Cohesion score 0.05853174603174603 - nodes in this community are weakly interconnected._
-- **Why does `CanvasManager` connect `CanvasManager Viewport and Painting` to `present/+page.svelte`, `canvasManager.svelte.ts`, `SVG Paper and Background Rendering`, `image.ts`, `Lasso Context Menu`, `Editor Toolbar and Presets`, `Page Settings and Modal Overlays`, `QuickOpen.svelte`, `Point2D`, `registry.ts`, `Stroke Shape Recognition`, `ViewControls.svelte`, `Ruler Geometry and Snapping`, `LassoManager Selection Operations`, `Editor Workspace Persistence`, `Continuous Scroll Column Layout`, `Dark-Paper Ink Color Adaptation`, `canvasBounds.ts`, `textHandlers.ts`, `TextEditor State and Redraw Scheduler`, `Geometric Figures and Axes`, `Scroll Page Bitmap Cache`, `DatePicker.svelte`, `editor/svg.ts`?**
+- **Why does `create_main_window()` connect `Tauri App Setup & Paths` to `Drop Overlay & Present Protocol`?**
+  _High betweenness centrality (0.303) - this node is a cross-community bridge._
+- **What connects `Args`, `Index`, `Rnpf` to the rest of the system?**
+  _114 weakly-connected nodes found - possible documentation gaps or missing edges._
+- **Should `Canvas State & Tools` be split into smaller, more focused modules?**
+  _Cohesion score 0.04597701149425287 - nodes in this community are weakly interconnected._
+- **Why does `webview_data_dir()` connect `Tauri App Setup & Paths` to `Rust Presenter Commands`, `Rust Plugin Host`, `Multi-Window Lifecycle`?**
+  _High betweenness centrality (0.044) - this node is a cross-community bridge._
+- **Should `Plugin API & Registries` be split into smaller, more focused modules?**
+  _Cohesion score 0.055811571940604196 - nodes in this community are weakly interconnected._
+- **Why does `run()` connect `Tauri App Setup & Paths` to `CLI Argument & File URI Handler`, `OS Drag-Drop & Tauri Events`, `Rust Plugin Host`?**
   _High betweenness centrality (0.040) - this node is a cross-community bridge._
-- **Should `present/+page.svelte` be split into smaller, more focused modules?**
-  _Cohesion score 0.09713487071977638 - nodes in this community are weakly interconnected._
+- **Should `Lasso Selection & Cropping` be split into smaller, more focused modules?**
+  _Cohesion score 0.05129561078794289 - nodes in this community are weakly interconnected._
