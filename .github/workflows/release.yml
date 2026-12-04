@@ -64,9 +64,9 @@ jobs:
           fi
           echo "id=$id" >> "$GITHUB_OUTPUT"
 
-  # The plugins built in this repo, as zips that unzip into the plugins
-  # folder (Settings -> Plugins -> "Open plugins folder"). They stay off
-  # until the user turns them on and confirms, like any other plugin.
+  # The plugins built in this repo, packaged as .rnpp archives (installable via
+  # Settings -> Plugins, drag-and-drop, or "Open with"). They stay off until
+  # the user turns them on and confirms, like any other plugin.
   plugins:
     name: Plugins
     needs: draft
@@ -88,9 +88,9 @@ jobs:
           bun run build
           mkdir -p stage/goodnotes
           cp dist/main.js dist/manifest.json stage/goodnotes/
-          name="RedNotes-Plus_${TAG#v}_goodnotes-plugin.zip"
+          name="RedNotes-Plus_${TAG#v}_goodnotes.rnpp"
           (cd stage && zip -r "../$name" goodnotes)
-          # A re-run replaces the zip a failed run left behind.
+          # A re-run replaces the archive a failed run left behind.
           existing=$(gh api "repos/$REPO/releases/$RELEASE_ID/assets" \
             --jq "map(select(.name == \"$name\")) | first | .id // empty")
           if [ -n "$existing" ]; then
@@ -187,3 +187,32 @@ jobs:
           gh api -X POST "https://uploads.github.com/repos/$env:REPO/releases/$env:RELEASE_ID/assets?name=$name" `
             -H "Content-Type: application/zip" `
             --input $zip | Out-Null
+
+  # Friendly display labels on the GitHub Releases page. `label` only changes
+  # the UI text; `name` and download URLs (used by latest.json) stay intact.
+  label-assets:
+    name: Label release assets
+    needs: [draft, plugins, build]
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RELEASE_ID: ${{ needs.draft.outputs.id }}
+        run: |
+          gh api "repos/$REPO/releases/$RELEASE_ID/assets?per_page=100" \
+            --jq '.[] | "\(.id)\t\(.name)"' | while IFS=$'\t' read -r id name; do
+            label=""
+            case "$name" in
+              *-setup.exe)      label="Windows Installer (NSIS)" ;;
+              *-portable.zip)   label="Windows Portable (.zip)" ;;
+              *.AppImage)       label="Linux AppImage" ;;
+              *.deb)            label="Linux Debian/Ubuntu (.deb)" ;;
+              *.rpm)            label="Linux Fedora/RHEL (.rpm)" ;;
+              *goodnotes*.rnpp) label="GoodNotes Importer Plugin (.rnpp)" ;;
+            esac
+            if [ -n "$label" ]; then
+              gh api -X PATCH "repos/$REPO/releases/assets/$id" -f label="$label" > /dev/null
+              echo "Labelled $name -> $label"
+            fi
+          done
