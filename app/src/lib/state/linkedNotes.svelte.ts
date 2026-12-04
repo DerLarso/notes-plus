@@ -239,6 +239,8 @@ function applyChange(tab: Tab, msg: ChangeMessage) {
     if (next !== layer.blocks) layer.blocks = next;
   }
 
+  // Another window's edit is in its own history, not this one's.
+  tab.history.forget();
   if (active) {
     tab.history.rebaseGesture(msg.layers, !!msg.pages);
     canvasManager.cleanCache();

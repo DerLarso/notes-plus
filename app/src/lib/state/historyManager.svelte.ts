@@ -6,6 +6,7 @@ import { lassoManager } from "#lib/editor/state/lassoManager.svelte.ts";
 import { selectionFromIds, selectionIds } from "#lib/editor/tools/lasso.ts";
 import type { Block, Page } from "#lib/tauri/bindings.ts";
 import { contentManager } from "./contentManager.svelte";
+import { record, unrecorded, type Recorded } from "./historyGuard";
 import { applyLayerDiff, diffBlocks, isEmptyDiff, rebaseBlocks, type LayerDiff } from "./layerDiff";
 
 /*
@@ -69,9 +70,12 @@ export class HistoryManager {
   #savedContentId = $state(0);
   #applying = false;
   #baseContentId = $state(0);
+  /** The note as history last left it (dev builds only, see `historyGuard.ts`). */
+  #seen?: Recorded;
 
   begin(label: string) {
     if (this.#applying) return;
+    if (import.meta.env.DEV) this.#checkUnrecorded(label);
     this.#cached.clear();
     this.#label = label;
     this.#currentPage = contentManager.currentPage;
@@ -87,6 +91,7 @@ export class HistoryManager {
   commit() {
     const historyEntry = this.buildEntry();
     this.cleanup();
+    this.#remember();
 
     if (!historyEntry) return;
 
@@ -140,6 +145,7 @@ export class HistoryManager {
       canvasManager.cleanCache();
     } finally {
       this.#applying = false;
+      this.#remember();
     }
 
     this.#notify(entry, `Undo ${entry.label}`, "before");
@@ -168,6 +174,7 @@ export class HistoryManager {
       canvasManager.cleanCache();
     } finally {
       this.#applying = false;
+      this.#remember();
     }
 
     this.#notify(entry, `Redo ${entry.label}`, "after");
@@ -211,6 +218,34 @@ export class HistoryManager {
    * gesture's starting point along, so its entry records only its own edit
    * (and undoing it leaves the other window's alone).
    */
+  /**
+   * Forgets what the note looked like, for a change made outside history
+   * on purpose (another window's edit), so the next gesture does not
+   * report it.
+   */
+  forget() {
+    this.#seen = undefined;
+  }
+
+  #remember() {
+    if (import.meta.env.DEV) this.#seen = record(contentManager.pages);
+  }
+
+  /**
+   * Warns about changes made since history last saw the note: they cannot
+   * be undone and never reached linked windows. `abort` does not remember,
+   * so a cancelled gesture that changed the note is reported too.
+   */
+  #checkUnrecorded(label: string) {
+    if (!this.#seen) return;
+    const changed = unrecorded(this.#seen, contentManager.pages);
+    if (changed.length)
+      console.warn(
+        `[history] ${changed.join(", ")} changed outside an undo step (noticed before "${label}"). ` +
+          "Wrap the change in history.begin/commit or tabManager.transact.",
+      );
+  }
+
   rebaseGesture(diffs: LayerDiff[], pagesChanged: boolean) {
     if (this.#label === undefined) return;
     for (const d of diffs) {

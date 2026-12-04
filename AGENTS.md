@@ -234,7 +234,12 @@ Singleton classes using Svelte 5 runes:
   commit, undo and redo is reported (`onCommit`) as a `HistoryChange` of
   block-level diffs (`layerDiff.ts`), which linked windows send each other;
   undo applies its patch with `rebaseBlocks`, so edits another window made
-  since survive.
+  since survive. In dev builds it remembers the note as it left it and
+  warns (`[history] … changed outside an undo step`) at the next gesture
+  if blocks or pages changed in between (`historyGuard.ts`, tested): such
+  a change cannot be undone and never reaches linked windows. Changes
+  made outside history on purpose call `history.forget()` (another
+  window's edit does).
 - `lassoManager`, `textEditor`, `overlayManager`, `popupManager`,
   `settingsStore` (`updateSettings(patch)`), `fsStore`.
 
