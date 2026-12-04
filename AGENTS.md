@@ -547,6 +547,20 @@ id, page id). Every window hears `jot-notes-changed`. The page picker
 thumbnails; a notebook that is not open is read with `peek_note`, which
 leaves the recent list alone, and its asset session is closed on leaving.
 
+### Zoom writing box
+
+A magnified writing strip docked at the bottom of the editor (OneNote /
+GoodNotes style; `ZoomWritingBox.svelte`, state in
+`state/zoomBoxManager.svelte.ts`, geometry in `zoomBox.ts`, tested). The
+same component draws the dashed target frame on the page (`part="target"`,
+dragged to move) and the strip (`part="strip"`). The strip only writes: it
+takes the pen or highlighter and ignores other tools, and wraps each stroke
+in its own history step like `canvasController`, so undo and linked windows
+see it. Auto-advance moves the box right after a stroke reaches the last
+quarter of the **box** (`advanceThreshold`); the strip usually shows more
+than the box, so its tint is drawn from that page position, not as a
+fraction of the strip.
+
 ### Reordering by hold
 
 `editor/holdReorder.svelte.ts` (`HoldReorder`, the `item` action) reorders

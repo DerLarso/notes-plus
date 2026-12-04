@@ -20,6 +20,7 @@ import {
   IconRuler2,
   IconSettings,
   IconStar,
+  IconZoomInArea,
   IconZoomReset,
 } from "@tabler/icons-svelte";
 import { handleSave } from "#lib/editor/handleSave.svelte.ts";
@@ -31,6 +32,7 @@ import { canvasManager } from "#lib/editor/state/canvasManager.svelte.ts";
 import { cropDialog } from "#lib/editor/state/cropDialog.svelte.ts";
 import { lassoManager } from "#lib/editor/state/lassoManager.svelte.ts";
 import { rulerManager } from "#lib/editor/state/rulerManager.svelte.ts";
+import { zoomBoxManager } from "#lib/editor/state/zoomBoxManager.svelte.ts";
 import type { Tool } from "#lib/editor/tools/registry.ts";
 import { SETTINGS_CATEGORIES, SETTINGS_JUMP_EVENT } from "#lib/library/settingsCategories.ts";
 import { palette } from "#lib/palette/palette.svelte.ts";
@@ -111,6 +113,13 @@ export function registerBuiltinCommands(opts: { quit: () => Promise<void> }): ()
         rulerManager.toggle(
           canvasManager.translateToRelative(canvasManager.width / 2, canvasManager.height / 2),
         ),
+    },
+    {
+      id: "editor.zoom-box",
+      label: () => (zoomBoxManager.open ? "Hide zoom writing box" : "Zoom writing box"),
+      icon: IconZoomInArea,
+      when: "editor",
+      run: () => zoomBoxManager.toggle(),
     },
     {
       id: "editor.dark-pages",

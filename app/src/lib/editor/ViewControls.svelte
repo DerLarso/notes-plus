@@ -14,6 +14,7 @@
     IconLayoutRows,
     IconNote,
     IconCheck,
+    IconZoomInArea,
   } from "@tabler/icons-svelte";
   import { settingsStore, updateSettings } from "#lib/state/settingsStore.svelte.ts";
   import { contentManager } from "#lib/state/contentManager.svelte.ts";
@@ -21,6 +22,7 @@
   import { tabManager } from "#lib/state/tabManager.svelte.ts";
   import { jotStore } from "#lib/state/jotStore.svelte.ts";
   import { canvasManager } from "./state/canvasManager.svelte";
+  import { zoomBoxManager } from "./state/zoomBoxManager.svelte";
   import { isFreeInfinite } from "./pageFormats";
   import PresenterBar from "#lib/present/PresenterBar.svelte";
 
@@ -157,6 +159,15 @@
     title={isFreeInfinite(contentManager.page) ? "Fit to content (Ctrl+0)" : "Fit page (Ctrl+0)"}
   >
     <IconFocus2 size={20} />
+  </button>
+  <button
+    class={[btn, zoomBoxManager.open && "bg-primary/15 text-primary"]}
+    onclick={() => zoomBoxManager.toggle()}
+    aria-label="Zoom writing box"
+    aria-pressed={zoomBoxManager.open}
+    title="Zoom writing box"
+  >
+    <IconZoomInArea size={20} />
   </button>
   <button
     class={btn}

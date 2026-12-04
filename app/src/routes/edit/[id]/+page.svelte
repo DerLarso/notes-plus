@@ -6,6 +6,7 @@
   import { tick, untrack } from "svelte";
   import LassoSelection from "#lib/editor/LassoSelection.svelte";
   import Ruler from "#lib/editor/Ruler.svelte";
+  import ZoomWritingBox from "#lib/editor/ZoomWritingBox.svelte";
   import { canvasManager } from "#lib/editor/state/canvasManager.svelte.ts";
   import { canvasController } from "#lib/editor/canvasController.svelte.ts";
   import LassoMenu from "#lib/editor/LassoMenu.svelte";
@@ -219,6 +220,7 @@
       {/each}
     </g>
     <Ruler />
+    <ZoomWritingBox part="target" />
     <LassoSelection />
     {#each laserManager.strokes as s (s.id)}
       <path
@@ -238,3 +240,4 @@
 <PdfImportDialog />
 <ViewControls />
 <PageRail />
+<ZoomWritingBox part="strip" />
