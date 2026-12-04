@@ -11,6 +11,8 @@
     shareNotebook,
   } from "#lib/library/actions.svelte.ts";
   import { formatPageRanges, parsePageRanges } from "#lib/editor/import/pageRanges.ts";
+  import { sessionAssets } from "#lib/editor/assets.ts";
+  import PagePickerGrid from "./PagePickerGrid.svelte";
   import Switch from "./Switch.svelte";
   import { allTags } from "#lib/library/tags.ts";
   import { fsStore } from "#lib/state/fsStore.svelte.ts";
@@ -33,9 +35,29 @@
   // Share: what the copy leaves out, and which pages it has.
   let strip = $state({ folder: true, tags: true, timestamps: false, bookmarks: false, regions: false });
   let allPages = $state(true);
-  let range = $state("");
-  const pageCount = $derived(d?.kind === "share" ? d.tab.note.content.pages.length : 0);
-  const picked = $derived(allPages ? null : parsePageRanges(range, pageCount));
+  let pickedIds = $state<string[]>([]);
+  let rangeDraft = $state<string>();
+  const sharePages = $derived(d?.kind === "share" ? d.tab.note.content.pages : []);
+  const shareAssets = $derived(d?.kind === "share" ? sessionAssets(d.tab.assets) : undefined);
+  const pageCount = $derived(sharePages.length);
+  const pickedNumbers = $derived(
+    sharePages.flatMap((p, i) => (pickedIds.includes(p.id) ? [i + 1] : [])),
+  );
+  const rangeValid = $derived(
+    rangeDraft === undefined || rangeDraft.trim() === "" || parsePageRanges(rangeDraft, pageCount) !== null,
+  );
+
+  function setPickedIds(next: string[]) {
+    rangeDraft = undefined;
+    pickedIds = next;
+  }
+
+  function typeShareRange(val: string) {
+    rangeDraft = val;
+    const nums = parsePageRanges(val, pageCount);
+    if (nums) pickedIds = nums.map((n) => sharePages[n - 1].id);
+    else if (val.trim() === "") pickedIds = [];
+  }
 
   // Prefill when a dialog opens, and select the text so typing replaces it.
   $effect(() => {
@@ -49,7 +71,8 @@
       tags = [...d.tab.note.meta.tags];
     } else if (d.kind === "share") {
       allPages = true;
-      range = formatPageRanges(Array.from({ length: d.tab.note.content.pages.length }, (_, i) => i + 1));
+      rangeDraft = undefined;
+      pickedIds = d.tab.note.content.pages.map((p) => p.id);
     } else folder = d.files[0]?.folder ?? null;
     tick().then(() => input?.select());
   });
@@ -66,8 +89,7 @@
       else if (d.kind === "saveToLibrary") {
         if (!(await saveToLibrary(d.tab, { title: text, folder, tags }))) return;
       } else if (d.kind === "share") {
-        const pages = d.tab.note.content.pages;
-        const ids = picked ? picked.map((n) => pages[n - 1].id) : undefined;
+        const ids = allPages ? undefined : pickedIds;
         if (!(await shareNotebook(d.tab, { ...strip, pages: ids }))) return;
       } else {
         const to = text.split("/").map((s) => s.trim()).filter(Boolean).join("/");
@@ -105,7 +127,7 @@
     !d
       ? false
       : d.kind === "share"
-        ? allPages || !!picked?.length
+        ? allPages || (rangeValid && pickedIds.length > 0)
         : d.kind === "move" || d.kind === "tags" || !!text.trim(),
   );
 </script>
@@ -164,18 +186,49 @@
             checked={allPages}
             onChange={(v) => { allPages = v; }}
           />
-          {#if !allPages}
-            <input
-              bind:value={range}
-              class={[
-                "h-11 px-3 rounded-xl bg-base-3 focus:outline-none focus:ring-2",
-                picked ? "focus:ring-primary" : "ring-2 ring-destructive",
-              ]}
-              placeholder="e.g. 1-3, 7"
-              aria-label="Pages to share"
-              aria-invalid={!picked}
-              autocomplete="off"
-            />
+          {#if !allPages && pageCount > 1}
+            <div class="flex flex-col gap-3">
+              <div class="flex flex-row gap-2">
+                <input
+                  value={rangeDraft ?? formatPageRanges(pickedNumbers)}
+                  oninput={(e) => typeShareRange(e.currentTarget.value)}
+                  onblur={() => {
+                    if (rangeValid) rangeDraft = undefined;
+                  }}
+                  class={[
+                    "flex-1 min-w-0 h-11 px-3 rounded-xl bg-base-3 focus:outline-none focus:ring-2",
+                    rangeValid ? "focus:ring-primary" : "ring-2 ring-destructive",
+                  ]}
+                  placeholder="e.g. 1-3, 7"
+                  aria-label="Pages to share"
+                  aria-invalid={!rangeValid}
+                  autocomplete="off"
+                />
+                <button
+                  type="button"
+                  class="h-11 px-3 rounded-xl border-2 border-content-1/10 text-content-2 hover:text-content-1 hover:bg-overlay/30 font-semibold active:scale-95 transition-all"
+                  onclick={() => setPickedIds(sharePages.map((p) => p.id))}
+                >
+                  All
+                </button>
+                <button
+                  type="button"
+                  class="h-11 px-3 rounded-xl border-2 border-content-1/10 text-content-2 hover:text-content-1 hover:bg-overlay/30 font-semibold active:scale-95 transition-all"
+                  onclick={() => setPickedIds([])}
+                >
+                  None
+                </button>
+              </div>
+              <div class="max-h-72 overflow-y-auto p-3 rounded-xl bg-base-1/60 border border-content-1/10">
+                <PagePickerGrid
+                  pages={sharePages}
+                  selected={pickedIds}
+                  onChange={setPickedIds}
+                  assets={shareAssets}
+                  compact
+                />
+              </div>
+            </div>
           {/if}
         </div>
       {:else if d.kind === "move"}
