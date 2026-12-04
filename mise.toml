@@ -46,6 +46,10 @@ description = "Project rules the compilers miss (app/scripts/lintRules.ts)"
 run = "cd app && bun scripts/lint.ts"
 alias = "l"
 
+[tasks.smoke]
+description = "Smoke tests against the running dev app (start it with remote debugging, see AGENTS.md)"
+run = "cd app && bun scripts/smoke/zoomStrip.ts && bun scripts/smoke/editing.ts"
+
 [tasks.check-win]
 description = "Check Rust code for Windows using cargo-xwin"
 run = "cargo xwin check --workspace --target x86_64-pc-windows-msvc"

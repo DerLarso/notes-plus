@@ -51,7 +51,7 @@ Once the inner loop is green, always run the full regression suite before finish
 - Static checks: `mise run check` (`cargo check`, `clippy`, `svelte-check`, and the project lint `app/scripts/lint.ts`)
 - Frontend tests, as CI runs them: `cd app && bunx vitest run` (not `bun test`, which is Bun's own runner; `bun run test` starts watch mode in a terminal)
 - Rust tests: `cargo test --workspace`
-- **In-app verification (UI-facing changes):** Verify in the running app via WebView2 CDP (`--remote-debugging-port=9333`, per `AGENTS.md`), using a new notebook and closing it unedited. Check beyond the happy path: undo/redo, non-default tools, visual/coordinate boundaries, and cold-start order when startup/IPC is touched. **Never skip quietly** — each relevant in-app check must either be run or explicitly listed in the final report as `"not run, because …"`.
+- **In-app verification (UI-facing changes):** With the dev app running under WebView2 remote debugging (`--remote-debugging-port=9333`, per `AGENTS.md`), run `mise run smoke`, and add a scenario to `app/scripts/smoke/` for new input surfaces or editor behaviour (build on `cdp.ts`; work in an unfiled notebook and close it). Check the console for `[history]` warnings: the dev build reports note changes made outside an undo step. Check beyond the happy path: undo/redo, non-default tools, visual/coordinate boundaries, and cold-start order when startup/IPC is touched. **Never skip quietly** — each relevant in-app check must either be run or explicitly listed in the final report as `"not run, because …"`.
 
 If the outer loop surfaces a new failure or regression, feed it back into the inner loop and repeat until a full run is completely clean.
 
@@ -66,7 +66,7 @@ Check `git diff` for each pattern below. Record every hit and your answer in the
 | Pattern in `git diff` | Required evidence / action |
 |---|---|
 | `remove_dir_all`, `remove_file`, `rename`, `fs::write` | Show that old user data survives a failure at each step; add a failure-path test. |
-| `.blocks =`, `.pages =`, `.layers =` outside history/`transact` | Show which `begin`/`commit` or `transact` covers the mutation. |
+| `.blocks =`, `.pages =`, `.layers =` outside history/`transact` | Show which `begin`/`commit` or `transact` covers the mutation. *(dev build: `[history]` warning at the next gesture)* |
 | `current_layer`, `current_page` outside `contentManager` | Use the `contentManager` accessor instead. *(lint: indexing with `current_layer`)* |
 | `addPoint`, `finishStroke`, tool internals outside `tools/` | Route through `toolDef(...).handlers`. |
 | New `emit`/`listen`, or `await` before `ready()` | State what must be loaded first and how cold-start order is guaranteed. |

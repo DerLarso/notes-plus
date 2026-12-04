@@ -64,6 +64,7 @@ mise run check          # alias: c   -- rust + frontend checks + project lint
 mise run check-rust     # alias: crs -- cargo check + clippy, both crates
 mise run check-frontend # alias: cfr -- svelte-check
 mise run lint           # alias: l   -- project rules (app/scripts/lint.ts)
+mise run smoke          #              -- smoke tests against the running dev app (see below)
 cd app && bunx vitest run  # frontend tests, as CI runs them
 mise run bump alpha     # version in package.json, tauri.conf.json, both Cargo.toml, Cargo.lock
                         # (alpha|beta|rc|patch|minor|major or an exact x.y.z[-pre.N])
@@ -115,6 +116,16 @@ buttons by `aria-label`, read state or call
   restarts the app; the first page load after a start may be blank while
   Vite bundles dependencies (reload).
 - It works on the real library: use a new notebook and close it unedited.
+
+**Smoke tests** (`app/scripts/smoke/`, `mise run smoke`) drive the running
+dev app this way with real pointer input: `zoomStrip.ts` (strip strokes
+undo, other tools do not draw, auto-advance only in the tint) and
+`editing.ts` (pen, highlighter, shapes, eraser, lasso, pages, undo/redo).
+Both fail on any `[history]` warning. They work in a new notebook marked
+unfiled, so autosave never writes it, and close it; drags are placed on
+the page (`onPage`) and refused if they would start on a bar. `cdp.ts` is
+the small CDP client to build more on. They need the app running with
+remote debugging, so CI does not run them.
 
 **CI** (`.github/workflows/`): `ci.yml` runs clippy (`-D warnings`), the Rust
 and frontend tests and svelte-check on Windows and Ubuntu for every push to
