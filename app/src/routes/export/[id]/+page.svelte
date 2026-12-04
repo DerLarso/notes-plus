@@ -498,11 +498,11 @@
         </div>
         {#if contentManager.pages.length > 1}
           <div class="absolute top-3 left-1/2 -translate-x-1/2 flex flex-row items-center gap-1 p-1 rounded-xl bg-base-1 shadow">
-            <button class="w-9 h-9 grid place-items-center rounded-lg hover:bg-overlay/30 disabled:opacity-30" disabled={previewPage === 0} onclick={() => (previewPage -= 1)} aria-label="Previous page">
+            <button class="w-9 h-9 grid place-items-center rounded-lg hover:bg-overlay/30 disabled:opacity-30" disabled={previewPage === 0} onclick={() => (previewPage -= 1)} title="Previous page" aria-label="Previous page">
               <IconChevronLeft size={18} />
             </button>
             <span class="text-sm font-semibold tabular-nums px-2">Page {previewPage + 1} / {contentManager.pages.length}</span>
-            <button class="w-9 h-9 grid place-items-center rounded-lg hover:bg-overlay/30 disabled:opacity-30" disabled={previewPage >= contentManager.pages.length - 1} onclick={() => (previewPage += 1)} aria-label="Next page">
+            <button class="w-9 h-9 grid place-items-center rounded-lg hover:bg-overlay/30 disabled:opacity-30" disabled={previewPage >= contentManager.pages.length - 1} onclick={() => (previewPage += 1)} title="Next page" aria-label="Next page">
               <IconChevronRight size={18} />
             </button>
           </div>

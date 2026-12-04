@@ -87,6 +87,7 @@
     >
       <button
         class="aspect-square items-center flex flex-row gap-4 justify-center focus:outline-none border-success text-success border-2 hover:text-success-content hover:bg-success focus:bg-success/10 active:scale-95 transition-all p-2 rounded-xl cursor-pointer"
+        title="Add jot note"
         aria-label="Add jot note"
       >
         <IconPencil />

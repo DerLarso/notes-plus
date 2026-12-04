@@ -230,6 +230,7 @@
                     class="w-full p-2 pb-0 active:scale-[0.98] transition-all"
                     onclick={() => (contentManager.currentPage = i)}
                     aria-current={active ? "page" : undefined}
+                    title="Open {page.name}"
                     aria-label="Open {page.name}"
                   >
                     <PageThumbnail {page} />

@@ -283,6 +283,7 @@
                       type="button"
                       class={[chipBtn, "hover:bg-primary/20"]}
                       onclick={() => jotStore.update(jot.id, (j) => (j.page_ref = null))}
+                      title="Remove the linked page"
                       aria-label="Remove the linked page"
                     >
                       <IconX size={14} />
@@ -305,6 +306,7 @@
                       type="button"
                       class={[chipBtn, overdue ? "hover:bg-warning/20" : "hover:bg-primary/20"]}
                       onclick={() => jotStore.update(jot.id, (j) => (j.due_at = null))}
+                      title="Remove the due date"
                       aria-label="Remove the due date"
                     >
                       <IconX size={14} />

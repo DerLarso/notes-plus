@@ -43,6 +43,7 @@
       <button
         class="ml-auto text-content-1 opacity-50 transition-all hover:text-destructive hover:opacity-100 active:scale-90"
         onclick={onClose}
+        title="Close"
         aria-label="Close"
       >
         <IconX />

@@ -171,6 +171,7 @@
       updateTab(-1);
       goto(resolve("/(dashboard)"));
     }}
+    title="Home"
     aria-label="Home"
   >
     <IconHome />
@@ -248,6 +249,7 @@
         <button
           data-no-tear
           class="w-9 h-9 -my-1 -mr-1 grid place-items-center rounded-lg opacity-50 hover:opacity-100 hover:text-destructive hover:bg-overlay/30 transition-all"
+          title="Close {tab.note.meta.title}"
           aria-label="Close {tab.note.meta.title}"
           onclick={() => {
             tabManager.remove(i);

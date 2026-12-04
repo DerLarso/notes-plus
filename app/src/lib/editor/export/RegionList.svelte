@@ -109,6 +109,7 @@
       <button
         class="w-11 h-12 grid place-items-center text-content-3 hover:text-destructive transition-all"
         onclick={() => onremove(r.id)}
+        title="Remove {r.name}"
         aria-label="Remove {r.name}"
       >
         <IconTrash size={18} />

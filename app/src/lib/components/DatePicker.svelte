@@ -151,13 +151,13 @@
       class="flex flex-col gap-3 p-3 rounded-xl bg-base-2 border-2 border-content-1/10"
     >
       <div class="flex flex-row items-center justify-between">
-        <button type="button" class={iconBtn} onclick={() => shiftMonth(-1)} aria-label="Previous month">
+        <button type="button" class={iconBtn} onclick={() => shiftMonth(-1)} title="Previous month" aria-label="Previous month">
           <IconChevronLeft size={20} />
         </button>
         <span class="font-semibold text-content-1" aria-live="polite">
           {monthFormat.format(new Date(year, month, 1))}
         </span>
-        <button type="button" class={iconBtn} onclick={() => shiftMonth(1)} aria-label="Next month">
+        <button type="button" class={iconBtn} onclick={() => shiftMonth(1)} title="Next month" aria-label="Next month">
           <IconChevronRight size={20} />
         </button>
       </div>

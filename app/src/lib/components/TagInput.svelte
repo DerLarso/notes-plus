@@ -57,6 +57,7 @@
           type="button"
           class="w-6 h-6 grid place-items-center rounded-md hover:bg-primary/20 active:scale-90 transition-all"
           onclick={() => remove(i)}
+          title="Remove tag {tag}"
           aria-label="Remove tag {tag}"
         >
           <IconX size={14} />

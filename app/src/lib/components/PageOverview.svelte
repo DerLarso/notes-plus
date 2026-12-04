@@ -422,6 +422,7 @@
     <button
       class="w-full active:scale-[0.98] transition-transform"
       onclick={() => tap(page, i)}
+      title={selecting ? `Select ${page.name}` : `Open ${page.name}`}
       aria-label={selecting ? `Select ${page.name}` : `Open ${page.name}`}
       aria-pressed={selecting ? isSelected : undefined}
       aria-current={current ? "page" : undefined}
@@ -450,6 +451,7 @@
       <button
         class="w-8 h-8 shrink-0 grid place-items-center rounded-lg text-content-3 hover:text-content-1 hover:bg-overlay/30 active:scale-90 transition-all"
         onclick={(e) => showMenu(e, pageMenu(page, i), page.name)}
+        title="More for {page.name}"
         aria-label="More for {page.name}"
       >
         <IconDots size={18} />
@@ -609,6 +611,7 @@
               <button
                 class={iconBtn}
                 onclick={(e) => showMenu(e, sectionMenu(g, gi), s.name)}
+                title="More for {s.name}"
                 aria-label="More for {s.name}"
               >
                 <IconDots size={20} />
