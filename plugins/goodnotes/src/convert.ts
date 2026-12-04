@@ -9,7 +9,7 @@ import type { GnElement, GnNotebook, GnStroke, GnText, PathPoint, Pt, Rgba } fro
 
 export const SCALE = 192 / 132;
 
-/** perfect-freehand thinning for strokes whose width varies (`editor/pressure.ts`, "strong"). */
+/** Outline thinning for strokes whose width varies (`editor/pressure.ts`, "strong"). */
 const THINNING = 0.65;
 /** Distance between sampled points along a curve, in GoodNotes units. */
 const STEP = 1.5;
@@ -61,7 +61,7 @@ const median = (v: number[]) => {
 };
 
 /**
- * Width factors as pressure: perfect-freehand draws `thickness * (1 -
+ * Width factors as pressure: the app draws `thickness * (1 -
  * thinning * (1 - 2 * pressure))`, so a factor `r` of the nominal width
  * is the pressure `(r - 1 + thinning) / (2 * thinning)`.
  */

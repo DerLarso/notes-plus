@@ -1,7 +1,7 @@
 import type { PenPressure, Point } from "#lib/tauri/bindings.ts";
 
 /**
- * perfect-freehand's `thinning` for each pressure setting: how far the
+ * The outline's `thinning` (`strokeRadius` in `svg.ts`) for each pressure setting: how far the
  * width moves from the nominal one between no and full pressure. At a
  * pressure of 0.5 (and with a mouse, which always reports 0.5) the stroke
  * has exactly the chosen width.

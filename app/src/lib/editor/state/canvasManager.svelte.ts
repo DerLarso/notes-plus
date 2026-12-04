@@ -31,7 +31,7 @@ import {
   type Tool,
 } from "../tools/registry";
 import { erase, untouched } from "../tools/erase";
-import { centerLine } from "../svg";
+import { centerLine, simplifyLine } from "../svg";
 import { adaptInk, displayPaper, isDarkPaper, type PaperColors } from "../inkColor";
 import { dragTransform, recognizeShape, shapePoints, snapLineEnd, type Shape } from "../shapes";
 import { figureShapes, type Figure } from "../figures";
@@ -968,8 +968,11 @@ class CanvasManager {
           continue;
         }
 
-        // Cut the line as drawn, not the raw input (see `centerLine`).
-        e.line ??= s.smoothed ? s.points : centerLine(s.points, s.thickness);
+        // Cut the line as drawn, not the raw input (see `centerLine`),
+        // thinned out, as the pieces are stored (see `simplifyLine`).
+        e.line ??= s.smoothed
+          ? s.points
+          : simplifyLine(centerLine(s.points, s.thickness), s.thickness, s.thinning ?? 0);
         const pieces = e.line.length ? erase(e.line, p, r) : [];
         if (untouched(e.line, pieces)) {
           next.push(e);

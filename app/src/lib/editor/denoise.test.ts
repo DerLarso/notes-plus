@@ -60,4 +60,26 @@ describe("denoise", () => {
     expect(denoise(dot)).toBe(dot);
     expect(denoise(two)).toBe(two);
   });
+
+  it("irons out shallow-angle staircases (1 px step every 4 px)", () => {
+    const shallow: Point[] = Array.from({ length: 60 }, (_, i) => ({
+      x: Math.floor(i / 4) * Q,
+      y: i * Q,
+      pressure: 0.5,
+    }));
+    const before = medianTurn(shallow);
+    const after = medianTurn(denoise(shallow, 2));
+    expect(after).toBeLessThan(Math.max(before / 3, 2));
+  });
+
+  it("keeps sharp intentional corners close to the corner vertex", () => {
+    const corner: Point[] = [
+      ...Array.from({ length: 21 }, (_, i) => ({ x: i * 1, y: 0, pressure: 0.5 })),
+      ...Array.from({ length: 20 }, (_, i) => ({ x: 20, y: (i + 1) * 1, pressure: 0.5 })),
+    ];
+    const out = denoise(corner, 2);
+    const apex = out[20];
+    // Corner-aware smoothing keeps the apex close to (20, 0) instead of rounding it heavily.
+    expect(Math.hypot(apex.x - 20, apex.y - 0)).toBeLessThan(1.5);
+  });
 });

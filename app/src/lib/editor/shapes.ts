@@ -111,7 +111,7 @@ export function shapePoints(shape: Shape, pressure = 0.5): Point[] {
 /**
  * Points along each edge of a polyline, crowded at the corners: with a
  * point only at each corner the outline (which curves between its points)
- * bulges the edges, and perfect-freehand treats a 90° turn as a smooth one.
+ * bulges the edges and rounds the corners off.
  */
 function edgePoints(c: Point2D[]): Point2D[] {
   if (c.length < 2) return c;

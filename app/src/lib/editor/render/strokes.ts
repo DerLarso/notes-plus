@@ -3,7 +3,7 @@ import { fillPathData } from "../fills";
 import { strokeToPath } from "../svg";
 
 /*
- * Outlining a stroke with perfect-freehand is the expensive part of drawing,
+ * Outlining a stroke (`svg.ts`) is the expensive part of drawing,
  * so the resulting Path2D is cached by stroke id. Strokes are never mutated in
  * place (an edit mints a new id), so an id's path never goes stale.
  */
