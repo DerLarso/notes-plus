@@ -1,9 +1,16 @@
 use std::path::{Path, PathBuf};
 
-use tauri::AppHandle;
+use common::util::is_rnpf;
+use tauri::{AppHandle, Manager};
 use thiserror::Error;
 
-use crate::{commands::open_and_emit, structs::Result};
+use crate::{
+    commands::open_and_emit,
+    plugins,
+    structs::Result,
+    util::handle_drag_drop::{install_plugin_archives, stage_foreign_files_to},
+    windows,
+};
 
 #[derive(Debug, Error)]
 pub enum ArgsError {
@@ -40,7 +47,30 @@ pub(crate) fn handle_args(
     }
 
     if !paths.is_empty() {
-        open_and_emit(app, &paths);
+        let mut rnpf = Vec::new();
+        let mut rnpp = Vec::new();
+        let mut foreign = Vec::new();
+        for p in paths {
+            if plugins::is_plugin_archive(&p) {
+                rnpp.push(p);
+            } else if is_rnpf(&p) {
+                rnpf.push(p);
+            } else if plugins::matches_enabled_file_handler(app, &p) {
+                foreign.push(p);
+            } else {
+                rnpf.push(p);
+            }
+        }
+        if !rnpf.is_empty() {
+            open_and_emit(app, &rnpf);
+        }
+        if !rnpp.is_empty() {
+            install_plugin_archives(app, rnpp);
+        }
+        if !foreign.is_empty() {
+            let target = app.state::<windows::WindowRegistry>().target_window(app);
+            stage_foreign_files_to(app, target, foreign);
+        }
     }
 
     Ok(())

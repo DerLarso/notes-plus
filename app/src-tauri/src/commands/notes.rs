@@ -24,10 +24,22 @@ use crate::{
 pub async fn open_notes_dialog(app: tauri::AppHandle, window: tauri::WebviewWindow) -> Vec<OpenData> {
     let label = window.label().to_string();
     tauri::async_runtime::spawn_blocking(move || {
-        let paths = app
-            .dialog()
-            .file()
-            .add_filter("RedNotes Plus File", &["rnpf"])
+        let handlers = crate::plugins::enabled_file_handlers(&app);
+        let mut dialog = app.dialog().file();
+        // The first filter is the one the dialog starts on, so with plugin
+        // formats the combined one comes first, or their files stay hidden.
+        if !handlers.is_empty() {
+            let all_exts: Vec<&str> = std::iter::once("rnpf")
+                .chain(handlers.iter().flat_map(|h| h.extensions.iter().map(String::as_str)))
+                .collect();
+            dialog = dialog.add_filter("All supported notebooks", &all_exts);
+        }
+        dialog = dialog.add_filter("RedNotes Plus File", &["rnpf"]);
+        for h in &handlers {
+            let exts: Vec<&str> = h.extensions.iter().map(String::as_str).collect();
+            dialog = dialog.add_filter(&h.label, &exts);
+        }
+        let paths = dialog
             .set_picker_mode(tauri_plugin_dialog::PickerMode::Document)
             .blocking_pick_files();
 
@@ -40,14 +52,23 @@ pub async fn open_notes_dialog(app: tauri::AppHandle, window: tauri::WebviewWind
         };
 
         let mut notes: Vec<PathBuf> = Vec::new();
+        let mut foreign: Vec<PathBuf> = Vec::new();
         for f in paths {
             if let Some(p) = f.as_path() {
+                if !common::util::is_rnpf(p) {
+                    foreign.push(PathBuf::from(p));
+                    continue;
+                }
                 let p_str = p.to_string_lossy();
                 if crate::windows::focus_owner(&app, &p_str, Some(&label)) {
                     continue;
                 }
                 notes.push(PathBuf::from(p));
             }
+        }
+
+        if !foreign.is_empty() {
+            crate::util::stage_foreign_files_to(&app, label, foreign);
         }
 
         open_paths(&notes)

@@ -2,11 +2,16 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { IconPuzzle } from "@tabler/icons-svelte";
 import { commandRegistry, type CommandDef } from "#lib/commands/registry.svelte.ts";
+import { isContentLayer } from "#lib/editor/layers.ts";
+import { snapshotNote } from "#lib/editor/plain.svelte.ts";
 import { sidebarItems, toolbarItems, type SidebarItem, type ToolbarItem } from "#lib/slots/slots.svelte.ts";
+import { contentManager } from "#lib/state/contentManager.svelte.ts";
 import { popupManager, type PopupType } from "#lib/state/popupManager.svelte.ts";
+import { tabManager } from "#lib/state/tabManager.svelte.ts";
+import { timeout } from "#lib/util/timeout.ts";
 import { importers } from "./importers.svelte.ts";
 import type { Importer } from "./importTypes.ts";
-import { commands, events, type PluginInfo } from "#lib/tauri/bindings.ts";
+import { commands, events, type Block, type NoteData, type Page, type PluginInfo } from "#lib/tauri/bindings.ts";
 
 /*
  * Loads enabled plugins into this window. Rust decides what is enabled
@@ -20,7 +25,7 @@ import { commands, events, type PluginInfo } from "#lib/tauri/bindings.ts";
 type Unregister = () => void;
 type WithoutIcon<T> = Omit<T, "icon">;
 
-/** What a plugin's `activate(api)` receives. Version 1; Step 2 grows it. */
+/** What a plugin's `activate(api)` receives. Version 1 facade. */
 export interface PluginApi {
   apiVersion: 1;
   plugin: { id: string; name: string; version: string };
@@ -29,10 +34,22 @@ export interface PluginApi {
   registerSidebarItem(item: WithoutIcon<SidebarItem>): Unregister;
   registerToolbarItem(item: WithoutIcon<ToolbarItem>): Unregister;
   /**
-   * Opens files of other apps as notebooks: by drag and drop, and through
-   * "Import…" (dashboard sidebar, Quick Open). See `importTypes.ts`.
+   * Opens files of other apps as notebooks: by drag and drop, open dialog,
+   * CLI / "Open with", and through "Import…". See `importTypes.ts`.
    */
   registerImporter(importer: Importer): Unregister;
+  /** Safe read/write facade over the active notebook (snapshots + undoable transactions). */
+  note: {
+    current(): NoteData | null;
+    currentPage(): Page | null;
+    /** Appends blocks to the active unlocked content layer as one undo step, minting fresh ids. */
+    addBlocks(blocks: Block[], label?: string): boolean;
+  };
+  /** Scoped JSON storage persisted at `<data>/plugins/<id>/data.json`. */
+  storage: {
+    get<T = unknown>(): Promise<T | null>;
+    set(value: unknown): Promise<void>;
+  };
   notify(message: string, type?: PopupType): void;
   /** Runs when the plugin is disabled or the window closes. */
   onUnload(fn: () => void): void;
@@ -68,6 +85,41 @@ function makeApi(info: PluginInfo, disposers: (() => void)[]): PluginApi {
     registerToolbarItem: (item) =>
       track(toolbarItems.register({ ...item, id: own(item.id), icon: IconPuzzle })),
     registerImporter: (importer) => track(importers.register({ ...importer, id: own(importer.id) })),
+    note: {
+      current: () => (tabManager.tab ? snapshotNote(tabManager.tab.note) : null),
+      currentPage: () => {
+        if (!tabManager.tab) return null;
+        const snap = snapshotNote(tabManager.tab.note);
+        return snap.content.pages[snap.state.current_page] ?? null;
+      },
+      addBlocks: (blocks, label = info.name) => {
+        const tab = tabManager.tab;
+        if (!tab || blocks.length === 0) return false;
+        // activeLayer clamps a stale index and skips the Background/PDF layers.
+        const layer = contentManager.layers[contentManager.activeLayer];
+        if (!layer || !isContentLayer(layer) || layer.locked || !layer.visible) return false;
+        const fresh = blocks.map((b) => ({ ...structuredClone(b), id: crypto.randomUUID() }));
+        tabManager.transact(label, () => {
+          layer.blocks = [...layer.blocks, ...fresh];
+        });
+        return true;
+      },
+    },
+    storage: {
+      get: async <T = unknown>() => {
+        const raw = await commands.getPluginData(info.id);
+        if (!raw) return null;
+        try {
+          return JSON.parse(raw) as T;
+        } catch {
+          return null;
+        }
+      },
+      set: async (value: unknown) => {
+        const res = await commands.setPluginData(info.id, JSON.stringify(value));
+        if (res.status === "error") throw new Error(res.error);
+      },
+    },
     notify: (message, type = "info") => popupManager.add({ type, message, title: info.name }),
     onUnload: (fn) => void disposers.push(fn),
   };
@@ -118,11 +170,23 @@ async function sync() {
   for (const info of enabled) if (!loaded.has(info.id)) await load(info);
 }
 
+/** The first load of the enabled plugins in this window. */
+let firstSync: Promise<void> = Promise.resolve();
+
+/**
+ * Resolves once the enabled plugins have loaded, or after `maxMs`, so one
+ * slow plugin cannot hold up the window. Files opened at start that only a
+ * plugin's importer can read must wait for this (see `AppShell`).
+ */
+export function pluginsLoaded(maxMs: number): Promise<void> {
+  return Promise.race([firstSync, timeout(maxMs)]);
+}
+
 /** Starts plugins in this window and follows later changes; returns a stop function. */
 export function startPlugins(): () => void {
   let stopped = false;
   let unlisten: (() => void) | undefined;
-  void sync();
+  firstSync = sync().catch((e) => console.error("Plugins could not be loaded", e));
   void events.pluginsChanged(getCurrentWebviewWindow()).listen(() => void sync()).then((u) => {
     if (stopped) u();
     else unlisten = u;

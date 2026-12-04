@@ -77,6 +77,10 @@ pub(crate) fn get_builder() -> tauri_specta::Builder {
             crate::plugins::disable_plugin,
             crate::plugins::plugin_consent_request,
             crate::plugins::answer_plugin_consent,
+            crate::plugins::install_plugin_dialog,
+            crate::plugins::install_plugin_file,
+            crate::plugins::get_plugin_data,
+            crate::plugins::set_plugin_data,
         ])
         .events(collect_events![
             events::Open,

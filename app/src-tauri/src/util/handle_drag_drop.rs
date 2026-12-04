@@ -8,7 +8,11 @@ use crate::{
     assets::AssetStore,
     commands::open_and_emit_to,
     events::{DragDropFileEvent, DroppedFile, DroppedFiles},
-    util::display_error,
+    plugins,
+    util::{
+        dialog::{DialogType, show_dialog},
+        display_error,
+    },
 };
 
 /// The mime type of a file a drop can add to a note: an image or a PDF.
@@ -30,13 +34,69 @@ pub(crate) fn attachment_mime(path: &Path) -> Option<&'static str> {
 /// note (opened here) or a folder. Files that are neither images nor PDFs go
 /// as `application/octet-stream`, for a plugin's importer to recognise by name.
 pub(crate) fn dropped_mime(path: &Path) -> Option<&'static str> {
-    if is_rnpf(path) || path.is_dir() {
+    if is_rnpf(path) || plugins::is_plugin_archive(path) || path.is_dir() {
         return None;
     }
     Some(attachment_mime(path).unwrap_or(OTHER_MIME))
 }
 
 const OTHER_MIME: &str = "application/octet-stream";
+
+/// Stages foreign files (e.g. `.goodnotes`) into a temporary `AssetStore`
+/// session and emits `DroppedFiles` to `label` so plugin importers can open them.
+pub(crate) fn stage_foreign_files_to(handle: &tauri::AppHandle, label: String, paths: Vec<PathBuf>) {
+    if paths.is_empty() {
+        return;
+    }
+    let handle = handle.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let store = handle.state::<AssetStore>();
+        let session = format!("drop-{}", uuid::Uuid::new_v4());
+        let mut files = Vec::new();
+        for path in paths {
+            let id = uuid::Uuid::new_v4().to_string();
+            match store.add_file(&session, &id, &path, OTHER_MIME) {
+                Ok(()) => files.push(DroppedFile {
+                    id,
+                    name: path
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default(),
+                    mime: OTHER_MIME.to_string(),
+                }),
+                Err(e) => display_error(e.into()),
+            }
+        }
+        if !files.is_empty() {
+            DroppedFiles { session, files, x: 0.0, y: 0.0 }
+                .emit_to(&handle, label.as_str())
+                .ok();
+        }
+    });
+}
+
+/// Installs dropped or opened `.rnpp` plugin archives in the background and
+/// notifies the user (plugins remain disabled until confirmed in Settings).
+pub(crate) fn install_plugin_archives(handle: &tauri::AppHandle, paths: Vec<PathBuf>) {
+    if paths.is_empty() {
+        return;
+    }
+    let handle = handle.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        for path in paths {
+            match plugins::install_plugin_archive(&handle, &path) {
+                Ok(info) => show_dialog(
+                    DialogType::Info,
+                    format!(
+                        "Installed plugin \"{}\". Enable it in Settings → Plugins.",
+                        info.name
+                    ),
+                ),
+                Err(e) => show_dialog(DialogType::Error, format!("Could not install plugin: {e}")),
+            }
+        }
+    });
+}
 
 fn counts(paths: &[PathBuf]) -> DragDropFileEvent {
     let others = paths.iter().filter(|p| dropped_mime(p) == Some(OTHER_MIME)).count();
@@ -66,6 +126,15 @@ pub fn handle_drag_drop(window: &Window, event: &DragDropEvent) {
             let rnpf: Vec<PathBuf> = paths.iter().filter(|p| is_rnpf(p)).cloned().collect();
             if !rnpf.is_empty() {
                 open_and_emit_to(handle, &label, &rnpf);
+            }
+
+            let rnpp: Vec<PathBuf> = paths
+                .iter()
+                .filter(|p| plugins::is_plugin_archive(p))
+                .cloned()
+                .collect();
+            if !rnpp.is_empty() {
+                install_plugin_archives(handle, rnpp);
             }
 
             let dropped: Vec<(PathBuf, &str)> = paths

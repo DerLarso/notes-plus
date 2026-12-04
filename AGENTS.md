@@ -657,15 +657,24 @@ OS profile folders. Rust code asks `util/paths.rs` (`data_dir`,
 
 `<data>/plugins/<id>/manifest.json` (`id` = folder name, `name`,
 `version`, `apiVersion`, optional `description`, `author`, `main` =
-`main.js`) plus an ES module whose default export (or `activate`) gets the
-`PluginApi` (`lib/plugins/plugins.ts`) and may return a cleanup. Rust
-(`src-tauri/src/plugins.rs`, tested) scans the folders and serves an
-enabled plugin's files from `rnplugin://localhost/<id>/<path>`; every
-editor window loads the enabled ones at start (`startPlugins` in
-`AppShell`) and follows `plugins-changed`. Everything registered through
-the API (commands, sidebar and toolbar items, all ids prefixed
-`plugin:<id>:`) is tracked and removed when the plugin is turned off.
-Settings → Plugins lists them. `--safe-mode` loads none.
+`main.js`, optional `fileHandlers: [{ label, extensions }]`) plus an ES module
+whose default export (or `activate`) gets the `PluginApi` (`lib/plugins/plugins.ts`:
+commands, sidebar/toolbar items, importers, `note` snapshot/transact facade,
+scoped `storage` persisted at `<data>/plugins/<id>/data.json`) and may return
+a cleanup. Rust (`src-tauri/src/plugins.rs`, tested) scans the folders, installs
+`.rnpp` zip packages (via Settings → Plugins, drag-and-drop, or CLI / "Open with",
+preserving `data.json` and keeping consent required), adds enabled plugins'
+`fileHandlers` to `open_notes_dialog` and CLI routing, and serves an enabled
+plugin's files from `rnplugin://localhost/<id>/<path>`; every editor window
+loads the enabled ones at start (`startPlugins` in `AppShell`) and follows
+`plugins-changed`. Everything registered through the API (commands, sidebar and
+toolbar items, all ids prefixed `plugin:<id>:`) is tracked and removed when the
+plugin is turned off. Settings → Plugins lists them. `--safe-mode` loads none. A window waits
+for its first plugin load (at most 3 s, `pluginsLoaded`) before `ready()`,
+which emits the files of "Open with": a plugin's file type needs its
+importer by then. An upgrade install moves the old folder aside and puts it
+back if the new one cannot be moved in; staging and backup folders start
+with a dot and are not listed.
 
 **Importers** (`registerImporter`, `lib/plugins/importers.svelte.ts`)
 open other apps' files as notebooks. An importer returns an

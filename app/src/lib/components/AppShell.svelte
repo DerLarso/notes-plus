@@ -32,7 +32,7 @@
   import { commandRegistry } from "#lib/commands/registry.svelte.ts";
   import { registerBuiltinCommands } from "#lib/commands/builtin.ts";
   import { registerBuiltinSlots } from "#lib/slots/builtin.ts";
-  import { startPlugins } from "#lib/plugins/plugins.ts";
+  import { pluginsLoaded, startPlugins } from "#lib/plugins/plugins.ts";
   import DropOverlay from "#lib/components/DropOverlay.svelte";
   import { handleDroppedFiles } from "#lib/editor/import/drop.ts";
   import { useAutosave } from "#lib/editor/autosave.svelte.ts";
@@ -129,6 +129,9 @@
       // the backend created from the same setting) before ready() shows it.
       settingsStore.store = await commands.getSettings();
       titleBar.init();
+      // ready() also emits files from "Open with"; a plugin's file type needs
+      // its importer registered by then, or it is refused as unknown.
+      await pluginsLoaded(3000);
       await commands.ready();
       defaultsStore.store = await commands.getDefaults();
       await jotStore.load();
