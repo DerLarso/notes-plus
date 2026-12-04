@@ -81,6 +81,10 @@ jobs:
         working-directory: app
         run: bunx vitest run
 
+      - name: Project lint
+        working-directory: app
+        run: bun scripts/lint.ts
+
       # Plugins built in this repo test with bun's own runner; they have no
       # dependencies of their own.
       - name: Plugin tests (GoodNotes)

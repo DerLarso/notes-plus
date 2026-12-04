@@ -39,8 +39,8 @@ The UI style is in `STYLE.md`, imported here:
    structure, no unrelated rewrites, renames or reformatting.
 3. **Match the code around you**: names, file layout, short comments in
    plain prose that say why.
-4. **Verify** before calling work done: `mise run check`, `cd app && bun
-   test`, `cargo test` for Rust. After changing a Rust type or command,
+4. **Verify** before calling work done: `mise run check`, `cd app && bunx
+   vitest run`, `cargo test` for Rust. After changing a Rust type or command,
    regenerate the bindings (`cd app && bun run bindings dev`). Add or
    update tests for pure logic (`*.test.ts` beside the file).
 5. **Report honestly**: what changed, what ran and its result, and what
@@ -60,13 +60,26 @@ Task runner is [mise](https://mise.jdx.dev). Package manager is **bun** (not npm
 ```bash
 mise run dev            # alias: d   -- start in dev mode (cd app && bun tauri dev)
 mise run build          # alias: b   -- production build
-mise run check          # alias: c   -- rust + frontend checks
+mise run check          # alias: c   -- rust + frontend checks + project lint
 mise run check-rust     # alias: crs -- cargo check + clippy, both crates
 mise run check-frontend # alias: cfr -- svelte-check
-cd app && bun test      # vitest
+mise run lint           # alias: l   -- project rules (app/scripts/lint.ts)
+cd app && bunx vitest run  # frontend tests, as CI runs them
 mise run bump alpha     # version in package.json, tauri.conf.json, both Cargo.toml, Cargo.lock
                         # (alpha|beta|rc|patch|minor|major or an exact x.y.z[-pre.N])
 ```
+
+`bun test` runs Bun's own test runner, not vitest; it happens to pass the
+same tests, but CI uses vitest, so use `bunx vitest run` (`bun run test`
+starts vitest in watch mode in a terminal). The plugins in `plugins/` are
+the exception: they test with `bun test`.
+
+**Project lint** (`app/scripts/lint.ts`, rules in `lintRules.ts`, tested)
+checks what svelte-check and clippy cannot: icon-only buttons need `title`
+and `aria-label` (STYLE.md), layers are never indexed with
+`state.current_layer` outside `contentManager` (use `activeLayer`), and no
+dependency in `package.json` goes unused. A rule that a review keeps
+finding by hand belongs here; add its test beside the others.
 
 **Regenerating TypeScript bindings:** `app/src/lib/tauri/bindings.ts` is generated
 by specta and kept out of git. Dev builds export it on every start; a

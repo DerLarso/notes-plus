@@ -23,7 +23,7 @@ alias = "bw"
 [tasks.check]
 description = "Check Rust code and frontend code for errors"
 alias = "c"
-depends = ["check-rust", "check-frontend"]
+depends = ["check-rust", "check-frontend", "lint"]
 
 [tasks.check-rust]
 description = "Check Rust code using cargo check and cargo clippy"
@@ -40,6 +40,11 @@ run = "cd app && cargo check && cargo clippy"
 description = "Check the frontend for type errors"
 run = "cd app && bun run check"
 alias = "cfr"
+
+[tasks.lint]
+description = "Project rules the compilers miss (app/scripts/lintRules.ts)"
+run = "cd app && bun scripts/lint.ts"
+alias = "l"
 
 [tasks.check-win]
 description = "Check Rust code for Windows using cargo-xwin"
