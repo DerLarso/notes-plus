@@ -36,6 +36,25 @@ pub enum BarrelButton {
     Highlighter,
 }
 
+/// What double-pressing the stylus's barrel (side) button does.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Type, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BarrelDoublePress {
+    /// Flips between the current and previous tool.
+    #[default]
+    LastTool,
+    /// Always swaps between Pen and Highlighter.
+    PenHighlighter,
+    /// Cycles through saved pen presets.
+    CyclePresets,
+    /// Undoes the last edit.
+    Undo,
+    /// Toggles Hide Toolbars (focus mode).
+    FocusMode,
+    /// Disabled.
+    Off,
+}
+
 /// The tools a pen preset can switch to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Type, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -83,6 +102,8 @@ pub struct Settings {
     pub pen_presets: Vec<PenPreset>,
     /// What the stylus's barrel button does (with stylus tool switching on).
     pub barrel_button: BarrelButton,
+    /// What double-pressing the stylus's barrel button does.
+    pub barrel_double_press: BarrelDoublePress,
     /// Resting the pen at the end of a stroke turns it into the line,
     /// rectangle, triangle or ellipse it resembles.
     pub shape_snap: bool,
@@ -143,6 +164,7 @@ impl Default for Settings {
             transform_anywhere: false,
             pen_presets: Vec::new(),
             barrel_button: BarrelButton::Lasso,
+            barrel_double_press: BarrelDoublePress::LastTool,
             shape_snap: true,
             dark_pages: false,
             page_dates: false,

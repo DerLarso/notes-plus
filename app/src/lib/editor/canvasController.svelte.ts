@@ -4,7 +4,7 @@ import { tabManager } from "#lib/state/tabManager.svelte.ts";
 import { contentManager } from "#lib/state/contentManager.svelte.ts";
 import { toolDef, type Tool } from "./tools/registry";
 import type { ToolHandlers } from "./tools/types";
-import { penOverride } from "./penButtons";
+import { BarrelDoublePressDetector, penOverride } from "./penButtons";
 import { lassoManager } from "./state/lassoManager.svelte";
 import { rulerManager } from "./state/rulerManager.svelte";
 import type { Similarity } from "./blocks";
@@ -217,10 +217,45 @@ export function canvasController(
 
   /** A mouse dragging the ruler (a pen on it draws along it instead). */
   let rulerDrag: { id: number; from: Point2D } | undefined;
+  const barrelDouble = new BarrelDoublePressDetector();
+
+  function runBarrelDoublePress() {
+    if (settingsStore.store.disable_tool_switch) return;
+    switch (settingsStore.store.barrel_double_press) {
+      case "last_tool":
+        canvasManager.switchToLastTool();
+        break;
+      case "pen_highlighter":
+        canvasManager.togglePenHighlighter();
+        break;
+      case "cycle_presets":
+        canvasManager.cyclePenPresets();
+        break;
+      case "undo":
+        tabManager.undo();
+        break;
+      case "focus_mode":
+        canvasManager.toggleFocusMode();
+        break;
+      case "off":
+        break;
+    }
+  }
 
   const onPointerDown = (e: PointerEvent) => {
     if (isUIEvent(e)) return;
     elementRect = element.getBoundingClientRect();
+
+    if (e.pointerType === "pen") {
+      if (
+        !rulerDrag &&
+        barrelDouble.onTipDown(e.buttons, e.clientX, e.clientY, e.timeStamp)
+      ) {
+        e.preventDefault();
+        runBarrelDoublePress();
+        return;
+      }
+    }
 
     if (e.pointerType === "touch") return touchDown(e);
 
@@ -323,6 +358,13 @@ export function canvasController(
 
   const onPointerUp = (e: PointerEvent) => {
     if (e.pointerType === "touch") return touchUp(e);
+    if (e.pointerType === "pen") {
+      if (e.type === "pointercancel") barrelDouble.onLeave();
+      else {
+        barrelDouble.onTipUp(e.timeStamp);
+        barrelDouble.feed(e.buttons, e.timeStamp);
+      }
+    }
     if (rulerDrag?.id === e.pointerId) {
       rulerDrag = undefined;
       rulerManager.end();
@@ -333,6 +375,12 @@ export function canvasController(
 
   const onPointerMove = (e: PointerEvent) => {
     if (e.pointerType === "touch") return touchMove(e);
+    if (e.pointerType === "pen") {
+      if (e.pointerId === inkPointer) barrelDouble.onTipMove(e.clientX, e.clientY);
+      else if (!isUIEvent(e) && !rulerDrag && barrelDouble.feed(e.buttons, e.timeStamp)) {
+        runBarrelDoublePress();
+      }
+    }
 
     if (rulerDrag?.id === e.pointerId) {
       updateCursor(true, e.clientX - elementRect.left, e.clientY - elementRect.top);
@@ -362,6 +410,7 @@ export function canvasController(
   };
 
   const onPointerLeave = (e: PointerEvent) => {
+    if (e.pointerType === "pen") barrelDouble.onLeave();
     if (e.pointerType !== "touch") updateCursor(false);
   };
 

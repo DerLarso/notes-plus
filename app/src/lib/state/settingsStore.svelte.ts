@@ -18,6 +18,7 @@ export const settingsStore = new Store<Settings>({
   transform_anywhere: false,
   pen_presets: [],
   barrel_button: "lasso",
+  barrel_double_press: "last_tool",
   shape_snap: true,
   dark_pages: false,
   page_dates: false,

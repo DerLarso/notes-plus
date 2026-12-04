@@ -39,6 +39,7 @@ import { along, pointOn, type EdgeLine } from "../ruler";
 import { rulerManager } from "./rulerManager.svelte";
 import { PRESSURE_THINNING } from "../pressure";
 import { lassoManager } from "./lassoManager.svelte";
+import { isCurrentPreset } from "../presets";
 import { loadWorkspace, saveWorkspace } from "./workspace";
 import { DEFAULT_FILL, fillFields, fillPathData, isClosedShape, withoutFill, type ShapeFill } from "../fills";
 import { textEditor } from "./textEditor.svelte";
@@ -100,6 +101,10 @@ class CanvasManager {
   heldTool = $state<Tool>();
   /** The tool to go back to after a barrel-button lasso. */
   #returnTo: Tool | undefined;
+  /** Last explicitly chosen tool, for quick toggling (e.g. barrel double-press). */
+  #previousTool: Tool = "highlighter";
+  /** Distraction-free mode: hides tab bar, toolbar, view controls, and page rail. */
+  focusMode = $state(false);
 
   /** Selected colour per tool, so pen and highlighter each keep their own. */
   colors = $state(defaultColors());
@@ -759,6 +764,7 @@ class CanvasManager {
   set tool(tool: Tool) {
     if (this.#tool === tool) return;
 
+    const prev = this.#tool;
     // Any explicit choice ends a temporary switch.
     this.#returnTo = undefined;
 
@@ -767,8 +773,40 @@ class CanvasManager {
       else if (tool === "lasso") lassoManager.isSelecting = true;
       if (this.#tool === "text") textEditor.commit();
 
+      this.#previousTool = prev;
       this.#tool = tool;
     });
+  }
+
+  public toggleFocusMode() {
+    this.focusMode = !this.focusMode;
+  }
+
+  public switchToLastTool() {
+    this.tool = this.#previousTool;
+  }
+
+  public togglePenHighlighter() {
+    this.tool = this.#tool === "highlighter" ? "pen" : "highlighter";
+  }
+
+  public cyclePenPresets(): boolean {
+    const presets = settingsStore.store.pen_presets;
+    if (presets.length === 0) return false;
+    let idx = -1;
+    if (this.#tool === "pen" || this.#tool === "highlighter") {
+      const cur = {
+        tool: this.#tool,
+        color: this.colors[this.#tool] ?? "",
+        size: this.sizes[this.#tool],
+      };
+      idx = presets.findIndex((p) => isCurrentPreset(p, cur));
+    }
+    const next = presets[(idx + 1) % presets.length];
+    this.tool = next.tool;
+    this.colors[next.tool] = next.color;
+    this.sizes[next.tool] = next.size;
+    return true;
   }
 
   /** Colour of the active tool. */

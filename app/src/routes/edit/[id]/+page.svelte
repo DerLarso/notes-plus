@@ -25,6 +25,7 @@
   import { usePresenterSync } from "#lib/present/sync.svelte.ts";
   import { isPatternLayer, isPdfLayer } from "#lib/editor/layers.ts";
   import { resolve } from "$app/paths";
+  import { IconEye } from "@tabler/icons-svelte";
 
   let cursorX = $state(0);
   let cursorY = $state(0);
@@ -236,8 +237,20 @@
   <LassoMenu />
 </div>
 
-<Toolbar />
+{#if !canvasManager.focusMode}
+  <Toolbar />
+  <ViewControls />
+  <PageRail />
+{:else}
+  <button
+    data-ui="true"
+    class="fixed top-3 right-3 z-30 w-11 h-11 grid place-items-center rounded-2xl bg-base-1/75 backdrop-blur-md shadow-lg border border-content-1/10 text-content-2 hover:text-content-1 hover:bg-base-1 active:scale-90 transition-all"
+    onclick={() => canvasManager.toggleFocusMode()}
+    aria-label="Show toolbars"
+    title="Show toolbars (Ctrl+Shift+H)"
+  >
+    <IconEye size={20} />
+  </button>
+{/if}
 <PdfImportDialog />
-<ViewControls />
-<PageRail />
 <ZoomWritingBox part="strip" />

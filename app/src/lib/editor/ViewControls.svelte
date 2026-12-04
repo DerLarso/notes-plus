@@ -14,6 +14,7 @@
     IconLayoutRows,
     IconNote,
     IconCheck,
+    IconEyeOff,
     IconZoomInArea,
   } from "@tabler/icons-svelte";
   import { settingsStore, updateSettings } from "#lib/state/settingsStore.svelte.ts";
@@ -168,6 +169,14 @@
     title="Zoom writing box"
   >
     <IconZoomInArea size={20} />
+  </button>
+  <button
+    class={btn}
+    onclick={() => canvasManager.toggleFocusMode()}
+    aria-label="Hide toolbars"
+    title="Hide toolbars (Ctrl+Shift+H)"
+  >
+    <IconEyeOff size={20} />
   </button>
   <button
     class={btn}

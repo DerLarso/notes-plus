@@ -5,7 +5,7 @@
   import { settingsStore, updateSettings } from "#lib/state/settingsStore.svelte.ts";
   import { PRESSURE_THINNING, pressurePreview } from "#lib/editor/pressure.ts";
   import { inputToPath } from "#lib/editor/svg.ts";
-  import type { BarrelButton, PenPressure } from "#lib/tauri/bindings.ts";
+  import type { BarrelButton, BarrelDoublePress, PenPressure } from "#lib/tauri/bindings.ts";
 
   let {
     query = "",
@@ -31,6 +31,14 @@
       hint: "Highlights with the highlighter's colour and width while you hold it.",
     },
   ];
+  const BARREL_DOUBLE_OPTIONS: { id: BarrelDoublePress; label: string; hint: string }[] = [
+    { id: "last_tool", label: "Last tool", hint: "Flips between your current and previous tool." },
+    { id: "pen_highlighter", label: "Pen / highlighter", hint: "Always swaps between the pen and highlighter." },
+    { id: "cycle_presets", label: "Cycle presets", hint: "Steps through your saved pen presets." },
+    { id: "undo", label: "Undo", hint: "Undoes the last edit." },
+    { id: "focus_mode", label: "Hide toolbars", hint: "Hides or shows the tab bar and toolbars." },
+    { id: "off", label: "Off", hint: "Double-pressing the side button does nothing." },
+  ];
   const PREVIEW_W = 240;
   const PREVIEW_H = 48;
   const previewPoints = pressurePreview(PREVIEW_W, PREVIEW_H);
@@ -43,6 +51,8 @@
       "The eraser end of your stylus erases while it touches the page, and the side button does what you choose below. The tip always uses the tool chosen in the toolbar. Turn this off if your stylus has no such buttons, or if it switches unintentionally.",
       "Side button",
       ...BARREL_OPTIONS.flatMap((o) => [o.label, o.hint]),
+      "Side button double-press",
+      ...BARREL_DOUBLE_OPTIONS.flatMap((o) => [o.label, o.hint]),
     ),
   );
   const showPressure = $derived(
@@ -117,6 +127,30 @@
           </div>
           <span class="text-sm text-content-3">
             {BARREL_OPTIONS.find((o) => o.id === settingsStore.store.barrel_button)?.hint}
+          </span>
+          <span class="text-sm text-content-2 mt-2">Side button double-press</span>
+          <span class="text-xs text-content-3">
+            Double-press while hovering, or hold the side button and double-tap the screen.
+          </span>
+          <div class="flex flex-row flex-wrap gap-1 p-1 rounded-xl bg-base-3 w-fit" role="radiogroup" aria-label="Side button double-press">
+            {#each BARREL_DOUBLE_OPTIONS as o (o.id)}
+              {@const active = settingsStore.store.barrel_double_press === o.id}
+              <button
+                class={[
+                  "px-3.5 h-10 rounded-lg font-semibold transition-all active:scale-95",
+                  active ? "bg-primary text-base-1" : "text-content-2 hover:bg-overlay/30 hover:text-content-1",
+                ]}
+                role="radio"
+                aria-checked={active}
+                title={o.hint}
+                onclick={() => updateSettings({ barrel_double_press: o.id })}
+              >
+                {o.label}
+              </button>
+            {/each}
+          </div>
+          <span class="text-sm text-content-3">
+            {BARREL_DOUBLE_OPTIONS.find((o) => o.id === settingsStore.store.barrel_double_press)?.hint}
           </span>
         </div>
       {/if}

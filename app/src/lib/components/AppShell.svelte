@@ -12,6 +12,7 @@
   import VersionHistory from "./VersionHistory.svelte";
   import CropDialog from "./CropDialog.svelte";
   import { cropDialog } from "#lib/editor/state/cropDialog.svelte.ts";
+  import { canvasManager } from "#lib/editor/state/canvasManager.svelte.ts";
   import ContextMenu from "./ContextMenu.svelte";
   import Tabs from "#lib/components/Tabs.svelte";
   import { closeWindow, tabManager } from "#lib/state/tabManager.svelte.ts";
@@ -196,6 +197,14 @@
   function openNote(data: OpenData) {
     openNotes([data]);
   }
+  const hideChrome = $derived(canvasManager.focusMode && !!page.route.id?.startsWith("/edit"));
+
+  // Leaving the editor always brings the chrome back.
+  $effect(() => {
+    if (!page.route.id?.startsWith("/edit") && canvasManager.focusMode) {
+      canvasManager.focusMode = false;
+    }
+  });
 </script>
 
 <div class="h-screen bg-base-3 text-content-1">
@@ -207,7 +216,9 @@
   <CropDialog />
   <ContextMenu />
   <div class="flex flex-col h-full">
-    <Tabs />
+    {#if !hideChrome}
+      <Tabs />
+    {/if}
     <div class="flex-1 relative min-h-0">
       <div class="h-full overflow-y-auto">
         <svelte:boundary onerror={(e) => console.error(e)}>

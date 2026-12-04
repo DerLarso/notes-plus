@@ -20,6 +20,7 @@ import {
   IconRuler2,
   IconSettings,
   IconStar,
+  IconEyeOff,
   IconZoomInArea,
   IconZoomReset,
 } from "@tabler/icons-svelte";
@@ -120,6 +121,14 @@ export function registerBuiltinCommands(opts: { quit: () => Promise<void> }): ()
       icon: IconZoomInArea,
       when: "editor",
       run: () => zoomBoxManager.toggle(),
+    },
+    {
+      id: "editor.focus-mode",
+      label: () => (canvasManager.focusMode ? "Show toolbars" : "Hide toolbars"),
+      icon: IconEyeOff,
+      shortcut: "Ctrl+Shift+H",
+      when: "editor",
+      run: () => canvasManager.toggleFocusMode(),
     },
     {
       id: "editor.dark-pages",
