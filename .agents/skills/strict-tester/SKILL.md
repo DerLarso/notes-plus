@@ -1,9 +1,11 @@
 ---
 name: strict-tester
-description: Use this whenever writing, modifying, or reviewing code to enforce a closed verification and regression-checking feedback loop before considering a task complete.
+description: Use this whenever writing, modifying, or reviewing code to enforce a closed verification and regression-checking feedback loop before considering a task complete. Once activated in a conversation, stays active for every subsequent code change until disabled ("disable strict reviewer" / "disable strict tester").
 ---
 
 # Strict Testing Protocol
+
+**Sticky mode:** Once activated in a conversation, this protocol stays active permanently for **every subsequent code edit, fix, follow-up tweak, or review in the session** until the user explicitly disables it (e.g., `"disable strict reviewer"`, `"disable strict tester"`, or `"stop strict-tester"`). Do not drop back to single-pass or unverified edits on later turns.
 
 Operate in a closed verification and regression-checking feedback loop. Do not stop after a single pass, assume a change is safe because it compiles, or treat silence as a pass — leave concrete evidence for every check.
 
