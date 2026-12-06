@@ -420,7 +420,7 @@
     onpointercancel={cancelDrag}
   >
     <button
-      class="w-full active:scale-[0.98] transition-transform"
+      class="w-full flex-1 flex items-center justify-center active:scale-[0.98] transition-transform"
       onclick={() => tap(page, i)}
       title={selecting ? `Select ${page.name}` : `Open ${page.name}`}
       aria-label={selecting ? `Select ${page.name}` : `Open ${page.name}`}
@@ -475,7 +475,7 @@
 
 {#if open}
   <div
-    class="fixed inset-0 z-50 flex flex-col bg-base-3/90 backdrop-blur-md"
+    class="absolute inset-0 z-50 flex flex-col bg-base-3/90 backdrop-blur-md"
     transition:fade={{ duration: 120 }}
     role="dialog"
     aria-modal="true"
@@ -623,7 +623,7 @@
           </div>
         {/if}
         {#if !collapsed}
-          <div class="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] items-start gap-4">
+          <div class="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-4">
             {#each g.pages as page, k (page.id)}
               {@render card(page, g.start + k)}
             {/each}
@@ -631,7 +631,7 @@
         {/if}
       {/each}
     </div>
-
+  </div>
     {#if drag?.active && drop?.bar}
       <div
         class="fixed w-1 rounded-full bg-primary pointer-events-none z-[55]"
@@ -653,5 +653,4 @@
         {/if}
       </div>
     {/if}
-  </div>
 {/if}

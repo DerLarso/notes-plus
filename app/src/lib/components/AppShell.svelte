@@ -6,6 +6,7 @@
   import { timeout } from "#lib/util/timeout.ts";
   import { overlayManager } from "#lib/state/overlayManager.svelte.ts";
   import Modals from "./Modals.svelte";
+  import PageOverview from "./PageOverview.svelte";
   import { popupManager } from "#lib/state/popupManager.svelte.ts";
   import ErrorPanel from "./ErrorPanel.svelte";
   import NotebookDialogs from "./NotebookDialogs.svelte";
@@ -14,6 +15,7 @@
   import { cropDialog } from "#lib/editor/state/cropDialog.svelte.ts";
   import { canvasManager } from "#lib/editor/state/canvasManager.svelte.ts";
   import ContextMenu from "./ContextMenu.svelte";
+  import Tooltip from "./Tooltip.svelte";
   import Tabs from "#lib/components/Tabs.svelte";
   import { closeWindow, tabManager } from "#lib/state/tabManager.svelte.ts";
   import { openNotes } from "#lib/util/notes.svelte.ts";
@@ -215,6 +217,7 @@
   <VersionHistory />
   <CropDialog />
   <ContextMenu />
+  <Tooltip />
   <div class="flex flex-col h-full">
     {#if !hideChrome}
       <Tabs />
@@ -228,6 +231,9 @@
           {/snippet}
         </svelte:boundary>
       </div>
+      {#if tabManager.activeTab !== -1}
+        <PageOverview />
+      {/if}
       <Popups />
       <NotificationCenter />
     </div>

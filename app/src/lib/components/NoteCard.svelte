@@ -60,7 +60,7 @@
 </script>
 
 <div
-  class={["group relative min-w-0 rounded-xl transition-opacity", dragged && "opacity-40"]}
+  class={["group relative min-w-0 h-full rounded-xl transition-opacity", dragged && "opacity-40"]}
   data-notebook-index={notebookIndex}
   data-notebook-layout={notebookIndex !== undefined ? "grid" : undefined}
   use:contextMenu={menu}
@@ -68,7 +68,7 @@
 >
   <button
     class={[
-      "w-full flex flex-col gap-2 p-2 rounded-xl active:scale-95 transition-all text-left min-w-0 border-2",
+      "w-full h-full flex flex-col gap-2 p-2 rounded-xl active:scale-95 transition-all text-left min-w-0 border-2",
       selected
         ? "border-primary bg-primary/15"
         : "border-transparent bg-base-3 hover:bg-overlay/30",
