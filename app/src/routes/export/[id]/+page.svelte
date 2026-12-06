@@ -227,9 +227,9 @@
 </script>
 
 {#if tab}
-  <div class="h-full flex flex-col md:flex-row gap-4 p-4 bg-base-1 overflow-hidden">
+  <div class="h-full flex flex-col md:flex-row gap-4 p-4 bg-base-1 overflow-y-auto md:overflow-hidden">
     <!-- Controls -->
-    <aside class="md:w-[26rem] shrink-0 flex flex-col gap-4 min-h-0 overflow-y-auto">
+    <aside class="md:w-[26rem] shrink-0 flex flex-col gap-4 md:min-h-0 md:overflow-y-auto">
       <div class="flex flex-row items-center gap-2">
         <button
           class={iconBtn}
@@ -445,7 +445,7 @@
         {/if}
       </section>
 
-      <div class="mt-auto flex flex-col gap-3 sticky bottom-0 bg-base-1 pt-2">
+      <div class="mt-auto flex flex-col gap-3 md:sticky md:bottom-0 bg-base-1 pt-2">
         <div class="flex flex-row p-1 rounded-2xl bg-base-2" role="radiogroup" aria-label="File format">
           {#each Object.entries(FORMAT_INFO) as [id, f] (id)}
             <button
@@ -491,7 +491,7 @@
     </aside>
 
     <!-- Preview -->
-    <main class="flex-1 min-h-0 min-w-0 rounded-2xl bg-base-3 relative overflow-hidden">
+    <main class="flex-1 shrink-0 md:shrink min-h-[24rem] md:min-h-0 min-w-0 rounded-2xl bg-base-3 relative overflow-hidden">
       {#if mode === "regions"}
         <div class="absolute inset-0 p-10 pt-14">
           <RegionCanvas pageIndex={previewPage} bind:selected />
