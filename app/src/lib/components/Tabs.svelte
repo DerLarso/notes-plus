@@ -152,14 +152,18 @@
 <div
   data-tauri-drag-region={merged ? true : undefined}
   class={[
-    "flex gap-2 flex-row w-full bg-base-2 overflow-hidden px-2 transition-all shrink-0",
-    hasTabs || merged ? "h-14 py-2" : "h-0 py-0",
+    "flex gap-1 sm:gap-2 flex-row w-full bg-base-2 overflow-hidden px-1.5 sm:px-2 transition-all shrink-0",
+    hasTabs || merged ? "h-14 py-2.5 sm:py-2" : "h-0 py-0",
   ]}
 >
+  <div
+    data-tauri-drag-region={merged ? true : undefined}
+    class="flex flex-1 min-w-0 gap-1 sm:gap-2 flex-row items-center h-[calc(100%+0.75rem)] -my-1.5 py-1.5 pr-1 overflow-hidden"
+  >
   {#if hasTabs}
   <button
     class={[
-      "aspect-square h-full transition-all cursor-pointer flex items-center justify-center text-content-2 hover:text-content-1 rounded-xl sticky left-0 active:scale-90 border-2",
+      "aspect-square h-full shrink-0 transition-all cursor-pointer flex items-center justify-center text-content-2 hover:text-content-1 rounded-xl active:scale-90 border-2",
       {
         "bg-overlay/5 hover:bg-overlay/30 border-content-1/10":
           tabManager.activeTab !== -1,
@@ -177,7 +181,7 @@
     <IconHome />
   </button>
   <button
-    class="aspect-square h-full transition-all cursor-pointer flex items-center justify-center text-content-2 hover:text-content-1 rounded-xl sticky left-0 active:scale-90 border-2 bg-overlay/5 hover:bg-overlay/30 border-content-1/10"
+    class="aspect-square h-full shrink-0 transition-all cursor-pointer flex items-center justify-center text-content-2 hover:text-content-1 rounded-xl active:scale-90 border-2 bg-overlay/5 hover:bg-overlay/30 border-content-1/10"
     onclick={() => palette.toggle()}
     aria-label="Quick open"
     title="Quick open: pages, notebooks, commands (Ctrl+K)"
@@ -262,7 +266,7 @@
   </div>
   {#if hasActiveTab}
   <button
-    class="aspect-square h-full transition-all cursor-pointer flex items-center justify-center text-content-2 hover:text-content-1 rounded-xl sticky left-0 bg-overlay/5 hover:bg-overlay/30 active:scale-90 border-2 border-content-1/10"
+    class="aspect-square h-full shrink-0 transition-all cursor-pointer flex items-center justify-center text-content-2 hover:text-content-1 rounded-xl bg-overlay/5 hover:bg-overlay/30 active:scale-90 border-2 border-content-1/10"
     onclick={() => {
       editorComponents.toggleRightBar();
     }}
@@ -276,7 +280,7 @@
     {/if}
   </button>
   <button
-    class="aspect-square h-full transition-all cursor-pointer flex items-center justify-center text-content-2 hover:text-content-1 rounded-xl sticky left-0 bg-overlay/5 hover:bg-overlay/30 active:scale-90 border-2 border-content-1/10"
+    class="aspect-square h-full shrink-0 transition-all cursor-pointer flex items-center justify-center text-content-2 hover:text-content-1 rounded-xl bg-overlay/5 hover:bg-overlay/30 active:scale-90 border-2 border-content-1/10"
     onclick={() => {
       if (tabManager.tab)
         goto(resolve("/export/[id]", { id: tabManager.tab.note.meta.id }));
@@ -288,7 +292,7 @@
   </button>
   <button
     class={[
-      "aspect-square h-full transition-all cursor-pointer flex items-center justify-center rounded-xl sticky left-0 active:scale-90 border-2",
+      "aspect-square h-full shrink-0 transition-all cursor-pointer flex items-center justify-center rounded-xl active:scale-90 border-2",
       presenter.active
         ? "bg-destructive/20 text-destructive border-destructive/50 hover:bg-destructive/30"
         : "text-content-2 hover:text-content-1 bg-overlay/5 hover:bg-overlay/30 border-content-1/10",
@@ -304,7 +308,7 @@
     {#if presenter.active}<IconPresentationOff />{:else}<IconPresentation />{/if}
   </button>
   <button
-    class="aspect-square h-full transition-all cursor-pointer flex items-center justify-center text-content-2 hover:text-content-1 rounded-xl sticky left-0 bg-overlay/5 hover:bg-overlay/30 active:scale-90 border-2 border-content-1/10"
+    class="aspect-square h-full shrink-0 transition-all cursor-pointer flex items-center justify-center text-content-2 hover:text-content-1 rounded-xl bg-overlay/5 hover:bg-overlay/30 active:scale-90 border-2 border-content-1/10"
     onclick={() => {
       overlayManager.setOpen("notebook-settings");
     }}
@@ -343,13 +347,16 @@
       {/if}
     </button>
   {/if}
-  {#if merged}
-    <!-- Always-free strip to grab the window, even when tabs fill the bar. -->
+  {#if merged && hasTabs}
+    <!-- Always-free strip to grab the window on wider viewports, even when tabs fill the bar. -->
     <div
       data-tauri-drag-region
-      class={["h-full shrink-0", hasTabs ? "w-14" : "flex-1"]}
+      class="hidden sm:block h-full w-14 shrink-0"
       aria-hidden="true"
     ></div>
+  {/if}
+  </div>
+  {#if merged}
     <WindowControls />
   {/if}
 </div>

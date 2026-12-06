@@ -24,7 +24,7 @@
 
   // As tall as the tab bar's other buttons, so the bar reads as one row.
   const btn =
-    "w-11 h-full grid place-items-center rounded-xl text-content-2 hover:text-content-1 active:scale-90 transition-all";
+    "w-9 sm:w-11 h-full grid place-items-center rounded-xl text-content-2 hover:text-content-1 active:scale-90 transition-all";
 </script>
 
 <div class="flex flex-row gap-1 h-full shrink-0" role="group" aria-label="Window">
