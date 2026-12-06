@@ -6,6 +6,7 @@ import {
   BUTTON_PRIMARY,
   BUTTON_SECONDARY,
   DOUBLE_PRESS_MS,
+  nextPenHighlighterTool,
   penOverride,
 } from "./penButtons";
 
@@ -97,5 +98,15 @@ describe("BarrelDoublePressDetector", () => {
     expect(d.onTipDown(held, 100, 100, 100)).toBe(false);
     d.onTipUp(150);
     expect(d.onTipDown(held, 200, 100, 260)).toBe(false);
+  });
+});
+
+describe("nextPenHighlighterTool", () => {
+  test("swaps between pen and highlighter and defaults to pen from other tools", () => {
+    expect(nextPenHighlighterTool("pen")).toBe("highlighter");
+    expect(nextPenHighlighterTool("highlighter")).toBe("pen");
+    expect(nextPenHighlighterTool("eraser")).toBe("pen");
+    expect(nextPenHighlighterTool("lasso")).toBe("pen");
+    expect(nextPenHighlighterTool("text")).toBe("pen");
   });
 });

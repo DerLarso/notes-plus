@@ -33,6 +33,7 @@ import {
 import { erase, untouched } from "../tools/erase";
 import { centerLine, simplifyLine } from "../svg";
 import { adaptInk, displayPaper, isDarkPaper, type PaperColors } from "../inkColor";
+import { nextPenHighlighterTool } from "../penButtons";
 import { dragTransform, recognizeShape, shapePoints, snapLineEnd, type Shape } from "../shapes";
 import { figureShapes, type Figure } from "../figures";
 import { along, pointOn, type EdgeLine } from "../ruler";
@@ -787,7 +788,7 @@ class CanvasManager {
   }
 
   public togglePenHighlighter() {
-    this.tool = this.#tool === "highlighter" ? "pen" : "highlighter";
+    this.tool = nextPenHighlighterTool(this.#tool);
   }
 
   public cyclePenPresets(): boolean {

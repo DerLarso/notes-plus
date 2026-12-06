@@ -37,6 +37,14 @@ export function penOverride(
   return undefined;
 }
 
+/**
+ * Target tool for the pen/highlighter double-press toggle: swaps between pen
+ * and highlighter, and defaults to pen when coming from any other tool.
+ */
+export function nextPenHighlighterTool(current: Tool): "pen" | "highlighter" {
+  return current === "pen" ? "highlighter" : "pen";
+}
+
 /** Max gap between two barrel-button presses/taps to count as a double-press. */
 export const DOUBLE_PRESS_MS = 400;
 /** Max duration of a single barrel-held tap (longer counts as a press/hold). */
