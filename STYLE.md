@@ -127,6 +127,13 @@ so Escape closes it. Inside, controls that must not scroll away are
 or finger). It is the place for secondary and destructive actions; give a
 visible button (⋯) as well where an item has several.
 
+**Tooltip**: `Tooltip.svelte` (mounted once in `AppShell.svelte`) intercepts
+native `title` attributes on mouse/pen hover and keyboard `:focus-visible`
+(ignored on touch), restoring `title` on leave. Styled as a floating pill
+(`rounded-lg bg-base-1/95 backdrop-blur-md text-content-1 text-xs font-medium
+px-2.5 py-1.5 shadow-lg border border-content-1/10`), splitting a trailing
+keyboard shortcut like `"Save (Ctrl+S)"` into a `<kbd>` badge.
+
 **Thumbnails**: `PageThumbnail.svelte` (pass `assets` for a note that is
 not the open one); notebook previews in a `bg-base-3` well with
 `aspect-[1/1.41]` or `aspect-[3/4]`.
