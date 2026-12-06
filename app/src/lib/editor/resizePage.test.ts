@@ -69,4 +69,35 @@ describe("resizePage", () => {
     expect(resizePage(scan, 0)).toBe(scan);
     expect(resizePage(scan, NaN)).toBe(scan);
   });
+
+  it("scales per-run font sizes inside rich text blocks", () => {
+    const withRich: Page = {
+      ...scan,
+      layers: [
+        {
+          ...scan.layers[0],
+          blocks: [
+            {
+              type: "Text",
+              id: "rt",
+              x: 0,
+              y: 0,
+              width: 400,
+              text: "Hi big",
+              font_size: 40,
+              color: "#000",
+              runs: [
+                { text: "Hi ", bold: false, italic: false, underline: false, strikethrough: false },
+                { text: "big", bold: true, italic: false, underline: false, strikethrough: false, font_size: 80 },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const resized = resizePage(withRich, 0.5);
+    const t = resized.layers[0].blocks[0] as Extract<Block, { type: "Text" }>;
+    expect(t.font_size).toBeCloseTo(20);
+    expect(t.runs?.[1].font_size).toBeCloseTo(40);
+  });
 });

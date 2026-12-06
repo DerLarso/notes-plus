@@ -119,7 +119,7 @@
   $effect(() => {
     const onPaste = (e: ClipboardEvent) => {
       if (!tabManager.tab) return;
-      if (e.target instanceof HTMLElement && e.target.closest("input, textarea")) return;
+      if (e.target instanceof HTMLElement && e.target.closest("input, textarea, [contenteditable]")) return;
       const file = [...(e.clipboardData?.files ?? [])].find((f) =>
         f.type.startsWith("image/"),
       );

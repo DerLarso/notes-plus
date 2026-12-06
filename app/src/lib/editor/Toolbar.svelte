@@ -16,6 +16,13 @@
     IconPhoto,
     IconPlus,
     IconChevronDown,
+    IconBold,
+    IconItalic,
+    IconUnderline,
+    IconStrikethrough,
+    IconAlignLeft,
+    IconAlignCenter,
+    IconAlignRight,
   } from "@tabler/icons-svelte";
   import { fade } from "svelte/transition";
   import ColorEditPopup from "#lib/components/ColorEditPopup.svelte";
@@ -41,6 +48,8 @@
   import FillPicker from "./FillPicker.svelte";
   import { TINT_OPACITY } from "./fills";
   import { toggleType } from "./lassoFilter";
+  import { fontLabel, TEXT_FONTS } from "./text";
+  import type { TextAlign } from "#lib/tauri/bindings.ts";
 
   /*
    * A horizontal bar at the top centre: away from the palm of a right-handed
@@ -216,12 +225,13 @@
   let sizeOpen = $state(false);
   let figureOpen = $state(false);
   let fillOpen = $state(false);
+  let fontOpen = $state(false);
   /** The active tool has something to set (the laser has nothing). */
   const hasOptions = $derived(!!palette || !!def.size || canvasManager.tool === "lasso");
 
   function selectTool(t: Tool) {
     canvasManager.tool = t;
-    sizeOpen = figureOpen = fillOpen = false;
+    sizeOpen = figureOpen = fillOpen = fontOpen = false;
     // The palette changes with the tool, so an open swatch editor would
     // point at the wrong list.
     if (editingIndex !== null) closeEditor();
@@ -229,8 +239,14 @@
 
   function setColor(c: string) {
     canvasManager.color = c;
-    // Recolour the open text box too; the toolbar does not steal its focus.
-    if (textEditor.draft) textEditor.draft.color = c;
+    // Recolour the selection or open text box; the toolbar does not steal its focus.
+    if (textEditor.draft) textEditor.setColor(c);
+  }
+
+  const ALIGN_ORDER: readonly TextAlign[] = ["left", "center", "right"];
+  function cycleAlign() {
+    const next = ALIGN_ORDER[(ALIGN_ORDER.indexOf(textEditor.align) + 1) % ALIGN_ORDER.length];
+    textEditor.setAlign(next);
   }
 
   // Pen presets (presets.ts): stored in Settings, so every notebook and
@@ -274,7 +290,7 @@
   function setSize(v: number) {
     canvasManager.size = v;
     if (canvasManager.tool === "text" && textEditor.draft)
-      textEditor.draft.fontSize = v;
+      textEditor.setFontSize(v);
   }
 
   // Keep the drawing colour following the swatch while it is edited.
@@ -684,6 +700,66 @@
           {@render sep()}
         {/if}
 
+        {#if canvasManager.tool === "text"}
+          <button
+            class={[
+              "h-11 shrink-0 flex items-center justify-center gap-1 rounded-xl transition-all active:scale-90 text-sm font-medium",
+              vertical ? "w-11" : "px-2.5",
+              fontOpen ? "bg-primary text-base-1" : btnIdle,
+            ]}
+            onmousedown={(e) => e.preventDefault()}
+            onclick={() => {
+              fontOpen = !fontOpen;
+              sizeOpen = figureOpen = fillOpen = false;
+            }}
+            aria-label="Font: {fontLabel(textEditor.fontFamily)}"
+            aria-expanded={fontOpen}
+            title="Font: {fontLabel(textEditor.fontFamily)}"
+          >
+            {#if vertical}
+              <IconTypography size={20} />
+            {:else}
+              <span>{fontLabel(textEditor.fontFamily)}</span>
+              <IconChevronDown size={14} />
+            {/if}
+          </button>
+          {#each [
+            ["bold", "Bold (Ctrl+B)", IconBold],
+            ["italic", "Italic (Ctrl+I)", IconItalic],
+            ["underline", "Underline (Ctrl+U)", IconUnderline],
+            ["strikethrough", "Strikethrough (Ctrl+Shift+X)", IconStrikethrough],
+          ] as const as [fmt, label, Icon] (fmt)}
+            {@const active = textEditor.activeStyle[fmt]}
+            <button
+              class={btnOn(active)}
+              disabled={!textEditor.draft}
+              onmousedown={(e) => e.preventDefault()}
+              onclick={() => textEditor.toggleFormat(fmt)}
+              aria-label={label}
+              aria-pressed={active}
+              title={label}
+            >
+              <Icon size={20} />
+            </button>
+          {/each}
+          <button
+            class={btn}
+            onmousedown={(e) => e.preventDefault()}
+            onclick={cycleAlign}
+            aria-label="Text alignment: {textEditor.align}"
+            title="Align: {textEditor.align}"
+          >
+            {#if textEditor.align === "center"}
+              <IconAlignCenter size={20} />
+            {:else if textEditor.align === "right"}
+              <IconAlignRight size={20} />
+            {:else}
+              <IconAlignLeft size={20} />
+            {/if}
+          </button>
+          {@render sep()}
+        {/if}
+
         {#if palette}
           <div
             bind:this={strip}
@@ -765,7 +841,7 @@
             ]}
             onclick={() => {
               sizeOpen = !sizeOpen;
-              figureOpen = false;
+              figureOpen = fillOpen = fontOpen = false;
             }}
             aria-label="Custom {spec.label.toLowerCase()}"
             aria-expanded={sizeOpen}
@@ -853,6 +929,38 @@
               canvasManager.shapeFill = f;
             }}
           />
+        </div>
+      {/if}
+
+      {#if fontOpen && canvasManager.tool === "text"}
+        <div
+          transition:fade={{ duration: 100 }}
+          class="absolute {POPOVER[dock]} p-1.5 w-44 rounded-xl bg-base-1/90 backdrop-blur-md shadow-lg border border-content-1/10 flex flex-col gap-0.5"
+          role="listbox"
+          aria-label="Font"
+        >
+          {#each TEXT_FONTS as f (f.id)}
+            {@const active = textEditor.fontFamily === f.id}
+            <button
+              role="option"
+              aria-selected={active}
+              class={[
+                "h-10 px-3 rounded-lg text-left text-sm flex items-center justify-between transition-all active:scale-95",
+                active
+                  ? "bg-primary/15 text-primary font-semibold"
+                  : "text-content-1 hover:bg-overlay/30",
+              ]}
+              style="font-family: {f.css};"
+              onmousedown={(e) => e.preventDefault()}
+              onclick={() => {
+                textEditor.setFontFamily(f.id);
+                fontOpen = false;
+              }}
+            >
+              <span>{f.label}</span>
+              <span class="text-xs opacity-60">Aa</span>
+            </button>
+          {/each}
         </div>
       {/if}
 

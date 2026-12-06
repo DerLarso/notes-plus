@@ -81,4 +81,20 @@ describe("withoutCoveredCopies with small identical strokes", () => {
     const a = dot("a", 0);
     expect(ids(withoutCoveredCopies(entries(a, translateBlock(a, 16, 16))))).toHaveLength(1);
   });
+
+  it("distinguishes rich text blocks with different runs, fonts, or alignment", () => {
+    const plain: Block = { ...text, id: "t1" };
+    const bold: Block = {
+      ...text,
+      id: "t2",
+      x: text.x + 16,
+      y: text.y + 16,
+      runs: [{ text: "Note", bold: true, italic: false, underline: false, strikethrough: false }],
+    };
+    const serif: Block = { ...text, id: "t3", x: text.x + 16, y: text.y + 16, font_family: "serif" };
+    const centered: Block = { ...text, id: "t4", x: text.x + 16, y: text.y + 16, align: "center" };
+    expect(withoutCoveredCopies(entries(plain, bold))).toHaveLength(2);
+    expect(withoutCoveredCopies(entries(plain, serif))).toHaveLength(2);
+    expect(withoutCoveredCopies(entries(plain, centered))).toHaveLength(2);
+  });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Block, Point } from "#lib/tauri/bindings.ts";
-import { blockBounds, blockInPolygon, mirrorBlock, transformBlock } from "./blocks";
+import { blockBounds, blockInPolygon, mirrorBlock, recolorBlock, scaleBlock, transformBlock } from "./blocks";
 
 const loop = (x: number, y: number, w: number, h: number): Point[] => [
   { x, y, pressure: 0.5 },
@@ -163,5 +163,54 @@ describe("mirrorBlock", () => {
     // Rotating back -90° clears rotation cleanly.
     const unrot = transformBlock(img, { from: { x: 50, y: 10 }, to: { x: 50, y: 10 }, scale: 1, angle: -Math.PI / 2 });
     expect(unrot.type === "Image" && unrot.rotation).toBeUndefined();
+  });
+});
+
+describe("rich text scaleBlock and recolorBlock", () => {
+  const richText: Extract<Block, { type: "Text" }> = {
+    type: "Text",
+    id: "rt1",
+    x: 10,
+    y: 20,
+    width: 200,
+    text: "Hello big red",
+    font_size: 20,
+    color: "#111111",
+    runs: [
+      { text: "Hello ", bold: false, italic: false, underline: false, strikethrough: false },
+      { text: "big ", bold: true, italic: false, underline: false, strikethrough: false, font_size: 32 },
+      { text: "red", bold: false, italic: false, underline: false, strikethrough: false, color: "#ff0000" },
+    ],
+  };
+
+  it("scaleBlock scales per-run font_size alongside the block's font_size", () => {
+    const scaled = scaleBlock(richText, 0.5, { x: 0, y: 0 });
+    expect(scaled.type).toBe("Text");
+    if (scaled.type === "Text") {
+      expect(scaled.font_size).toBeCloseTo(10);
+      expect(scaled.runs?.[1].font_size).toBeCloseTo(16);
+      // Original runs must not be mutated.
+      expect(richText.runs?.[1].font_size).toBe(32);
+    }
+  });
+
+  it("recolorBlock clears per-run colour overrides, even when re-picking the block's own colour", () => {
+    const recoloured = recolorBlock(richText, "#00ff00");
+    expect(recoloured.type).toBe("Text");
+    if (recoloured.type === "Text") {
+      expect(recoloured.color).toBe("#00ff00");
+      expect(recoloured.runs?.every((r) => r.color === undefined)).toBe(true);
+    }
+
+    // Re-picking the block's current colour resets inline coloured words.
+    const reset = recolorBlock(richText, "#111111");
+    expect(reset).not.toBe(richText);
+    if (reset.type === "Text") {
+      expect(reset.color).toBe("#111111");
+      expect(reset.runs?.every((r) => r.color === undefined)).toBe(true);
+    }
+
+    // Once no inline colour overrides remain, re-picking the same colour is a no-op.
+    expect(recolorBlock(reset, "#111111")).toBe(reset);
   });
 });

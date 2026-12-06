@@ -174,7 +174,11 @@ NoteData { meta, content, state }
              fill / fill_opacity (optional: a closed shape's fill, drawn
              behind the outline along its points; see `editor/fills.ts`)
     Text  -> id, x, y, width, text, font_size, color,
-             rotation (optional, radians clockwise around the box centre)
+             rotation (optional, radians clockwise around the box centre),
+             font_family (optional preset key or CSS family),
+             align (optional "left" | "center" | "right"),
+             runs (optional Vec<TextRun>: bold, italic, underline, strikethrough,
+             optional color / font_size / font_family; `text` keeps plain text)
     Image -> id, x, y, width, height, asset,
              crop (optional CropRect), rotation (as Text),
              flip_x / flip_y (optional, mirrored in image space before rotation)
@@ -193,11 +197,12 @@ A zip archive (`common/src/io/archive.rs`) containing `meta`, `data`, `state`,
 (what search reads, written on every save; absent in older files), and an
 optional `preview` (PNG of the first page, rewritten on every save, read by the
 file browser; absent in older files, which show an icon). Current
-version is **9** (v5 added page ids and sections; v6 the paper patterns
+version is **10** (v5 added page ids and sections; v6 the paper patterns
 Isometric, Staff, Cornell and Margin; v7 shape fills; v8 the Weekly planner
 pattern; v6–v8 with no data change; v9 layer kinds, crops, and rotation and
 flips of text and images: `v8_to_v9` puts a "PDF" layer (PDF pages only) and
-a "Background" layer below each page's layers). `common/src/io/migrate.rs` upgrades older `data` JSON step by
+a "Background" layer below each page's layers; v10 rich text runs, font family
+and alignment on `TextBlock`, no data change). `common/src/io/migrate.rs` upgrades older `data` JSON step by
 step before deserializing; to change the format, bump `CURRENT_VERSION` and add
 a `vN_to_vN+1`. `migrate_state` fixes `state` to match (v9 shifted
 `current_layer`, which counts every layer). Notes from `v0.1.0-alpha.3` and earlier (a gzip stream
@@ -388,7 +393,9 @@ is added; Infinite pages (`-1 × -1`) grow in every direction.
 ### Tier 1 — blockers for real classroom use
 
 - [x] **Autosave.** 1.5 s after the last change; also on quit. Setting to turn off.
-- [x] **Text blocks.** Text tool, textarea overlay, wrap shared with the canvas.
+- [x] **Text blocks.** Text tool, rich-text `contenteditable` overlay (bold, italic,
+      underline, strikethrough, inline colour/size/font, alignment, offline font
+      presets), wrap shared with the canvas.
 - [x] **Images and attachments.** Toolbar, paste, or drag and drop from the
       file manager (`import/drop.ts`); stored as archive assets.
 - [x] **PDF import + annotation.** A dialog (`import/PdfImportDialog.svelte`)
@@ -623,8 +630,8 @@ could not be rotated (format v9). Still open:
 1. **History stores full before/after block arrays** per layer per entry.
    Stroke-level patches would be lighter and would make sync/merge feasible later.
 2. **Text layout is measured with canvas `measureText`** and the editing
-   `<textarea>` wraps with the browser's own algorithm; they agree closely but
-   not perfectly for unusual text.
+   `contenteditable` overlay wraps with the browser's own algorithm; they agree
+   closely but not perfectly for unusual text.
 3. **Every page is still kept in the frontend** as JSON (strokes, text,
    asset ids). Attachments are not, but a note with thousands of strokes per
    page is loaded and saved whole.

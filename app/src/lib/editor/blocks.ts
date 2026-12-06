@@ -14,7 +14,7 @@ import {
 } from "#lib/util/geometry.ts";
 import { prunePaths } from "./render/strokes";
 import { prunePlain } from "./plain.svelte";
-import { layoutText } from "./text";
+import { layoutRichText, normalizeRuns } from "./text";
 
 /*
  * Every block-type-specific decision lives here, behind an exhaustive
@@ -148,7 +148,7 @@ function computeBounds(b: Block): ContentBounds | null {
     case "Stroke":
       return getStrokeBounds(b);
     case "Text": {
-      const { height } = layoutText(b.text, b.width, b.font_size);
+      const { height } = layoutRichText(b);
       return b.rotation
         ? boundsOfPoints(rotatedCorners(b.x, b.y, b.width, height, b.rotation))
         : rect(b.x, b.y, b.width, height);
@@ -213,7 +213,12 @@ export function scaleBlock(
         thickness: b.thickness * w,
         points: b.points.map((p) => ({ ...p, x: sx(p.x), y: sy(p.y) })),
       };
-    case "Text":
+    case "Text": {
+      const runs = b.runs?.map((r) =>
+        r.font_size !== undefined && r.font_size !== null
+          ? { ...r, font_size: r.font_size * w }
+          : { ...r },
+      );
       return {
         ...b,
         id: newId(),
@@ -221,7 +226,9 @@ export function scaleBlock(
         y: sy(b.y),
         width: b.width * k.x,
         font_size: b.font_size * w,
+        ...(runs ? { runs } : {}),
       };
+    }
     case "Image": {
       const r = b.rotation ?? 0;
       const lk =
@@ -290,11 +297,16 @@ export function transformBlock(
         points: b.points.map((p) => ({ ...p, ...mapPoint(t, p) })),
       };
     case "Text": {
-      const h0 = layoutText(b.text, b.width, b.font_size).height;
+      const h0 = layoutRichText(b).height;
       const c = mapPoint(t, { x: b.x + b.width / 2, y: b.y + h0 / 2 });
       const width = b.width * t.scale;
       const font_size = b.font_size * w;
-      const h1 = layoutText(b.text, width, font_size).height;
+      const runs = b.runs?.map((r) =>
+        r.font_size !== undefined && r.font_size !== null
+          ? { ...r, font_size: r.font_size * w }
+          : { ...r },
+      );
+      const h1 = layoutRichText({ ...b, width, font_size, runs }).height;
       const rotation = normalizeRotation((b.rotation ?? 0) + t.angle);
       const out: TextBlock = {
         ...b,
@@ -303,6 +315,7 @@ export function transformBlock(
         y: c.y - h1 / 2,
         width,
         font_size,
+        ...(runs ? { runs } : {}),
       };
       if (rotation !== undefined) out.rotation = rotation;
       else delete out.rotation;
@@ -349,7 +362,7 @@ export function mirrorBlock(b: Block, axis: "x" | "y", center: Point2D): Block {
         ),
       };
     case "Text": {
-      const h = layoutText(b.text, b.width, b.font_size).height;
+      const h = layoutRichText(b).height;
       const cx = b.x + b.width / 2;
       const cy = b.y + h / 2;
       const ncx = axis === "x" ? mx(cx) : cx;
@@ -402,8 +415,24 @@ export function recolorBlock(b: Block, color: string): Block {
       // A tint (fill in the ink's colour) follows the ink.
       if (b.color === color) return b;
       return { ...b, id: newId(), color, ...(b.fill === b.color ? { fill: color } : {}) };
-    case "Text":
-      return b.color === color ? b : { ...b, id: newId(), color };
+    case "Text": {
+      const hasRunColors = !!b.runs?.some((r) => !!r.color);
+      if (b.color === color && !hasRunColors) return b;
+      const runs = hasRunColors
+        ? normalizeRuns(
+            b.runs!.map((r) => {
+              const copy = { ...r };
+              delete copy.color;
+              return copy;
+            }),
+            { color, fontSize: b.font_size, fontFamily: b.font_family },
+          )
+        : b.runs;
+      const out: TextBlock = { ...b, id: newId(), color };
+      if (runs) out.runs = runs;
+      else delete out.runs;
+      return out;
+    }
     case "Image":
       return b;
     default:
@@ -446,7 +475,7 @@ export function blockInPolygon(b: Block, polygon: Point[], mode: LassoMode = "to
       // Contain: all four corners inside, and the loop does not cut across
       // the box. Touch: a corner inside, the loop crossing an edge, or the
       // whole loop drawn inside the (possibly rotated) box.
-      const h = b.type === "Image" ? b.height : layoutText(b.text, b.width, b.font_size).height;
+      const h = b.type === "Image" ? b.height : layoutRichText(b).height;
       const corners = rotatedCorners(b.x, b.y, b.width, h, b.rotation);
       const outline: Point2D[] = [...corners, corners[0]];
       if (mode === "contain") return corners.every(inside) && !polylineCrossesPolygon(outline, polygon);

@@ -42,8 +42,17 @@ function computeShapeKey(b: Block): string {
       const rel = b.points.map((p) => `${round(p.x - o.x)},${round(p.y - o.y)},${round(p.pressure)}`).join(";");
       return `S|${b.color}|${round(b.thickness)}|${b.opacity}|${b.thinning ?? 0}|${!!b.smoothed}|${b.fill ?? ""}|${b.fill_opacity ?? ""}|${rel}`;
     }
-    case "Text":
-      return `T|${b.color}|${round(b.font_size)}|${round(b.width)}|${round(b.rotation ?? 0)}|${b.text}`;
+    case "Text": {
+      const runsKey = b.runs
+        ? b.runs
+            .map(
+              (r) =>
+                `${r.bold ? 1 : 0}${r.italic ? 1 : 0}${r.underline ? 1 : 0}${r.strikethrough ? 1 : 0}|${r.color ?? ""}|${r.font_size ? round(r.font_size) : ""}|${r.font_family ?? ""}|${r.text}`,
+            )
+            .join("\u001f")
+        : "";
+      return `T|${b.color}|${round(b.font_size)}|${round(b.width)}|${round(b.rotation ?? 0)}|${b.font_family ?? ""}|${b.align ?? ""}|${b.text}|${runsKey}`;
+    }
     case "Image": {
       const c = b.crop;
       const cropKey = c ? `${round(c.x)},${round(c.y)},${round(c.width)},${round(c.height)}` : "";

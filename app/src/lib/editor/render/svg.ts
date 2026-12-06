@@ -7,7 +7,7 @@ import { PAGE_DATE } from "../pageDate";
 import { endlessMinHeight, isEndless, pageRect } from "../pageFormats";
 import { dotCopies, lineCopies, paperGuides, paperLabels, paperTile } from "../paper";
 import { strokeToPath } from "../svg";
-import { layoutText, TEXT_FONT_FAMILY, TEXT_LINE_HEIGHT } from "../text";
+import { layoutRichText, resolveFontFamily } from "../text";
 import { isHighlight, type Assets, type InkColor } from "./draw";
 import { adaptInk, isDarkPaper } from "../inkColor";
 import { fillPathData, strokeFill } from "../fills";
@@ -50,14 +50,32 @@ function blockSvg(b: Block, assets: Assets, ink: InkColor, darkPaper = false): s
       return `${area}<path d="${strokeToPath(b)}" fill="${esc(ink(b.color))}"${opacity}${blend}/>`;
     }
     case "Text": {
-      const lh = b.font_size * TEXT_LINE_HEIGHT;
-      const { lines, height } = layoutText(b.text, b.width, b.font_size);
-      const tspans = lines
-        .map((line, i) => `<tspan x="${n(b.x)}" y="${n(b.y + i * lh + lh / 2)}">${esc(line)}</tspan>`)
-        .join("");
+      const { lines, height } = layoutRichText(b);
+      const baseFamily = resolveFontFamily(b.font_family);
+      let lineY = b.y;
+      const tspans: string[] = [];
+      for (const line of lines) {
+        // Shared alphabetic baseline matching `draw.ts` (0.82 * maxFontSize below top of tallest glyphs).
+        const baselineY = lineY + (line.height - line.maxFontSize) / 2 + line.maxFontSize * 0.82;
+        for (const seg of line.segments) {
+          const attrs: string[] = [`x="${n(b.x + seg.x)}"`, `y="${n(baselineY)}"`];
+          if (seg.bold) attrs.push('font-weight="700"');
+          if (seg.italic) attrs.push('font-style="italic"');
+          const dec: string[] = [];
+          if (seg.underline) dec.push("underline");
+          if (seg.strikethrough) dec.push("line-through");
+          if (dec.length) attrs.push(`text-decoration="${dec.join(" ")}"`);
+          if (seg.color !== b.color) attrs.push(`fill="${esc(ink(seg.color))}"`);
+          if (seg.fontSize !== b.font_size) attrs.push(`font-size="${seg.fontSize}"`);
+          const segFam = resolveFontFamily(seg.fontFamily);
+          if (segFam !== baseFamily) attrs.push(`font-family="${esc(segFam)}"`);
+          tspans.push(`<tspan ${attrs.join(" ")}>${esc(seg.text)}</tspan>`);
+        }
+        lineY += line.height;
+      }
       const el =
-        `<text dominant-baseline="central" xml:space="preserve" fill="${esc(ink(b.color))}" ` +
-        `font-size="${b.font_size}" font-family="${esc(TEXT_FONT_FAMILY)}">${tspans}</text>`;
+        `<text dominant-baseline="alphabetic" xml:space="preserve" fill="${esc(ink(b.color))}" ` +
+        `font-size="${b.font_size}" font-family="${esc(baseFamily)}">${tspans.join("")}</text>`;
       if (!b.rotation) return el;
       const cx = b.x + b.width / 2;
       const cy = b.y + height / 2;

@@ -38,7 +38,41 @@ pub struct Stroke {
     pub fill_opacity: Option<f32>,
 }
 
-/// A block of plain text, wrapped to `width`. `(x, y)` is the top-left corner.
+fn is_false(b: &bool) -> bool {
+    !*b
+}
+
+/// Horizontal alignment for a [`TextBlock`] (since format v10).
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum TextAlign {
+    Left,
+    Center,
+    Right,
+}
+
+/// A styled span within a [`TextBlock`] (since format v10).
+/// Unset `color` / `font_size` / `font_family` inherit from the parent block.
+#[derive(Debug, Clone, Serialize, Deserialize, Type, PartialEq)]
+pub struct TextRun {
+    pub text: String,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub bold: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub italic: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub underline: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub strikethrough: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub font_size: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub font_family: Option<String>,
+}
+
+/// A block of text, wrapped to `width`. `(x, y)` is the top-left corner.
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 pub struct TextBlock {
     pub id: String,
@@ -51,6 +85,17 @@ pub struct TextBlock {
     /// Clockwise rotation around the block's centre, in radians (since format v9).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rotation: Option<f32>,
+    /// Font family key (e.g. `"sans"`, `"serif"`, `"mono"`, `"display"`, `"handwriting"`).
+    /// Absent means the default sans font (since format v10).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub font_family: Option<String>,
+    /// Horizontal alignment; absent means left (since format v10).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub align: Option<TextAlign>,
+    /// Optional inline rich-text runs; `text` still holds the concatenated plain text
+    /// for search and fallback (since format v10).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runs: Option<Vec<TextRun>>,
 }
 
 /// Normalized crop rectangle (`0.0..=1.0` along each axis of the source image).

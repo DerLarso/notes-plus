@@ -564,6 +564,9 @@ mod tests {
             font_size: 16.0,
             color: "#000".into(),
             rotation: None,
+            font_family: None,
+            align: None,
+            runs: None,
         }));
         Rnpf::create_from_data(&path, &note, None, AssetSources::NONE).unwrap();
         let text = Rnpf::new(&path).unwrap().get_text().unwrap();

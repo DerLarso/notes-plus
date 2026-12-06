@@ -10,7 +10,8 @@ import { dotCopies, lineCopies, paperGuides, paperLabels, paperTile } from "../p
 import { isHighlight, type Assets, type InkColor } from "../render/draw";
 import { loadImage } from "../render/images";
 import { strokeToPath } from "../svg";
-import { layoutText, textFont, TEXT_LINE_HEIGHT } from "../text";
+import { layoutRichText, layoutText, TEXT_LINE_HEIGHT } from "../text";
+import { drawBlock } from "../render/draw";
 import type { PdfExtGState, PdfForm, PdfImageXObject, VectorPdfPage } from "./pdfWriter";
 
 const n = (v: number) => +v.toFixed(3);
@@ -394,10 +395,14 @@ export async function buildVectorPdfPage(
         return;
       }
       case "Text": {
+        const plainStyled =
+          (!b.runs || b.runs.length === 0) &&
+          (!b.font_family || b.font_family === "sans") &&
+          (!b.align || b.align === "left");
         const { lines, height } = layoutText(b.text, b.width, b.font_size);
         const lh = b.font_size * TEXT_LINE_HEIGHT;
         const lead = (lh - b.font_size) / 2;
-        if (lines.every(isWinAnsi)) {
+        if (plainStyled && lines.every(isWinAnsi)) {
           usesFont = true;
           ops.push("q");
           if (b.rotation) {
@@ -419,21 +424,26 @@ export async function buildVectorPdfPage(
           }
           ops.push("Q");
         } else {
-          // Non-WinAnsi Unicode fallback: rasterize just this text box cleanly.
+          // Rich text, custom font, or non-WinAnsi Unicode: rasterize cleanly via drawBlock.
+          const richHeight = layoutRichText(b).height;
           const pad = 4;
           const scale = 2;
           const cw = Math.max(1, Math.ceil((b.width + pad * 2) * scale));
-          const ch = Math.max(1, Math.ceil((height + pad * 2) * scale));
+          const ch = Math.max(1, Math.ceil((richHeight + pad * 2) * scale));
           const canvas = document.createElement("canvas");
           canvas.width = cw;
           canvas.height = ch;
           const ctx = canvas.getContext("2d");
           if (ctx) {
             ctx.scale(scale, scale);
-            ctx.font = textFont(b.font_size);
-            ctx.fillStyle = ink(b.color);
-            ctx.textBaseline = "top";
-            lines.forEach((line, i) => ctx.fillText(line, pad, pad + lead + i * lh));
+            drawBlock(
+              ctx,
+              { ...b, x: pad, y: pad, rotation: undefined },
+              assets,
+              ink,
+              darkPaper,
+              true,
+            );
             const img = new Image();
             img.src = canvas.toDataURL("image/png");
             await new Promise<void>((res) => {
@@ -447,7 +457,7 @@ export async function buildVectorPdfPage(
               ops.push("q");
               if (b.rotation) {
                 const cx = b.x + b.width / 2;
-                const cy = b.y + height / 2;
+                const cy = b.y + richHeight / 2;
                 const cos = Math.cos(b.rotation);
                 const sin = Math.sin(b.rotation);
                 ops.push(`1 0 0 1 ${n(cx)} ${n(cy)} cm ${n(cos)} ${n(sin)} ${n(-sin)} ${n(cos)} 0 0 cm 1 0 0 1 ${n(-cx)} ${n(-cy)} cm`);
@@ -455,7 +465,7 @@ export async function buildVectorPdfPage(
               const bx = b.x - pad;
               const by = b.y - pad;
               const bw = b.width + pad * 2;
-              const bh = height + pad * 2;
+              const bh = richHeight + pad * 2;
               ops.push(`${n(bw)} 0 0 ${n(-bh)} ${n(bx)} ${n(by + bh)} cm /${name} Do`);
               ops.push("Q");
             }

@@ -1,7 +1,7 @@
 import type { Block, Page } from "#lib/tauri/bindings.ts";
 import type { ContentBounds } from "#lib/util/canvasBounds.ts";
 import { assertNever, blockVisibleIn } from "../blocks";
-import { layoutText, textFont, TEXT_LINE_HEIGHT } from "../text";
+import { layoutRichText, textFont } from "../text";
 import { getImage } from "./images";
 import { PAGE_DATE } from "../pageDate";
 import { lineBand, paperGuides, paperLabels, paperTile } from "../paper";
@@ -49,7 +49,7 @@ export function drawBlock(
       return;
     }
     case "Text": {
-      const { lines, height } = layoutText(b.text, b.width, b.font_size);
+      const { lines, height } = layoutRichText(b);
       if (b.rotation) {
         const cx = b.x + b.width / 2;
         const cy = b.y + height / 2;
@@ -58,13 +58,43 @@ export function drawBlock(
         ctx.rotate(b.rotation);
         ctx.translate(-cx, -cy);
       }
-      ctx.font = textFont(b.font_size);
-      ctx.fillStyle = ink(b.color);
       ctx.textBaseline = "top";
-      const lh = b.font_size * TEXT_LINE_HEIGHT;
-      // Centre the glyphs vertically in each line box, like CSS does.
-      const lead = (lh - b.font_size) / 2;
-      lines.forEach((line, i) => ctx.fillText(line, b.x, b.y + lead + i * lh));
+      let lineY = b.y;
+      for (const line of lines) {
+        for (const seg of line.segments) {
+          ctx.font = textFont(seg.fontSize, {
+            bold: seg.bold,
+            italic: seg.italic,
+            fontFamily: seg.fontFamily,
+          });
+          const color = ink(seg.color);
+          ctx.fillStyle = color;
+          // Align smaller segments to the baseline of the tallest font on the line.
+          const lead = (line.height - line.maxFontSize) / 2 + (line.maxFontSize - seg.fontSize) * 0.82;
+          const sx = b.x + seg.x;
+          const sy = lineY + lead;
+          ctx.fillText(seg.text, sx, sy);
+          if (seg.underline || seg.strikethrough) {
+            ctx.strokeStyle = color;
+            ctx.lineWidth = Math.max(1, seg.fontSize * 0.07);
+            if (seg.underline) {
+              const uy = sy + seg.fontSize * 1.05;
+              ctx.beginPath();
+              ctx.moveTo(sx, uy);
+              ctx.lineTo(sx + seg.width, uy);
+              ctx.stroke();
+            }
+            if (seg.strikethrough) {
+              const ky = sy + seg.fontSize * 0.54;
+              ctx.beginPath();
+              ctx.moveTo(sx, ky);
+              ctx.lineTo(sx + seg.width, ky);
+              ctx.stroke();
+            }
+          }
+        }
+        lineY += line.height;
+      }
       if (b.rotation) ctx.restore();
       return;
     }

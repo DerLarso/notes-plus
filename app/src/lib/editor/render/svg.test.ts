@@ -100,4 +100,38 @@ describe("areaToSvg", () => {
     expect(endlessSvg).toContain('clip-path="url(#sheet)"');
     expect(endlessSvg).toContain('y2="3000"');
   });
+
+  test("aligns mixed font sizes on one line to a shared alphabetic baseline", () => {
+    const richPage: Page = {
+      ...page,
+      layers: [
+        {
+          ...page.layers[0],
+          blocks: [
+            {
+              type: "Text",
+              id: "rt",
+              x: 10,
+              y: 20,
+              width: 400,
+              text: "small BIG",
+              font_size: 12,
+              color: "#000000",
+              runs: [
+                { text: "small ", bold: false, italic: false, underline: false, strikethrough: false },
+                { text: "BIG", bold: true, italic: false, underline: false, strikethrough: false, font_size: 36 },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const svg = areaToSvg(richPage, () => undefined, boundsFromRect(0, 0, 400, 200), { paper: false });
+    expect(svg).toContain('dominant-baseline="alphabetic"');
+    const ys = [...svg.matchAll(/<tspan[^>]*\sy="([^"]+)"/g)].map((m) => Number(m[1]));
+    expect(ys).toHaveLength(2);
+    expect(ys[0]).toBeCloseTo(ys[1]);
+    // 20 + (36*1.35 - 36)/2 + 36*0.82 = 20 + 6.3 + 29.52 = 55.82
+    expect(ys[0]).toBeCloseTo(55.82, 1);
+  });
 });

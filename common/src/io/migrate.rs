@@ -14,7 +14,7 @@ use serde_json::{Map, Value, json};
 use crate::io::archive::RnpfError;
 use crate::structs::data::{Content, LayerKind, State};
 
-pub const CURRENT_VERSION: u32 = 9;
+pub const CURRENT_VERSION: u32 = 10;
 /// The oldest version that can still be upgraded.
 pub const OLDEST_SUPPORTED_VERSION: u32 = 2;
 
@@ -41,6 +41,7 @@ pub fn migrate_content(mut content: Value, from: u32) -> Result<Value, RnpfError
             6 => v6_to_v7(content),
             7 => v7_to_v8(content),
             8 => v8_to_v9(content),
+            9 => v9_to_v10(content),
             _ => return Err(RnpfError::InvalidVersion),
         };
         version += 1;
@@ -250,6 +251,12 @@ fn retag_block(block: Value) -> Result<Value, RnpfError> {
     Ok(Value::Object(tagged))
 }
 
+/// v9 -> v10: rich text runs, font family, and alignment on `TextBlock`. All
+/// new fields are optional so v9 data opens unchanged.
+fn v9_to_v10(content: Value) -> Value {
+    content
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -264,6 +271,7 @@ mod tests {
         assert_eq!(parse_version("7").unwrap(), 7);
         assert_eq!(parse_version("8").unwrap(), 8);
         assert_eq!(parse_version("9").unwrap(), 9);
+        assert_eq!(parse_version("10").unwrap(), 10);
         assert!(parse_version("1").is_err());
         assert!(matches!(parse_version("99"), Err(RnpfError::NewerVersion(99))));
         assert!(parse_version("abc").is_err());
@@ -446,5 +454,38 @@ mod tests {
             panic!("expected text");
         };
         assert!((t.rotation.unwrap() + 0.25).abs() < 1e-6);
+    }
+
+    #[test]
+    fn rich_text_blocks_round_trip() {
+        use crate::structs::data::{Block, TextAlign};
+        let v10 = json!({ "pages": [{
+            "id": "p", "section": null, "pattern": null, "pattern_scale": 24,
+            "width": 1587.0, "height": 2245.0, "background_color": "#ffffff",
+            "pattern_color": "#dddddd", "name": "Page 1", "regions": [],
+            "layers": [{
+                "id": "l1", "visible": true, "locked": false, "name": "Layer 1",
+                "blocks": [{
+                    "type": "Text", "id": "t1", "x": 10.0, "y": 20.0, "width": 300.0,
+                    "text": "Hello bold", "font_size": 24.0, "color": "#111111",
+                    "font_family": "serif", "align": "center",
+                    "runs": [
+                        { "text": "Hello " },
+                        { "text": "bold", "bold": true, "italic": true, "underline": true, "color": "#ff0000" }
+                    ]
+                }]
+            }]
+        }] });
+        let content: Content = serde_json::from_value(migrate_content(v10, 10).unwrap()).unwrap();
+        let Block::Text(t) = &content.pages[0].layers[0].blocks[0] else {
+            panic!("expected text");
+        };
+        assert_eq!(t.font_family.as_deref(), Some("serif"));
+        assert_eq!(t.align, Some(TextAlign::Center));
+        let runs = t.runs.as_ref().unwrap();
+        assert_eq!(runs.len(), 2);
+        assert!(!runs[0].bold);
+        assert!(runs[1].bold && runs[1].italic && runs[1].underline && !runs[1].strikethrough);
+        assert_eq!(runs[1].color.as_deref(), Some("#ff0000"));
     }
 }
