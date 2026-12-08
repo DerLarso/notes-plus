@@ -31,6 +31,17 @@ The UI style is in `STYLE.md`, imported here:
 
 ### How to work
 
+**Default workflow (`dev-orchestrator` / `dev-worker`):** Unless the user
+explicitly asks to work directly (`"work directly"`, `"no subagents"`,
+`"disable orchestrator"`), the main model MUST load
+`.agents/skills/dev-orchestrator/SKILL.md` and act **strictly as
+planner, orchestrator, and read-only reviewer** — never edit files, write
+code/tests/docs, or run builds/tests directly (even for small tweaks or review
+nits). Delegate all edits, implementation, and verification to worker
+subagents (`.agents/skills/dev-worker/SKILL.md`) — **Gemini 4 Hydrogen** when
+running on Gemini, or **Claude Haiku** (with **Claude Opus** as a read-only
+advisor) when running on Claude Sonnet.
+
 1. **Understand first.** Read the files you will touch and the code that
    calls them. Look for an existing helper or component before writing a
    new one. Check APIs in the code or the generated bindings; do not guess.
@@ -59,14 +70,17 @@ Task runner is [mise](https://mise.jdx.dev). Package manager is **bun** (not npm
 
 ```bash
 mise run dev            # alias: d   -- start in dev mode (cd app && bun tauri dev)
+mise run build-wasm     #              -- build common-wasm & collab-wasm bindings (dev)
+mise run dev-web        # alias: dw    -- build wasm + start the web dev server (TARGET=web bun run dev)
+mise run build-web      #              -- release wasm + production static web PWA build (app/build/)
 mise run build          # alias: b   -- production build
 mise run check          # alias: c   -- rust + frontend checks + project lint
-mise run check-rust     # alias: crs -- cargo check + clippy, both crates
+mise run check-rust     # alias: crs -- cargo check + clippy, every workspace crate
 mise run check-frontend # alias: cfr -- svelte-check
 mise run lint           # alias: l   -- project rules (app/scripts/lint.ts)
 mise run smoke          #              -- smoke tests against the running dev app (see below)
 cd app && bunx vitest run  # frontend tests, as CI runs them
-mise run bump alpha     # version in package.json, tauri.conf.json, both Cargo.toml, Cargo.lock
+mise run bump alpha     # version in package.json, tauri.conf.json, every crate's Cargo.toml, Cargo.lock
                         # (alpha|beta|rc|patch|minor|major or an exact x.y.z[-pre.N])
 ```
 
@@ -78,7 +92,10 @@ the exception: they test with `bun test`.
 **Project lint** (`app/scripts/lint.ts`, rules in `lintRules.ts`, tested)
 checks what svelte-check and clippy cannot: icon-only buttons need `title`
 and `aria-label` (STYLE.md), layers are never indexed with
-`state.current_layer` outside `contentManager` (use `activeLayer`), and no
+`state.current_layer` outside `contentManager` (use `activeLayer`),
+runtime `@tauri-apps/*` and `bindings.ts` `commands`/`events` imports stay
+inside `app/src/lib/platform/tauri.ts` (callers use `#lib/platform/index.ts`,
+swapped to `web.ts` at build time when `TARGET=web`), and no
 dependency in `package.json` goes unused. A rule that a review keeps
 finding by hand belongs here; add its test beside the others.
 
@@ -132,13 +149,45 @@ and frontend tests and svelte-check on Windows and Ubuntu for every push to
 `main` and every PR. `release.yml` builds the installers on a `v*` tag and
 attaches them to a draft release. Commits follow Conventional Commits.
 
+**Web image** (`Dockerfile`, `docker/web-server/`): `docker build -t rednotes-plus-web .`
+builds the web PWA (the `build-web` steps, without mise) and packs it with a
+stdlib Go server into a distroless `nonroot` image with no shell. Run it with
+`docker run --rm -p 8080:8080 --read-only --cap-drop ALL --security-opt no-new-privileges:true rednotes-plus-web`.
+It serves the web build only: collaboration is off there, per `capabilities`.
+A service worker needs HTTPS or localhost, so production use needs a
+TLS-terminating reverse proxy in front. The Go tests run during the image build.
+
 ## Architecture
 
-Cargo workspace with two crates plus a SvelteKit 3 frontend:
+Cargo workspace with five crates plus a SvelteKit 3 frontend:
 
 - **`common/`** — the data model and file I/O. UI-independent on purpose; this is
-  what makes a future renderer swap cheap.
-- **`app/src-tauri/`** — Tauri commands, settings, window/lifecycle, drag-drop.
+  what makes a future renderer swap cheap. Compiles to `wasm32-unknown-unknown`
+  (`Rnpf<R: Read + Seek = File>` with `ruzstd` for reading desktop Zstd entries).
+- **`common-wasm/`** — `wasm-bindgen` wrapper over `common/` for the web target
+  (`mise run build-wasm` outputs to `app/src/lib/platform/wasm/`, gitignored).
+- **`collab/`** — real-time collaboration CRDT (`yrs`), ticket/wire protocol,
+  decoupled `CollabTransport` trait, and native `iroh` P2P networking
+  (`iroh-net` feature: `iroh` + `iroh-gossip` for live deltas, presence and
+  policy on the room's topic; the room protocol `rednotes/sync/2` (`room.rs`)
+  for admission and state pulls, `rednotes/asset/1` for attachments (desktop
+  only); `iroh-blobs` for P2P `.rnpf` sharing;
+  configurable relay URL; `driver.rs` runs a room's gossip session and
+  `resync.rs` schedules its pulls). Room tickets are `rnp-room:`. Presence
+  carries a sequence number that the sending node sets (rising with the wall
+  clock, so a restart still counts up); a receiver keeps the last one per peer
+  and drops a repeat or an older one unless that peer was silent for the 10 s
+  TTL (`driver::presence_is_new`). Gossip drops identical bytes, so unnumbered
+  heartbeats would reach a peer only once. The node repeats its window's last
+  presence every 3 s with a fresh number (`ActiveSession.presence`, so a
+  throttled window stays present); the window sends presence only on join and
+  when its page or name changes. The app drops a peer it has not heard from in
+  10 s, and a silent peer frees its place under the cap of shown peers.
+- **`collab-wasm/`** — separate lazy-loaded `wasm-bindgen` wrapper over `collab/`
+  for the web target (`app/src/lib/collab/wasm/`, gitignored; loaded on demand
+  when starting/joining a session or transferring a notebook).
+- **`app/src-tauri/`** — Tauri commands, settings, window/lifecycle, drag-drop,
+  and native `iroh` collaboration runtime (`commands/collab.rs`).
 - **`app/src/`** — SvelteKit (static adapter) frontend. There is no
   `svelte.config.js`: the adapter and preprocessor are options of the
   `sveltekit()` plugin in `vite.config.ts`, and `tsconfig.json` extends the
@@ -236,6 +285,41 @@ startup. Responses carry `Access-Control-Allow-Origin: *` and images load with
 SVG export embeds attachments as data URLs (`assetDataUrl`). The decoded
 image cache (`render/images.ts`) keeps the 48 most recently used.
 
+A live room shares its attachments on desktop, over `rednotes/asset/1`
+(`collab/src/room.rs`, `app/src-tauri/src/collab_assets.rs`). The room's CRDT
+holds only a manifest (`assets`: id -> `AssetInfo`, with mime, size, BLAKE3
+hash and origin; the bytes never enter it). The host lists the attachments its
+note uses when it opens the room (`collab_host_room`, given the tab's session);
+a sender lists new ones in the same update as its change (`collab_send_change`,
+read and hashed before the session lock). A node serves an attachment only to
+an admitted peer the policy lets read, only for an id `is_valid_asset_id`
+accepts, at most 4 at once, and only up to 64 MiB (`MAX_ASSET_BYTES`). A joined
+window fetches the attachments the room lists that it lacks: 3 at once,
+the host first and then the entry's origin only when the room admits it
+(`RoomShared::may_read`; the manifest is written by any editor), 5 tries with
+waits of 2, 4, 8 and 16 s, and at most 256 attachments and 512 MiB stored or
+in flight per room at once (a given-up one frees its place; the caps' first
+refusal is reported once per session to the session's window). When the host holds the id and its reply
+does not match the manifest, the fetch ends there and the origin is not asked.
+A body may take 30 s plus its size at 256 KiB/s, at most 5 min
+(`transfer_timeout`). A reply is kept only when its mime and size are the
+manifest's and its bytes hash to the manifest's hash. `AssetStore::put` stores it in the window's session, which
+never replaces an id it already holds, and the owning window gets
+`collab-asset-ready { assetId }`. Until then a save that uses the attachment
+fails with `MissingAsset`. The webview then adds the arrival to the URL:
+`sessionAssets` appends `?r=<revision>` (`editor/assetRevisions.svelte.ts`) to
+`rnasset:` URLs, and the editor, thumbnails and scroll pages repaint on it, since
+a failed load of the old URL would otherwise stick.
+
+On the web target (`platform/webAssets.ts`) attachments are `blob:` URLs, and
+only raster types are served as themselves. An SVG is kept only as the bytes
+`platform/webSvg.ts` cleans (script, handlers, external links and CSS
+`url()` removed); one it refuses is stored as `application/octet-stream`.
+Files dropped on the page (`platform/web.ts` `handleDrop`, classified by
+`platform/webDrop.ts`) open `.rnpf` notes as desktop does, and images and
+PDFs reach the editor through `droppedFiles` in the same shape as desktop.
+Other files are refused with a message: the web has no importers.
+
 ### Frontend state (`app/src/lib/state/`)
 
 Singleton classes using Svelte 5 runes:
@@ -249,8 +333,10 @@ Singleton classes using Svelte 5 runes:
   (add/delete/move page, page setup, layers). Capped at 100 entries. Each
   commit, undo and redo is reported (`onCommit`) as a `HistoryChange` of
   block-level diffs (`layerDiff.ts`), which linked windows send each other;
-  undo applies its patch with `rebaseBlocks`, so edits another window made
-  since survive. In dev builds it remembers the note as it left it and
+  undo applies its patch with `rebaseBlocks`, and a pages step with
+  `rebasePages` (`pageDiff.ts`); both work by id, so edits and pages another
+  window added since survive. Undo and redo find their page by id. Each
+  change also carries the page list as it now is. In dev builds it remembers the note as it left it and
   warns (`[history] … changed outside an undo step`) at the next gesture
   if blocks or pages changed in between (`historyGuard.ts`, tested): such
   a change cannot be undone and never reaches linked windows. Changes
@@ -297,6 +383,14 @@ scaled and drawn sharp once the zoom rests. Anything that changes how the
 same blocks draw without a state change (an image or font loading) calls
 `invalidateInk()`.
 
+Page renders (`render/page.ts`) draw `plainBlocks` too. Images come from an
+`ImageSet` (`render/images.ts`): the full-size cache, which the editor,
+export and presenter use, or, for thumbnails only, bitmaps decoded at about
+their drawn size (`smallImages`, a 64 MiB LRU keyed by URL and size bucket).
+Cropped images always use full size. Thumbnail and scroll pages depend only
+on the revisions of their own attachments (`pageAssetRevs`,
+`editor/pageAssets.ts`); the live canvas still reads `assetEpoch()`.
+
 Ink: stored points are the input as recorded. At render time `denoise`
 (`lib/editor/denoise.ts`) applies corner-aware Gaussian smoothing to remove
 the device-pixel staircase WebView2 puts into pen positions while preserving
@@ -315,6 +409,11 @@ Block-type logic lives behind exhaustive switches in `lib/editor/blocks.ts`.
 Input is handled in `lib/editor/canvasController.svelte.ts`: pointer events with
 `getCoalescedEvents()` for pen, one-finger pan, two-finger pinch-zoom, two-/three-
 finger tap for undo/redo, touch ignored while the pen is down, wheel zoom/pan.
+The page itself never zooms: `html, body` allow only pan-x/pan-y, and the
+inline script in `app.html` cancels Safari gesture events, ctrl+wheel and
+splash pinches from the first paint (`lib/util/pageZoomGuard.ts` installs
+its own copy only when that is missing, and the root layout undoes an
+applied zoom with `resetPageZoom`), so only the note's own zoom changes the view.
 With `touch_draw` (hand button in the toolbar) one finger uses the tool like
 the pen; a second finger within `FINGER_JOIN_MS` cancels that stroke through
 the tool's `cancel` handler and becomes a pan, pinch or tap, and a pen landing
@@ -407,8 +506,9 @@ is added; Infinite pages (`-1 × -1`) grow in every direction.
 - [x] **Export.** Dedicated page (`routes/export/[id]`, Ctrl+E): all/current
       pages, the lasso selection, or **regions** saved on each page (a
       format such as A4 or free-form; drag to move/resize, drag handle to
-      reorder, all undoable; "Cover content" tiles the drawing). PDF, PNG, JPG, SVG; resolution and "include paper" options.
-      PDF is raster (JPEG); SVG is vector.
+      reorder, all undoable; "Cover content" tiles the drawing). PDF, PNG, JPG, SVG; resolution and a background choice
+      (paper, white, colour or transparent, plus a ruling switch; `render/background.ts`, the one place that decides it).
+      Transparent is white for PDF and JPG. PDF is raster (JPEG); SVG is vector.
 - [x] **Touch-only operation.** Undo/redo buttons and 2-/3-finger taps.
 - [x] **Highlighter.** `Stroke.opacity`, drawn with a multiply blend (`screen`
       on dark paper) so ink underneath stays crisp. The blend is isolated per layer in every
@@ -452,7 +552,9 @@ is added; Infinite pages (`-1 × -1`) grow in every direction.
       (see "Layers, rotation and crop")
 - [ ] Snapping, stroke stabilization (straight-line snap: hold at the end)
 - [x] Hold-to-switch tools: the `barrel_button` setting (lasso, or eraser /
-      highlighter while held)
+      highlighter while held). A double-press (`barrel_double_press`) can swap
+      between `barrel_tool_a` and `barrel_tool_b` (`two_tools`, default pen and
+      lasso; `nextTwoTools` in `penButtons.ts`; the laser is never offered).
 
 ### Layers, rotation and crop
 
@@ -493,10 +595,14 @@ scroll. Touches are captured by the editor element and lifts are also
 noticed window-wide: a page switch replaces the layer canvases, and a lift
 lost with one left a phantom finger that turned drags into pinches.
 
-A page rail (`PageRail.svelte`) on the right edge (left when the toolbar is
-docked right) previews the page under the pointer and opens it on release;
-it works in both modes. It fades out and ignores input during a canvas
-gesture and for 1.2 s after, so ink near the edge cannot switch pages.
+A page rail (`PageRail.svelte`) is off by default. The `page_rail` setting
+(Settings → Pages) puts it on a hand's edge: `left_hand` on the right edge,
+`right_hand` on the left. A toolbar docked on that edge moves the rail to the
+other one (`pageRailSide` in `lib/editor/pageRail.ts`, tested). With the rail
+off, the page counter, the page overview and scrolling change pages. The rail
+previews the page under the pointer and opens it on release; it works in both
+modes. It fades out and ignores input during a canvas gesture and for 1.2 s
+after, so ink near the edge cannot switch pages.
 
 ### Commands, quick open and shortcuts
 
@@ -555,8 +661,9 @@ reopens it there; the move is refused if the save fails. Window-level calls
 focused one.
 
 **Listen per window.** Tauri's global `listen()` also hears events sent to
-other windows. Frontend listeners use `getCurrentWebviewWindow().listen`
-(or `events.x(win).listen`); a global one made every window react to
+other windows. Frontend listeners go through `events.*` / `channel.listen`
+in `#lib/platform/index.ts`, which `platform/tauri.ts` scopes with
+`getCurrentWebviewWindow().listen`; a global one made every window react to
 another's "already open" check.
 
 "Duplicate in new window" opens a **linked** window on the same note
@@ -570,6 +677,77 @@ mirror (`promoted`). The presenter belongs to the window that started it
 (`present.rs`, `PRESENTER`). `minWidth` is 480 so windows can sit side by
 side.
 
+### Live collaboration
+
+A live session (`collab/`, `commands/collab.rs`) belongs to the window that
+started it, and ends when that window closes or the app exits. Its events go
+to the owning window only (`emit_to`), and the frontend hears them through
+`channel.listen`. Session commands act only for the owning window: host, join and
+share refuse while another window holds a live session. Each delta is signed by
+the author's endpoint key over the room, the author's policy sequence and the
+update (`rnp2/delta`). Only the host changes the room's policy: it signs each
+numbered `PolicySnapshot` (`rnp2/policy`), sends it to the room as `Policy`, and
+every peer checks it against the host's key before taking it. A delta is applied
+only when its author may write under the policy the author saw
+(`RoomShared::check_delta`): the host always, an editor in an editor room, and
+never a banned peer. A kick, or the demotion of an editor in an editor room, replaces
+the room's invite (`rotate_invite`, `PolicySnapshot::demotion_replaces_invite`), so
+the old ticket no longer joins. Other role changes, and any demotion in a view-only
+room, leave the invite as it is. The host's window gets the new ticket as
+`collab-ticket-changed`. The invite is only in tickets.
+
+A kick also moves the room to a new gossip topic (`RoomShared::change_policy`
+draws it whenever the policy's epoch rises; a demotion does not move it). The
+host joins the new topic, announces the kick on the old one, moves, and keeps
+reading the old topic for 15 s. An admitted guest pulls the new topic from the
+host (the reply's topic, taken only from the host), joins it with the host as
+bootstrap, and sends a change it held during the move or made in the last 10 s.
+A move that comes in any pull reply the guest takes, a writer's included, starts
+the same move: the guest holds its changes and pulls the host, since only the
+host's reply names the topic (`SessionCore::follows_move`). The guest switches only
+once the host is a neighbour on the new topic, since gossip drops a send on a topic
+with no neighbour and still reports it sent; local changes are held until then. A
+removed peer hears the kick on the old topic and ends. It never joins the new one, and no ticket
+admits it. Topics reach admitted peers alone, in `rednotes/sync/2` replies. What
+a move does not undo: content a peer already received cannot be un-seen; a
+message sent on the old topic during the move can still reach a guest for a few
+seconds; a host change made before a moved guest has joined the new topic reaches
+that guest only with a later host change, whose missing updates then trigger a
+pull; and an invite is a bearer secret, so anyone holding a ticket can join
+until the host kicks someone or demotes an editor in an editor room, which
+replaces it. A remote snapshot is folded into the local pages by
+`collab/mergeContent.ts`, which keeps every unchanged page, layer and block
+object, so history and the ink caches stay valid. A change this window has
+not sent yet (`collab/pendingIds.ts`, held until its queued send settles)
+wins over the snapshot here, so it is not dropped. A tab in a live session
+cannot be duplicated into a second window, and a tab that is open in a second
+window cannot start a session. A page or layer shell this
+version cannot read is left out of the note, and structural writes keep it.
+
+Resync happens in place. A session's driver (`collab/src/driver.rs`:
+`SessionCore` decides, `run` does the I/O; the app forwards its notices as
+events) pulls the room's state when gossip drops events, when a delta reports
+missing updates or was signed under a newer policy, when a `Changed` notice names
+a change this copy lacks, when a kick moves the room, and on a guest's timer
+(60 s ±10 s, from the host). A pull asks the change's author, then the host; a
+host asks the writers it heard last after a lag. Only the host and peers that
+may write are asked, and a reply from any other peer is not applied. Pulls are
+spaced and retried after 2, 4 and 8 s
+(`collab/src/resync.rs`). A remote delta is applied at once, and the window is
+told of the note at most every 50 ms (`collab-update`). A change gossip refuses
+as too big goes out as a `Changed` notice that the others pull; if that fails
+too, it is announced again every 5 s. A host policy that does not broadcast is
+resent every 5 s until a newer one replaces it. Gossip subscriptions buffer 4096
+events. A guest that cannot catch up gets `collab-resync-needed` and leaves, the
+last resort. The host never leaves: it gets `collab-sync-warning`, at most once a
+minute. `collab-disconnected` (the gossip stream ended) marks the session dead
+until the user leaves it.
+
+Attachments sync with the room as well (see "Attachments"). The web build has
+no collaboration (`capabilities.collab` is false): it never hosts, joins or
+fetches attachments, and `collab-wasm` only follows the CRDT and its manifest
+(`doc.rs`).
+
 ### Embedded notebooks in exports
 
 Exports can carry the notebook itself (`export/embed.ts`, tested): a PNG
@@ -578,6 +756,13 @@ such an export (`open_embedded_note`) opens the note as **external and
 unfiled** (`Tab.unfiled`): it has no file of its own, counts as unsaved,
 autosave skips it, and the editor banner offers "Save to library…".
 `<cache>/embedded` is emptied at startup.
+
+The embedded copy is the exported pages (a selection: only its selected
+blocks), built by `embeddedNote` (`export/embedNote.ts`, tested). It never
+carries the folder or tags. The "Leave out dates / bookmarks / export
+regions" switches under "Embed editable notebook" apply `withoutPrivate`
+(`library/share.ts`, also used by the share dialog) and default to off, as
+the share dialog does.
 
 ### Jot notes
 
@@ -735,7 +920,9 @@ with a dot and are not listed.
 open other apps' files as notebooks. An importer returns an
 `ImportedNote` (`plugins/importTypes.ts`: pages in content units, blocks
 without ids, attachments as Blobs, shapes as `Shape`s), never `NoteData`,
-so format changes stay inside the app. `editor/import/importNote.svelte.ts`
+so format changes stay inside the app. Text blocks may also carry
+`font_family`, `align` and `runs`; the builder drops runs that do not join to
+the text and any font name the app cannot draw. `editor/import/importNote.svelte.ts`
 stores each Blob once in a fresh asset session (PDF pages rendered as
 JPEG backgrounds), builds the pages (`importedNote.ts`, tested) and opens
 the note unfiled, like an embedded export. Rust passes dropped files that
@@ -816,14 +1003,24 @@ every note below it (`rename_folder`).
   "Dark pages" shows light pages dark on screen only (`inkColor.ts`). Text
   and images are not adapted beyond the text colour; photos stay as they
   are.
-- **Thumbnails** render only once scrolled near the view, and are cached by
-  page and content identity (`PageThumbnail.svelte`), shared by the side
-  panel and the overview. An edited page still re-renders its thumbnail
-  (debounced) as a whole.
+- **Thumbnails** render through one queue (`render/thumbQueue.ts`): two at a
+  time, when the browser is idle; a render not yet started is dropped once
+  its thumbnail leaves the view, and one page with the same content is
+  rendered once for the side panel, the overview and the rail. They are
+  cached by page and content identity (`PageThumbnail.svelte`). An
+  attachment that arrives late re-renders only the thumbnails of pages that
+  draw it. An edited page still re-renders its thumbnail (debounced) as a
+  whole.
 
 ## Conventions
 
 - UI follows `STYLE.md`.
+
+- Features with no browser equivalent are gated on `capabilities`
+  (`platform/types.ts`), never stubbed into a visible button. Web-only
+  behaviour with no desktop twin is gated the same way: `unloadGuard`
+  (`editor/unloadGuard.ts`) saves unsaved tabs when the page hides and
+  asks before leaving, because the web close request is a no-op.
 
 - Import library code via `#lib/...` **with the file extension**
   (`#lib/tauri/bindings.ts`, `#lib/state/tabManager.svelte.ts`); it is a Node
