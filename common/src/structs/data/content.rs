@@ -380,10 +380,7 @@ impl Default for Page {
 }
 
 fn now_ms() -> f64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as f64)
-        .unwrap_or_default()
+    chrono::Utc::now().timestamp_millis().max(0) as f64
 }
 
 fn new_id() -> String {

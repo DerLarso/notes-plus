@@ -117,7 +117,7 @@ pub fn label(id: &str) -> String {
 }
 
 pub fn now_ms() -> i64 {
-    to_ms(SystemTime::now())
+    chrono::Utc::now().timestamp_millis()
 }
 
 fn to_ms(t: SystemTime) -> i64 {

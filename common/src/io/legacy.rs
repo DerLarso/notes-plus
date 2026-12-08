@@ -31,7 +31,7 @@ use serde_json::{Value, json};
 
 use crate::{
     io::{
-        archive::{AssetSources, Rnpf, RnpfError},
+        archive::{AssetSources, Rnpf, RnpfError, damaged_io},
         migrate::{migrate_content, migrate_state},
     },
     structs::data::{Content, Layer, LayerKind, Meta, NoteData, State, normalize_tags},
@@ -41,6 +41,8 @@ const MAGIC: &[u8; 8] = b"REDNOTES";
 const MAX_ID_BYTES: u32 = 1024;
 /// Matches the archive's cap on the `data` entry.
 const MAX_PART_BYTES: u32 = 256 * 1024 * 1024;
+/// Most bytes a part's buffer starts with; it grows as the data arrives.
+const PART_READ_CHUNK: usize = 64 * 1024;
 
 #[derive(Serialize, Deserialize)]
 struct LegacyNote {
@@ -114,7 +116,23 @@ pub fn upgrade_in_place(path: &Path) -> Result<bool, RnpfError> {
 
 /// Reads an alpha.3 note. `Ok(None)` if the file does not start like one.
 pub fn read(path: &Path) -> Result<Option<NoteData>, RnpfError> {
-    let mut decoder = GzDecoder::new(File::open(path)?);
+    let file = File::open(path)?;
+    let modified = file
+        .metadata()?
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_secs());
+    read_from_reader(file, modified)
+}
+
+/// Reads an alpha.3 note from any reader. `Ok(None)` if the stream does not
+/// start with the legacy magic header.
+pub fn read_from_reader(
+    reader: impl Read,
+    modified: Option<u64>,
+) -> Result<Option<NoteData>, RnpfError> {
+    let mut decoder = GzDecoder::new(reader);
 
     let mut magic = [0u8; 8];
     if decoder.read_exact(&mut magic).is_err() || &magic != MAGIC {
@@ -122,7 +140,7 @@ pub fn read(path: &Path) -> Result<Option<NoteData>, RnpfError> {
     }
 
     let mut version = [0u8; 2];
-    decoder.read_exact(&mut version)?;
+    decoder.read_exact(&mut version).map_err(damaged_io)?;
 
     let id = String::from_utf8(read_part(&mut decoder, MAX_ID_BYTES)?)
         .map_err(|_| RnpfError::InvalidFile)?;
@@ -131,26 +149,36 @@ pub fn read(path: &Path) -> Result<Option<NoteData>, RnpfError> {
     let state: LegacyState = rmp_serde::from_slice(&read_part(&mut decoder, MAX_PART_BYTES)?)
         .map_err(|_| RnpfError::InvalidFile)?;
 
-    let modified = std::fs::metadata(path)?
-        .modified()
-        .ok()
-        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-        .map(|d| d.as_secs());
-
     Ok(Some(convert(id, note, state, modified)?))
 }
 
+/// Reads one length-prefixed part. The length comes from the file, so the
+/// buffer grows with the bytes that really arrive, never up front: a tiny
+/// stream may declare 256 MiB and then end.
 fn read_part(reader: &mut impl Read, limit: u32) -> Result<Vec<u8>, RnpfError> {
     let mut len = [0u8; 4];
-    reader.read_exact(&mut len)?;
+    reader.read_exact(&mut len).map_err(damaged_io)?;
     let len = u32::from_le_bytes(len);
     if len > limit {
         return Err(RnpfError::InvalidFile);
     }
 
-    let mut bytes = vec![0u8; len as usize];
-    reader.read_exact(&mut bytes)?;
+    let mut bytes = Vec::with_capacity((len as usize).min(PART_READ_CHUNK));
+    let read = reader
+        .take(u64::from(len))
+        .read_to_end(&mut bytes)
+        .map_err(damaged_io)?;
+    if read != len as usize {
+        return Err(RnpfError::InvalidFile);
+    }
     Ok(bytes)
+}
+
+/// Whether a stream starts with the alpha.3 header. Only the header is read,
+/// for callers that need to tell the formats apart and nothing more.
+pub fn has_legacy_header(reader: impl Read) -> bool {
+    let mut magic = [0u8; 8];
+    GzDecoder::new(reader).read_exact(&mut magic).is_ok() && &magic == MAGIC
 }
 
 fn convert(
@@ -371,5 +399,91 @@ mod tests {
         let path = dir.0.join("n.rnpf");
         std::fs::write(dir.0.join("n.rnpf.alpha3"), b"").unwrap();
         assert_eq!(backup_path(&path), dir.0.join("n.rnpf.alpha3-2"));
+    }
+
+    #[test]
+    fn reads_alpha3_from_reader() {
+        let mut gz = GzEncoder::new(Vec::new(), Compression::default());
+        let id = uuid::Uuid::new_v4().to_string();
+        let state = LegacyState {
+            zoom: 1.5,
+            pan_x: 0.0,
+            pan_y: 0.0,
+            current_page: 0,
+            current_layer: 0,
+        };
+        gz.write_all(MAGIC).unwrap();
+        gz.write_all(&[0x01, 0x00]).unwrap();
+        for part in [
+            id.as_bytes().to_vec(),
+            rmp_serde::to_vec(&sample()).unwrap(),
+            rmp_serde::to_vec(&state).unwrap(),
+        ] {
+            gz.write_all(&(part.len() as u32).to_le_bytes()).unwrap();
+            gz.write_all(&part).unwrap();
+        }
+        let bytes = gz.finish().unwrap();
+
+        let note = read_from_reader(std::io::Cursor::new(&bytes), Some(12345))
+            .unwrap()
+            .unwrap();
+        assert_eq!(note.meta.id, id);
+        assert_eq!(note.meta.created_at, 12345);
+        assert_eq!(note.meta.edited_at, 12345);
+        assert_eq!(note.state.zoom, 1.5);
+
+        assert!(
+            read_from_reader(std::io::Cursor::new(b"not legacy"), None)
+                .unwrap()
+                .is_none()
+        );
+
+        // `modified: None` falls back to current time.
+        let no_mtime = read_from_reader(std::io::Cursor::new(&bytes), None)
+            .unwrap()
+            .unwrap();
+        assert!(no_mtime.meta.created_at > 0);
+
+        // Corrupt payload after valid MAGIC returns Err(InvalidFile), not Ok(None).
+        let mut bad = GzEncoder::new(Vec::new(), Compression::default());
+        bad.write_all(MAGIC).unwrap();
+        bad.write_all(&[0x01, 0x00]).unwrap();
+        bad.write_all(&(2u32).to_le_bytes()).unwrap();
+        bad.write_all(&[0xFF, 0xFE]).unwrap(); // invalid UTF-8 id
+        let bad_bytes = bad.finish().unwrap();
+        assert!(matches!(
+            read_from_reader(std::io::Cursor::new(&bad_bytes), None),
+            Err(RnpfError::InvalidFile)
+        ));
+    }
+
+    #[test]
+    fn a_declared_length_is_not_allocated_before_the_bytes_arrive() {
+        // The id is empty and the note part declares the whole 256 MiB cap,
+        // then the stream ends. Must fail as damaged, not allocate the cap.
+        let mut gz = GzEncoder::new(Vec::new(), Compression::default());
+        gz.write_all(MAGIC).unwrap();
+        gz.write_all(&[0x01, 0x00]).unwrap();
+        gz.write_all(&0u32.to_le_bytes()).unwrap();
+        gz.write_all(&MAX_PART_BYTES.to_le_bytes()).unwrap();
+        let bytes = gz.finish().unwrap();
+        assert!(bytes.len() < 64);
+
+        assert!(matches!(
+            read_from_reader(std::io::Cursor::new(&bytes), None),
+            Err(RnpfError::InvalidFile)
+        ));
+    }
+
+    #[test]
+    fn checks_only_the_header_for_legacy_files() {
+        let mut gz = GzEncoder::new(Vec::new(), Compression::default());
+        gz.write_all(MAGIC).unwrap();
+        gz.write_all(b"anything after the magic is not read").unwrap();
+        let bytes = gz.finish().unwrap();
+
+        assert!(has_legacy_header(std::io::Cursor::new(&bytes)));
+        assert!(!has_legacy_header(std::io::Cursor::new(b"not legacy at all")));
+        assert!(!has_legacy_header(std::io::Cursor::new(b"")));
     }
 }

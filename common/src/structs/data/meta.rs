@@ -1,5 +1,3 @@
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use serde::{Deserialize, Serialize};
 use serde_with::{DisplayFromStr, serde_as};
 use specta::Type;
@@ -56,11 +54,7 @@ impl Default for Meta {
 }
 
 fn duration_now() -> u64 {
-    let Ok(time) = SystemTime::now().duration_since(UNIX_EPOCH) else {
-        return 0;
-    };
-
-    time.as_secs()
+    chrono::Utc::now().timestamp().max(0) as u64
 }
 
 /// Tags as stored: trimmed, without a leading "#", no empty ones, and each
