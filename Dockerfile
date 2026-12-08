@@ -23,7 +23,10 @@ ARG WASM_BINDGEN_VERSION=0.2.130
 ENV BUN_INSTALL=/opt/bun
 ENV PATH=/opt/bun/bin:${PATH}
 
-# binaryen provides wasm-opt, which wasm-pack would run on the release wasm.
+# binaryen provides wasm-opt, which wasm-pack would run on the release wasm. Debian's
+# package is binaryen 108 (old). It reads the target_features section that rustc writes,
+# but `strip = true` in the release profile removes that section, so the wasm-opt lines
+# below list the features the module uses (see the wasm-opt key in common-wasm/Cargo.toml).
 RUN apt-get update \
  && apt-get install -y --no-install-recommends curl ca-certificates unzip binaryen \
  && rm -rf /var/lib/apt/lists/* \
@@ -53,9 +56,9 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
       target/wasm32-unknown-unknown/release/common_wasm.wasm \
  && wasm-bindgen --target web --out-dir app/src/lib/collab/wasm \
       target/wasm32-unknown-unknown/release/collab_wasm.wasm \
- && wasm-opt -O --enable-bulk-memory --enable-nontrapping-float-to-int \
+ && wasm-opt -O --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext \
       -o app/src/lib/platform/wasm/common_wasm_bg.wasm app/src/lib/platform/wasm/common_wasm_bg.wasm \
- && wasm-opt -O --enable-bulk-memory --enable-nontrapping-float-to-int \
+ && wasm-opt -O --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext \
       -o app/src/lib/collab/wasm/collab_wasm_bg.wasm app/src/lib/collab/wasm/collab_wasm_bg.wasm
 
 # No .git in the context, so vite.config.ts reads the commit as "unknown".

@@ -101,7 +101,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # wasm-opt, which wasm-pack runs on the release build, as the Dockerfile does.
+      # Ubuntu's binaryen is an old release (108). It reads the target_features section
+      # that rustc writes, but strip = true removes it, so the wasm-opt flags in the
+      # common-wasm and collab-wasm Cargo.toml list the features used (as the Dockerfile does).
       - name: Install binaryen
         run: |
           sudo apt-get update
