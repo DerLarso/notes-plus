@@ -233,7 +233,10 @@ NoteData { meta, content, state }
              flip_x / flip_y (optional, mirrored in image space before rotation)
     CropRect -> x, y, width, height, normalised 0..1 over the source image;
              absent = uncropped (`editor/crop.ts`)
-  State   -> zoom, pan_x, pan_y, current_page, current_layer,
+  State   -> zoom, pan_x, pan_y, current_page,
+             active_layers (page id -> the drawing layer id it shows),
+             current_layer (that layer's index on the current page; kept
+             for older versions, see "Layers"),
              collapsed_sections  (persisted per note)
   attachments are not in NoteData: blocks/pages hold an asset id, and the
   bytes stay in the archive or the cache (see "Attachments" below)
@@ -579,6 +582,20 @@ and moves its blocks and regions along. `CropDialog.svelte` (state in
 `cropDialog.svelte.ts`) opens from the lasso menu for one selected image and
 from Page setup for a PDF page; Escape closes it, and undo/redo wait while
 it is open.
+
+Which layer a page shows is kept per note in `State.active_layers`, by page
+and layer id, not in the page: choosing a layer is view state, so it is no
+undo step and no edit (like a folded section), and it never reaches a
+collaborator's page data. `contentManager.activeLayer` resolves it for the
+current page (`resolveActiveLayer` in `lib/editor/activeLayer.ts`: the chosen
+layer if it is still a drawing layer, else the first drawing layer); the
+setter records the choice with `withActiveLayer`. `normalize` prunes entries
+for pages or layers that are gone, and fills in the page it was saved on from
+the old `current_layer` index for files from before the map. Copies for
+someone else leave the map out: shared copies (`shareCopy`), embedded
+notebooks (`embeddedNote`) and the peer-to-peer notebook share
+(`withoutActiveLayers`). The `current_layer` index is still written, so older
+versions open on the same layer.
 
 ### Scroll mode
 
