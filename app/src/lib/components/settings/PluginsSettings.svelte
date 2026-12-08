@@ -1,12 +1,11 @@
 <script lang="ts">
   import { IconAlertTriangle, IconDownload, IconFolderOpen, IconPuzzle, IconRefresh } from "@tabler/icons-svelte";
-  import { revealItemInDir } from "@tauri-apps/plugin-opener";
-  import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
+  import { commands, events, shell } from "#lib/platform/index.ts";
   import { onMount } from "svelte";
   import Switch from "#lib/components/Switch.svelte";
   import { matchesSetting } from "#lib/library/settingsSearch.ts";
   import { popupManager } from "#lib/state/popupManager.svelte.ts";
-  import { commands, events, type PluginInfo } from "#lib/tauri/bindings.ts";
+  import type { PluginInfo } from "#lib/tauri/bindings.ts";
 
   let {
     query = "",
@@ -28,7 +27,7 @@
     void refresh();
     void commands.safeMode().then((v) => (safeMode = v));
     // Another window may enable or disable one.
-    const stop = events.pluginsChanged(getCurrentWebviewWindow()).listen(() => void refresh());
+    const stop = events.pluginsChanged(() => void refresh());
     return () => void stop.then((u) => u());
   });
 
@@ -68,7 +67,7 @@
     const dir = await commands.pluginsFolder();
     if (!dir) return;
     try {
-      await revealItemInDir(dir);
+      await shell.revealItemInDir(dir);
     } catch (e) {
       popupManager.add({ type: "destructive", message: `Could not open the folder: ${e}` });
     }

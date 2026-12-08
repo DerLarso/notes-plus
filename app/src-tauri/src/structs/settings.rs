@@ -45,6 +45,8 @@ pub enum BarrelDoublePress {
     LastTool,
     /// Always swaps between Pen and Highlighter.
     PenHighlighter,
+    /// Swaps between the two tools in `barrel_tool_a` and `barrel_tool_b`.
+    TwoTools,
     /// Cycles through saved pen presets.
     CyclePresets,
     /// Undoes the last edit.
@@ -53,6 +55,19 @@ pub enum BarrelDoublePress {
     FocusMode,
     /// Disabled.
     Off,
+}
+
+/// Where the page switcher bar sits: on the edge the writing hand does not
+/// rest on. Off, the pages change from the page counter and the overview.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Type, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PageRailMode {
+    #[default]
+    Off,
+    /// The right edge, for a left-handed writer (moves left when the toolbar is docked right).
+    LeftHand,
+    /// The left edge, for a right-handed writer (moves right when the toolbar is docked left).
+    RightHand,
 }
 
 /// The tools a pen preset can switch to.
@@ -89,6 +104,8 @@ pub struct Settings {
     pub system_title_bar: bool,
     /// Where the editor toolbar sits; left-handed writers often prefer left.
     pub toolbar_dock: ToolbarDock,
+    /// The page switcher bar along the side of the editor (off by default).
+    pub page_rail: PageRailMode,
     /// Presenter mode on a second display: full screen (true), or a normal
     /// window on that display (false). Without a second display the audience
     /// view is always a window, opened behind the editor.
@@ -104,6 +121,11 @@ pub struct Settings {
     pub barrel_button: BarrelButton,
     /// What double-pressing the stylus's barrel button does.
     pub barrel_double_press: BarrelDoublePress,
+    /// The first of the two tools that `BarrelDoublePress::TwoTools` swaps
+    /// between: a tool id from the editor's registry.
+    pub barrel_tool_a: String,
+    /// The second of the two tools (see `barrel_tool_a`).
+    pub barrel_tool_b: String,
     /// Resting the pen at the end of a stroke turns it into the line,
     /// rectangle, triangle or ellipse it resembles.
     pub shape_snap: bool,
@@ -143,6 +165,11 @@ pub struct Settings {
     pub version_history: bool,
     /// How many days to keep earlier versions (`0` = keep forever, within the size budget).
     pub version_history_days: u32,
+    /// Optional custom `iroh-relay` URL for live collaboration and P2P sharing
+    /// (`None` = n0 public relays).
+    pub collab_relay_url: Option<String>,
+    /// Display name shown to peers in a collaborative session.
+    pub collab_name: String,
 }
 
 impl Default for Settings {
@@ -159,12 +186,15 @@ impl Default for Settings {
             autosave: true,
             system_title_bar: false,
             toolbar_dock: ToolbarDock::Top,
+            page_rail: PageRailMode::Off,
             present_fullscreen: true,
             pen_pressure: PenPressure::Light,
             transform_anywhere: false,
             pen_presets: Vec::new(),
             barrel_button: BarrelButton::Lasso,
             barrel_double_press: BarrelDoublePress::LastTool,
+            barrel_tool_a: "pen".into(),
+            barrel_tool_b: "lasso".into(),
             shape_snap: true,
             dark_pages: false,
             page_dates: false,
@@ -179,6 +209,31 @@ impl Default for Settings {
             shape_size_presets: vec![2.0, 3.0, 6.0],
             version_history: true,
             version_history_days: 30,
+            collab_relay_url: None,
+            collab_name: String::new(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A settings file from before the page rail and two-tools fields keeps
+    /// working: the missing fields take their defaults.
+    #[test]
+    fn an_old_settings_file_loads_with_the_new_defaults() {
+        let s: Settings = serde_json::from_str(r#"{"barrel_double_press":"last_tool"}"#).unwrap();
+        assert_eq!(s.page_rail, PageRailMode::Off);
+        assert_eq!(s.barrel_tool_a, "pen");
+        assert_eq!(s.barrel_tool_b, "lasso");
+    }
+
+    #[test]
+    fn the_new_values_use_their_snake_case_names() {
+        let s: Settings =
+            serde_json::from_str(r#"{"page_rail":"right_hand","barrel_double_press":"two_tools"}"#).unwrap();
+        assert_eq!(s.page_rail, PageRailMode::RightHand);
+        assert_eq!(s.barrel_double_press, BarrelDoublePress::TwoTools);
     }
 }

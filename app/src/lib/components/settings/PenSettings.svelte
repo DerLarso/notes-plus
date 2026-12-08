@@ -5,6 +5,8 @@
   import { settingsStore, updateSettings } from "#lib/state/settingsStore.svelte.ts";
   import { PRESSURE_THINNING, pressurePreview } from "#lib/editor/pressure.ts";
   import { inputToPath } from "#lib/editor/svg.ts";
+  import { twoToolsPair } from "#lib/editor/penButtons.ts";
+  import { SWITCHABLE_TOOLS, toolDef, type Tool } from "#lib/editor/tools/registry.ts";
   import type { BarrelButton, BarrelDoublePress, PenPressure } from "#lib/tauri/bindings.ts";
 
   let {
@@ -34,11 +36,34 @@
   const BARREL_DOUBLE_OPTIONS: { id: BarrelDoublePress; label: string; hint: string }[] = [
     { id: "last_tool", label: "Last tool", hint: "Flips between your current and previous tool." },
     { id: "pen_highlighter", label: "Pen / highlighter", hint: "Always swaps between the pen and highlighter." },
+    { id: "two_tools", label: "Two tools", hint: "Swaps between the two tools you pick below, such as pen and lasso." },
     { id: "cycle_presets", label: "Cycle presets", hint: "Steps through your saved pen presets." },
     { id: "undo", label: "Undo", hint: "Undoes the last edit." },
     { id: "focus_mode", label: "Hide toolbars", hint: "Hides or shows the tab bar and toolbars." },
     { id: "off", label: "Off", hint: "Double-pressing the side button does nothing." },
   ];
+  /** The two pickers of the "Two tools" double-press; each writes its own setting. */
+  const TWO_TOOL_PICKERS: { label: string; value: () => string; set: (id: Tool) => void }[] = [
+    {
+      label: "First tool",
+      value: () => settingsStore.store.barrel_tool_a,
+      set: (id) => updateSettings({ barrel_tool_a: id }),
+    },
+    {
+      label: "Second tool",
+      value: () => settingsStore.store.barrel_tool_b,
+      set: (id) => updateSettings({ barrel_tool_b: id }),
+    },
+  ];
+  // The same tool twice, after the fallback an unknown id gets: a double-press then does nothing.
+  const sameTwoTools = $derived.by(() => {
+    const [first, second] = twoToolsPair(
+      settingsStore.store.barrel_tool_a,
+      settingsStore.store.barrel_tool_b,
+      SWITCHABLE_TOOLS,
+    );
+    return first === second;
+  });
   const PREVIEW_W = 240;
   const PREVIEW_H = 48;
   const previewPoints = pressurePreview(PREVIEW_W, PREVIEW_H);
@@ -152,6 +177,41 @@
           <span class="text-sm text-content-3">
             {BARREL_DOUBLE_OPTIONS.find((o) => o.id === settingsStore.store.barrel_double_press)?.hint}
           </span>
+          {#if settingsStore.store.barrel_double_press === "two_tools"}
+            {#each TWO_TOOL_PICKERS as picker (picker.label)}
+              <span class="text-sm text-content-2 mt-2">{picker.label}</span>
+              <div
+                class="flex flex-row flex-wrap gap-1 p-1 rounded-xl bg-base-3 w-fit"
+                role="radiogroup"
+                aria-label={picker.label}
+              >
+                {#each SWITCHABLE_TOOLS as id (id)}
+                  {@const def = toolDef(id)}
+                  {@const Icon = def.icon}
+                  {@const active = picker.value() === id}
+                  <button
+                    class={[
+                      "flex flex-row items-center gap-1.5 px-3 h-10 rounded-lg font-semibold transition-all active:scale-95",
+                      active ? "bg-primary text-base-1" : "text-content-2 hover:bg-overlay/30 hover:text-content-1",
+                    ]}
+                    role="radio"
+                    aria-checked={active}
+                    onclick={() => picker.set(id)}
+                  >
+                    <Icon size={18} />
+                    {def.label}
+                  </button>
+                {/each}
+              </div>
+            {/each}
+            <span class="text-xs text-content-3">
+              {#if sameTwoTools}
+                Pick two different tools; until then a double-press does nothing.
+              {:else}
+                A double-press switches from the first tool to the second, and from any other tool to the first.
+              {/if}
+            </span>
+          {/if}
         </div>
       {/if}
       {#if showPressure}

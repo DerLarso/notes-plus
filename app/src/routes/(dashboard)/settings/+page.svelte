@@ -3,10 +3,12 @@
     IconAppWindow,
     IconDeviceFloppy,
     IconFileText,
+    IconFolderOpen,
     IconInfoCircle,
     IconPointer,
     IconPresentation,
     IconSearch,
+    IconUsers,
     IconX,
   } from "@tabler/icons-svelte";
   import { replaceState } from "$app/navigation";
@@ -17,13 +19,17 @@
   import PenSettings from "#lib/components/settings/PenSettings.svelte";
   import PluginsSettings from "#lib/components/settings/PluginsSettings.svelte";
   import {
-    SETTINGS_CATEGORIES,
     SETTINGS_JUMP_EVENT,
+    VISIBLE_SETTINGS_CATEGORIES,
     type SettingsCategoryId,
   } from "#lib/library/settingsCategories.ts";
   import { matchesSetting, pickActiveCategory, type SectionMetric } from "#lib/library/settingsSearch.ts";
+  import { capabilities, commands, shell } from "#lib/platform/index.ts";
+  import { loadNotebooks } from "#lib/state/fsStore.svelte.ts";
+  import { popupManager } from "#lib/state/popupManager.svelte.ts";
   import { settingsStore, updateSettings } from "#lib/state/settingsStore.svelte.ts";
   import { titleBar } from "#lib/state/titleBar.svelte.ts";
+  import type { NotebooksLocation, PageRailMode } from "#lib/tauri/bindings.ts";
 
   const RETENTION_OPTIONS: { days: number; label: string }[] = [
     { days: 7, label: "7 days" },
@@ -106,7 +112,21 @@
       "Shows light pages dark while you work, e.g. in a dim lecture hall: white paper turns dark grey, imported PDF pages are inverted, and dark ink is shown light. Your notes keep their colours: exports, thumbnails and the presenter view are unchanged. Ink that is hard to read on dark paper is always shown lighter.",
     ),
   );
-  const pagesHasMatch = $derived(showLastPage || showPageDates || showDarkPages);
+  const PAGE_RAIL_OPTIONS: { id: PageRailMode; label: string; hint: string }[] = [
+    { id: "off", label: "Off", hint: "No page bar. Change pages with the page counter, the page overview or by scrolling." },
+    { id: "left_hand", label: "Left hand", hint: "On the right edge. Moves to the left when the toolbar is docked on the right." },
+    { id: "right_hand", label: "Right hand", hint: "On the left edge. Moves to the right when the toolbar is docked on the left." },
+  ];
+  const showPageRail = $derived(
+    matchesSetting(
+      query,
+      "Pages",
+      "Page switcher bar",
+      "A bar along one side of the editor with a tick for each page: hover, drag or tap it to change page. Pick the hand you write with, so the bar sits on the edge that hand does not rest on. Off by default.",
+      ...PAGE_RAIL_OPTIONS.flatMap((o) => [o.label, o.hint]),
+    ),
+  );
+  const pagesHasMatch = $derived(showLastPage || showPageDates || showDarkPages || showPageRail);
 
   // Saving
   const showAutosave = $derived(
@@ -126,33 +146,122 @@
     ),
   );
   const showVersionHistory = $derived(
+    capabilities.versionHistory &&
+      matchesSetting(
+        query,
+        "Saving",
+        "Keep earlier versions",
+        "Saves periodic backups of a note before overwriting it, so you can restore an earlier copy from Version history. Keep versions for retention days forever",
+      ),
+  );
+  let notebooksLocation = $state<NotebooksLocation | null>(null);
+  let changingFolder = $state(false);
+
+  async function refreshLocation() {
+    notebooksLocation = await commands.getNotebooksLocation();
+  }
+
+  async function chooseFolder() {
+    changingFolder = true;
+    try {
+      const next = await commands.pickNotebooksFolder();
+      if (!next) return;
+      notebooksLocation = next;
+      await loadNotebooks();
+      popupManager.add({ type: "success", message: `Notebooks folder set to ${next.label}.` });
+    } finally {
+      changingFolder = false;
+    }
+  }
+
+  async function grantFolderAccess() {
+    changingFolder = true;
+    try {
+      const next = await commands.grantNotebooksAccess();
+      if (!next) return;
+      notebooksLocation = next;
+      await loadNotebooks();
+      popupManager.add({ type: "success", message: `Connected to ${next.label}.` });
+    } finally {
+      changingFolder = false;
+    }
+  }
+
+  async function resetFolder() {
+    changingFolder = true;
+    try {
+      const next = await commands.resetNotebooksFolder();
+      notebooksLocation = next;
+      await loadNotebooks();
+      if (!next.is_custom) {
+        popupManager.add({
+          type: "success",
+          message: capabilities.revealInFolder
+            ? "Switched back to the default notebooks folder."
+            : "Switched back to browser storage.",
+        });
+      }
+    } finally {
+      changingFolder = false;
+    }
+  }
+
+  async function openNotebooksFolder() {
+    if (!notebooksLocation?.label) return;
+    try {
+      await shell.revealItemInDir(notebooksLocation.label);
+    } catch (e) {
+      popupManager.add({ type: "destructive", message: `Could not open the folder: ${e}` });
+    }
+  }
+
+  const showNotebooksFolder = $derived(
     matchesSetting(
       query,
       "Saving",
-      "Keep earlier versions",
-      "Saves periodic backups of a note before overwriting it, so you can restore an earlier copy from Version history. Keep versions for retention days forever",
+      "Notebooks folder",
+      "Where your library notebooks are stored. Store notebooks in a folder on your device instead of browser storage. Switching folders does not move or delete existing files.",
     ),
   );
-  const savingHasMatch = $derived(showAutosave || showPromptExternal || showVersionHistory);
+  const savingHasMatch = $derived(
+    showAutosave || showPromptExternal || showVersionHistory || showNotebooksFolder,
+  );
+
+  const visibleCategories = VISIBLE_SETTINGS_CATEGORIES;
 
   // Window
   const windowHasMatch = $derived(
-    matchesSetting(
-      query,
-      "Window",
-      "Use the system title bar",
-      "Show your operating system's title bar above the tabs instead of putting the window buttons into the tab bar. Useful with tiling window managers, or if moving and resizing the window misbehaves.",
-    ),
+    capabilities.nativeTitleBar &&
+      matchesSetting(
+        query,
+        "Window",
+        "Use the system title bar",
+        "Show your operating system's title bar above the tabs instead of putting the window buttons into the tab bar. Useful with tiling window managers, or if moving and resizing the window misbehaves.",
+      ),
   );
 
   // Presenting
   const presentingHasMatch = $derived(
-    matchesSetting(
-      query,
-      "Presenting",
-      "Full screen on a second display",
-      "Presenter mode (F5) fills your second display. Turn this off to open it as a maximized window there instead, e.g. to keep the taskbar. Without a second display it always opens as a window behind the editor.",
-    ),
+    capabilities.presenter &&
+      matchesSetting(
+        query,
+        "Presenting",
+        "Full screen on a second display",
+        "Presenter mode (F5) fills your second display. Turn this off to open it as a maximized window there instead, e.g. to keep the taskbar. Without a second display it always opens as a window behind the editor.",
+      ),
+  );
+
+  // Collaboration
+  const collaborationHasMatch = $derived(
+    capabilities.collab &&
+      matchesSetting(
+        query,
+        "Collaboration",
+        "Display name",
+        "Relay URL",
+        "iroh-relay",
+        "Leave empty to use n0's public relays. Enter a self-hosted iroh-relay URL for school or private networks.",
+      ),
   );
 
   const sectionMatches = $derived<Record<SettingsCategoryId, boolean>>({
@@ -162,14 +271,15 @@
     saving: savingHasMatch,
     window: windowHasMatch,
     presenting: presentingHasMatch,
-    plugins: pluginsHasMatch,
+    collaboration: collaborationHasMatch,
+    plugins: capabilities.plugins && pluginsHasMatch,
     about: aboutHasMatch,
   });
 
   const anyMatch = $derived(Object.values(sectionMatches).some(Boolean));
 
   function isCategoryId(s: string): s is SettingsCategoryId {
-    return SETTINGS_CATEGORIES.some((c) => c.id === s);
+    return visibleCategories.some((c) => c.id === s);
   }
 
   async function jumpTo(id: SettingsCategoryId, behavior: ScrollBehavior = "smooth", syncHash = false) {
@@ -193,7 +303,7 @@
     const changed = q !== prevQuery;
     prevQuery = q;
     if (!sectionMatches[activeId]) {
-      const first = SETTINGS_CATEGORIES.find((c) => sectionMatches[c.id]);
+      const first = visibleCategories.find((c) => sectionMatches[c.id]);
       if (first) activeId = first.id;
       return;
     }
@@ -216,6 +326,7 @@
   });
 
   onMount(() => {
+    void refreshLocation();
     const scroller = container?.closest<HTMLElement>(".overflow-y-auto");
     if (!scroller) return;
 
@@ -227,7 +338,7 @@
         scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 16;
 
       const metrics: SectionMetric<SettingsCategoryId>[] = [];
-      for (const c of SETTINGS_CATEGORIES) {
+      for (const c of visibleCategories) {
         const el = document.getElementById(c.id);
         if (el) metrics.push({ id: c.id, offsetTop: el.getBoundingClientRect().top - scrollerTop });
       }
@@ -285,7 +396,7 @@
         </button>
       {/if}
     </div>
-    {#each SETTINGS_CATEGORIES as c (c.id)}
+    {#each visibleCategories as c (c.id)}
       {@const active = activeId === c.id && sectionMatches[c.id]}
       {@const dimmed = query.trim().length > 0 && !sectionMatches[c.id]}
       <a
@@ -389,6 +500,37 @@
               onChange={(v) => updateSettings({ dark_pages: v })}
             />
           {/if}
+          {#if showPageRail}
+            <div class="flex flex-col gap-2">
+              <div class="flex flex-col">
+                <span class="font-semibold">Page switcher bar</span>
+                <span class="text-sm text-content-2">
+                  A bar along one side of the editor with a tick for each page: hover, drag or tap it to change page.
+                  Pick the hand you write with, so the bar sits on the edge that hand does not rest on.
+                </span>
+              </div>
+              <div class="flex flex-row flex-wrap gap-1 p-1 rounded-xl bg-base-3 w-fit" role="radiogroup" aria-label="Page switcher bar">
+                {#each PAGE_RAIL_OPTIONS as opt (opt.id)}
+                  {@const active = settingsStore.store.page_rail === opt.id}
+                  <button
+                    type="button"
+                    class={[
+                      "px-4 h-10 rounded-lg font-semibold transition-all active:scale-95",
+                      active ? "bg-primary text-base-1" : "text-content-2 hover:bg-overlay/30 hover:text-content-1",
+                    ]}
+                    role="radio"
+                    aria-checked={active}
+                    onclick={() => updateSettings({ page_rail: opt.id })}
+                  >
+                    {opt.label}
+                  </button>
+                {/each}
+              </div>
+              <span class="text-xs text-content-3">
+                {PAGE_RAIL_OPTIONS.find((o) => o.id === settingsStore.store.page_rail)?.hint}
+              </span>
+            </div>
+          {/if}
         </div>
       </section>
     {/if}
@@ -456,6 +598,82 @@
               </p>
             </div>
           {/if}
+          {#if showNotebooksFolder && notebooksLocation}
+            <div class="flex flex-col gap-2 pt-2 border-t border-content-1/10">
+              <div class="flex flex-col gap-0.5">
+                <span class="font-semibold">Notebooks folder</span>
+                <p class="text-sm text-content-2">
+                  {capabilities.revealInFolder
+                    ? "Where your library notebooks are stored. Switching folders does not move or delete existing files."
+                    : "Store notebooks in a folder on your device instead of browser storage. Switching folders does not move or delete existing files."}
+                </p>
+              </div>
+              <div
+                class="px-3 py-2 rounded-xl bg-base-1 text-sm font-mono text-content-1 truncate select-text"
+                title={notebooksLocation.label}
+              >
+                {notebooksLocation.label || "Default"}
+              </div>
+              {#if notebooksLocation.needs_permission}
+                <p class="flex flex-row gap-2 items-center text-sm text-content-2 rounded-lg bg-primary/10 border border-primary/30 px-3 py-2">
+                  <IconInfoCircle size={18} class="shrink-0 text-primary" />
+                  Your browser requires permission again after reloading to access this folder.
+                </p>
+              {:else if !notebooksLocation.supported}
+                <p class="text-xs text-content-3">
+                  {typeof window !== "undefined" && !window.isSecureContext
+                    ? "Folder access requires HTTPS or localhost; notebooks are stored in browser storage."
+                    : "This browser does not support folder access; notebooks are stored in browser storage."}
+                </p>
+              {/if}
+              <div class="flex flex-row flex-wrap gap-2">
+                {#if notebooksLocation.needs_permission}
+                  <button
+                    type="button"
+                    disabled={changingFolder}
+                    class="h-10 px-4 rounded-xl bg-primary text-base-1 font-semibold active:scale-95 transition-all disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+                    onclick={grantFolderAccess}
+                  >
+                    Grant access
+                  </button>
+                {/if}
+                {#if notebooksLocation.supported}
+                  <button
+                    type="button"
+                    disabled={changingFolder}
+                    class={[
+                      "h-10 px-4 rounded-xl font-semibold active:scale-95 transition-all disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer",
+                      notebooksLocation.needs_permission
+                        ? "bg-base-3 text-content-1 hover:bg-overlay/30"
+                        : "bg-primary text-base-1",
+                    ]}
+                    onclick={chooseFolder}
+                  >
+                    Choose folder…
+                  </button>
+                {/if}
+                {#if notebooksLocation.is_custom}
+                  <button
+                    type="button"
+                    disabled={changingFolder}
+                    class="h-10 px-3 rounded-xl text-content-2 hover:bg-overlay/30 hover:text-content-1 font-semibold active:scale-95 transition-all disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+                    onclick={resetFolder}
+                  >
+                    Use default
+                  </button>
+                {/if}
+                {#if capabilities.revealInFolder && notebooksLocation.label}
+                  <button
+                    type="button"
+                    class="h-10 px-3 flex flex-row gap-2 items-center rounded-xl text-content-2 hover:bg-overlay/30 hover:text-content-1 font-semibold active:scale-95 transition-all cursor-pointer"
+                    onclick={openNotebooksFolder}
+                  >
+                    <IconFolderOpen size={18} /> Open folder
+                  </button>
+                {/if}
+              </div>
+            </div>
+          {/if}
         </div>
       </section>
     {/if}
@@ -500,7 +718,61 @@
       </section>
     {/if}
 
-    <PluginsSettings {query} bind:hasMatch={pluginsHasMatch} />
+    {#if collaborationHasMatch}
+      <section id="collaboration" class="scroll-mt-4 flex flex-col gap-4 p-4 rounded-xl bg-base-2">
+        <h3 class="text-xl flex flex-row gap-2 items-center font-semibold">
+          <IconUsers /> Collaboration
+        </h3>
+        <div class="flex gap-4 flex-col">
+          <label class="flex flex-col gap-1.5">
+            <span class="text-sm font-semibold text-content-2">Display name</span>
+            <input
+              type="text"
+              value={settingsStore.store.collab_name}
+              placeholder="Guest"
+              onchange={(e) => updateSettings({ collab_name: e.currentTarget.value.trim() })}
+              class="h-11 px-3 rounded-xl bg-base-1 border-2 border-transparent focus:border-primary focus:outline-none text-sm"
+            />
+          </label>
+          <label class="flex flex-col gap-1.5">
+            <span class="text-sm font-semibold text-content-2">Relay URL (optional)</span>
+            <input
+              type="url"
+              value={settingsStore.store.collab_relay_url ?? ""}
+              placeholder="Default (n0 public relays)"
+              onchange={(e) => {
+                const v = e.currentTarget.value.trim();
+                if (!v) {
+                  updateSettings({ collab_relay_url: null });
+                  return;
+                }
+                try {
+                  const u = new URL(v);
+                  if (u.protocol !== "http:" && u.protocol !== "https:") {
+                    throw new Error("Relay URL must start with http:// or https://");
+                  }
+                  updateSettings({ collab_relay_url: u.toString() });
+                } catch {
+                  popupManager.add({
+                    type: "warning",
+                    message: "Enter a valid http:// or https:// relay URL.",
+                  });
+                  e.currentTarget.value = settingsStore.store.collab_relay_url ?? "";
+                }
+              }}
+              class="h-11 px-3 rounded-xl bg-base-1 border-2 border-transparent focus:border-primary focus:outline-none text-sm font-mono"
+            />
+            <span class="text-xs text-content-3">
+              Leave empty to use n0's public relays. Enter a self-hosted iroh-relay URL for school or private networks.
+            </span>
+          </label>
+        </div>
+      </section>
+    {/if}
+
+    {#if capabilities.plugins}
+      <PluginsSettings {query} bind:hasMatch={pluginsHasMatch} />
+    {/if}
     <AboutSettings {query} bind:hasMatch={aboutHasMatch} />
 
     {#if !anyMatch}

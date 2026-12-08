@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { openUrl } from "@tauri-apps/plugin-opener";
+  import { capabilities, shell } from "#lib/platform/index.ts";
   import {
     IconBrandGithub,
     IconCheck,
@@ -62,13 +62,14 @@
     ),
   );
   const showUpdates = $derived(
-    matchesSetting(
-      query,
-      "About",
-      "Updates",
-      "Check for updates automatically",
-      "Looks for a new version each time the app starts and tells you when there is one. Nothing is downloaded until you choose to install it. Off: the app never contacts the internet by itself.",
-    ),
+    capabilities.updater &&
+      matchesSetting(
+        query,
+        "About",
+        "Updates",
+        "Check for updates automatically",
+        "Looks for a new version each time the app starts and tells you when there is one. Nothing is downloaded until you choose to install it. Off: the app never contacts the internet by itself.",
+      ),
   );
   const visible = $derived(showAbout || showUpdates);
   $effect(() => {
@@ -98,7 +99,7 @@
               <button
                 class="text-primary hover:underline"
                 title="Show this commit on GitHub"
-                onclick={() => openUrl(`${REPO}/commit/${cleanCommit}`)}
+                onclick={() => shell.openUrl(`${REPO}/commit/${cleanCommit}`)}
               >
                 {COMMIT}
               </button>
@@ -119,7 +120,7 @@
           </button>
           <button
             class="h-11 px-4 flex flex-row gap-2 items-center rounded-xl border-2 border-content-1/15 text-content-1 hover:bg-overlay/30 active:scale-95 transition-all"
-            onclick={() => openUrl(REPO)}
+            onclick={() => shell.openUrl(REPO)}
           >
             <IconBrandGithub size={20} /> Source code
           </button>
