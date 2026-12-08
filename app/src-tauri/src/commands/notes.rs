@@ -285,20 +285,7 @@ pub async fn save_note_to_storage(
     preview: Option<String>,
 ) -> Option<String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let path = match crate::util::paths::data_dir(&app) {
-            Ok(p) => p.join("notebooks"),
-            Err(e) => {
-                show_error(format!("Could not find application storage: {e}"));
-                return None;
-            }
-        };
-
-        if !path.exists()
-            && let Err(e) = std::fs::create_dir_all(&path)
-        {
-            show_error(format!("Could not create notebooks directory: {e}"));
-            return None;
-        }
+        let path = super::data::ensure_notebooks_dir(&app)?;
 
         let Some(safe_id) = sanitize_note_id(&note_data.meta.id) else {
             show_error(format!("'{}' is not a valid note ID", note_data.meta.id));

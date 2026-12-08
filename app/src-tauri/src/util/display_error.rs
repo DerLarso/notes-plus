@@ -51,7 +51,9 @@ fn get_error_message(e: AppError) -> String {
             "The provided path is not valid UTF-8 and thus cannot be opened.".into()
         }
         AppError::Rnpf(RnpfError::MissingAsset(ref id)) => {
-            format!("An attachment ({id}) used by the note could not be found.")
+            format!(
+                "An attachment ({id}) used by the note could not be found. If this notebook comes from a live session, it may still be downloading: try again in a moment."
+            )
         }
         AppError::Rnpf(RnpfError::InvalidAsset) => {
             "An attachment in the note is invalid.".into()
