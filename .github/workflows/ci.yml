@@ -101,14 +101,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # Ubuntu's binaryen is an old release (108). It reads the target_features section
-      # that rustc writes, but strip = true removes it, so the wasm-opt flags in the
-      # common-wasm and collab-wasm Cargo.toml list the features used (as the Dockerfile does).
-      - name: Install binaryen
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y binaryen
-
       - uses: jdx/mise-action@v5
 
       - name: Add the wasm32 target

@@ -166,6 +166,8 @@ Cargo workspace with five crates plus a SvelteKit 3 frontend:
   (`Rnpf<R: Read + Seek = File>` with `ruzstd` for reading desktop Zstd entries).
 - **`common-wasm/`** — `wasm-bindgen` wrapper over `common/` for the web target
   (`mise run build-wasm` outputs to `app/src/lib/platform/wasm/`, gitignored).
+  The web wasm is built with wasm-bindgen only; wasm-opt is off because binaryen
+  108 (what Ubuntu and Debian ship) breaks the externref table.
 - **`collab/`** — real-time collaboration CRDT (`yrs`), ticket/wire protocol,
   decoupled `CollabTransport` trait, and native `iroh` P2P networking
   (`iroh-net` feature: `iroh` + `iroh-gossip` for live deltas, presence and

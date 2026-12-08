@@ -16,6 +16,7 @@ serde_json = "1.0.150"
 wasm-bindgen = "0.2"
 
 [package.metadata.wasm-pack.profile.release]
-# The features must be listed: binaryen 108 (apt, CI and Docker) reads them from the
-# target_features section, which strip = true removes. Keep in step with the Dockerfile.
-wasm-opt = ["-O", "--enable-bulk-memory", "--enable-nontrapping-float-to-int", "--enable-sign-ext"]
+# wasm-opt is off. binaryen 108, which the Ubuntu and Debian packages ship (CI and
+# Docker), mangles the externref table of the wasm-bindgen output, and the saving
+# is under 10 % before compression. Keep in step with the Dockerfile and ci.yml.
+wasm-opt = false
