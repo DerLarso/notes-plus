@@ -2,6 +2,7 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import Switch from "#lib/components/Switch.svelte";
+  import ColorPicker from "#lib/components/ColorPicker.svelte";
   import PagePickerGrid from "#lib/components/PagePickerGrid.svelte";
   import PageThumbnail from "#lib/components/PageThumbnail.svelte";
   import AreaImage from "#lib/editor/export/AreaImage.svelte";
@@ -13,10 +14,12 @@
     runExport,
     canCopy,
     copyExport,
+    exportBackground,
     takeRequestedPages,
     type ExportFormat,
     type ExportMode,
   } from "#lib/editor/export/export.ts";
+  import type { BackgroundMode, BackgroundOptions } from "#lib/editor/render/background.ts";
   import {
     coverContent,
     FIXED_FORMATS,
@@ -52,7 +55,7 @@
 
   /*
    * Export: choose *what* (pages, the lasso selection, or regions drawn on
-   * the canvas), *how* (format, resolution, paper) and see it on the right
+   * the canvas), *how* (format, resolution, background) and see it on the right
    * before saving.
    */
 
@@ -116,8 +119,14 @@
   }
   let format = $state<ExportFormat>("pdf");
   let scale = $state(2);
-  let paper = $state(true);
+  // The page's own paper unless chosen otherwise; the ruling is on by default.
+  let backgroundMode = $state<BackgroundMode>("paper");
+  let backgroundColour = $state("#ffffff");
+  let pattern = $state(true);
+  const background = $derived<BackgroundOptions>({ mode: backgroundMode, colour: backgroundColour, pattern });
   let embed = $state(false);
+  // What the embedded copy leaves out: the share dialog's defaults (nothing).
+  let embedOptions = $state({ timestamps: false, bookmarks: false, regions: false });
   let busy = $state(false);
 
   let previewPage = $state(contentManager.currentPage);
@@ -138,6 +147,25 @@
     { id: "selection", label: "Selection" },
     { id: "regions", label: "Regions" },
   ];
+
+  const BACKGROUNDS: { id: BackgroundMode; label: string }[] = [
+    { id: "paper", label: "Paper" },
+    { id: "white", label: "White" },
+    { id: "colour", label: "Colour" },
+    { id: "transparent", label: "Transparent" },
+  ];
+  /** What the chosen background means in this format. */
+  const backgroundHint = $derived(
+    backgroundMode === "paper"
+      ? "The page's own paper: its colour and any imported PDF page."
+      : backgroundMode === "white"
+        ? "A plain white sheet, without the paper or any PDF page."
+        : backgroundMode === "colour"
+          ? "A plain sheet in this colour, without the paper or any PDF page."
+          : format === "png" || format === "svg"
+            ? "Nothing behind the ink, so the image shows through wherever it is placed."
+            : "PDF and JPG have no transparency, so this is white.",
+  );
 
   /** Every region change is one undoable page edit. */
   function setRegions(next: ExportRegion[], label?: string) {
@@ -184,7 +212,15 @@
   async function doExport() {
     busy = true;
     try {
-      await runExport({ mode, pages, format, scale, paper, embed: format !== "jpg" && embed });
+      await runExport({
+        mode,
+        pages,
+        format,
+        scale,
+        background,
+        embed: format !== "jpg" && embed,
+        embedOptions: { ...embedOptions },
+      });
     } finally {
       busy = false;
     }
@@ -195,7 +231,7 @@
   async function doCopy() {
     copying = true;
     try {
-      await copyExport({ mode, pages, format, scale, paper });
+      await copyExport({ mode, pages, format, scale, background });
     } finally {
       copying = false;
     }
@@ -412,15 +448,36 @@
       {/if}
 
       <section class={card}>
+        <span class="font-semibold text-content-2">Background</span>
+        <div class="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-base-1" role="radiogroup" aria-label="Background">
+          {#each BACKGROUNDS as b (b.id)}
+            <button
+              role="radio"
+              aria-checked={backgroundMode === b.id}
+              class={seg(backgroundMode === b.id)}
+              onclick={() => (backgroundMode = b.id)}
+            >
+              {b.label}
+            </button>
+          {/each}
+        </div>
+        <p class="text-sm text-content-3">{backgroundHint}</p>
+        {#if backgroundMode === "colour"}
+          <ColorPicker compact bind:value={backgroundColour} />
+        {/if}
         <Switch
-          id="export-paper"
-          label="Include paper"
-          description="Paper colour, lines and imported PDF pages. Off gives a transparent PNG/SVG (white for JPG and PDF)."
-          checked={paper}
+          id="export-pattern"
+          label="Ruling and pattern"
+          description="The lines, grid or dots of the page, drawn over the background. Not drawn on transparent."
+          checked={pattern && backgroundMode !== "transparent"}
+          disabled={backgroundMode === "transparent"}
           onChange={(v) => {
-            paper = v;
+            pattern = v;
           }}
         />
+      </section>
+
+      <section class={card}>
         <Switch
           id="export-embed"
           label="Embed editable notebook"
@@ -433,6 +490,36 @@
             embed = v;
           }}
         />
+        {#if format !== "jpg" && embed}
+          <div class="flex flex-col gap-3">
+            <p class="text-sm text-content-3">The folder and tags are always left out.</p>
+            <Switch
+              id="export-embed-dates"
+              label="Leave out dates"
+              description="When the notebook and its pages were created and edited."
+              checked={embedOptions.timestamps}
+              onChange={(v) => {
+                embedOptions.timestamps = v;
+              }}
+            />
+            <Switch
+              id="export-embed-bookmarks"
+              label="Leave out bookmarks"
+              checked={embedOptions.bookmarks}
+              onChange={(v) => {
+                embedOptions.bookmarks = v;
+              }}
+            />
+            <Switch
+              id="export-embed-regions"
+              label="Leave out export regions"
+              checked={embedOptions.regions}
+              onChange={(v) => {
+                embedOptions.regions = v;
+              }}
+            />
+          </div>
+        {/if}
         {#if format === "png" || format === "jpg"}
           <div class="flex flex-row items-center gap-3">
             <span class="flex-1 font-semibold text-content-2">Resolution</span>
@@ -515,7 +602,13 @@
               class="max-w-full max-h-full shadow-lg"
               style="aspect-ratio: {job.area.width} / {job.area.height}; width: min(100%, {job.area.width * 2}px);"
             >
-              <AreaImage page={job.page} area={job.area} only={job.only} {paper} pixelWidth={Math.min(1600, job.area.width * 2)} />
+              <AreaImage
+                page={job.page}
+                area={job.area}
+                only={job.only}
+                background={exportBackground({ background, format }, job.page)}
+                pixelWidth={Math.min(1600, job.area.width * 2)}
+              />
             </div>
           </div>
         {/if}

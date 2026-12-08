@@ -4,7 +4,9 @@ import { bytesToBase64, extractEmbeddedRnpf } from "#lib/editor/export/embed.ts"
 import { canvasManager } from "#lib/editor/state/canvasManager.svelte.ts";
 import { popupManager } from "#lib/state/popupManager.svelte.ts";
 import { tabManager } from "#lib/state/tabManager.svelte.ts";
-import { commands, type DroppedFiles } from "#lib/tauri/bindings.ts";
+import { collabManager } from "#lib/collab/collabManager.svelte.ts";
+import { commands } from "#lib/platform/index.ts";
+import type { DroppedFiles } from "#lib/tauri/bindings.ts";
 import { openNotes } from "#lib/util/notes.svelte.ts";
 import type { Point2D } from "#lib/util/canvasBounds.ts";
 import { insertImageFile } from "./image";
@@ -67,6 +69,11 @@ export async function handleDroppedFiles({ session, files, x, y }: DroppedFiles)
       if (!openedAnyEmbedded) {
         popupManager.add({ type: "warning", message: "Open a notebook to add images or PDFs to it." });
       }
+      return;
+    }
+
+    if (collabManager.isViewOnlyTab(tabManager.tab)) {
+      popupManager.add({ type: "warning", message: "Cannot drop files into a view-only session." });
       return;
     }
 

@@ -1,10 +1,10 @@
 import { lassoManager } from "#lib/editor/state/lassoManager.svelte.ts";
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { capabilities, commands, shell } from "#lib/platform/index.ts";
 import { contentManager } from "#lib/state/contentManager.svelte.ts";
 import { popupManager } from "#lib/state/popupManager.svelte.ts";
 import { settingsStore } from "#lib/state/settingsStore.svelte.ts";
 import { tabManager } from "#lib/state/tabManager.svelte.ts";
-import { commands, type NoteData, type Page } from "#lib/tauri/bindings.ts";
+import type { Page } from "#lib/tauri/bindings.ts";
 import { boundsFromRect, type ContentBounds } from "#lib/util/canvasBounds.ts";
 import { snapshotNote } from "../plain.svelte";
 import { assetDataUrl, type Assets } from "../assets";
@@ -12,12 +12,16 @@ import { usedAssets } from "../blocks";
 import { pageDateLabel } from "../pageDate";
 import { pageArea, renderArea } from "../render/page";
 import { areaToSvg } from "../render/svg";
+import { exportedFilesMessage } from "./exportMessage";
 import { buildVectorPdf, type VectorPdfPage } from "./pdfWriter";
 import { buildVectorPdfPage } from "./vectorPdf";
 import { base64ToBytes, bytesToBase64, embedInPng, embedInSvg } from "./embed";
 import { nominalSize, regionBounds } from "./regions";
 import { CSS_PX_PER_UNIT, UNITS_PER_INCH } from "../pageFormats";
 import { isDarkPaper } from "../inkColor";
+import { resolveBackground, type BackgroundOptions, type ResolvedBackground } from "../render/background";
+import { embeddedNote, type EmbedJob, type EmbedOptions } from "./embedNote";
+import type { PrivacyOptions } from "#lib/library/share.ts";
 
 export type ExportMode = "pages" | "selection" | "regions";
 export type ExportFormat = "pdf" | "png" | "jpg" | "svg";
@@ -43,10 +47,20 @@ export interface ExportOptions {
   format: ExportFormat;
   /** Pixels per CSS pixel (96 per inch) for PNG/JPG. */
   scale: number;
-  /** Include paper colour, ruling and PDF backgrounds. */
-  paper: boolean;
+  /** What is drawn behind the ink: the page's paper, white, a colour, or nothing. */
+  background: BackgroundOptions;
   /** Embed editable `.rnpf` data of what was exported (PDF, PNG, SVG only). */
   embed?: boolean;
+  /** What the embedded copy leaves out; none by default, as the share dialog's defaults. */
+  embedOptions?: PrivacyOptions;
+}
+
+/**
+ * The background a page is exported on in this format. PDF and JPEG have no
+ * transparency, so "transparent" is white there.
+ */
+export function exportBackground(o: Pick<ExportOptions, "background" | "format">, page: Page): ResolvedBackground {
+  return resolveBackground(o.background, page.background_color, o.format === "pdf" || o.format === "jpg");
 }
 
 const UNITS_TO_PT = 72 / UNITS_PER_INCH;
@@ -131,52 +145,19 @@ function toBase64(bytes: Uint8Array) {
 }
 
 /**
- * Builds a trimmed `NoteData` containing only the pages (and, for selection
- * exports, only the selected blocks) covered by `jobs`, then packs it into
- * `.rnpf` bytes via the backend.
+ * Packs the notebook an export embeds (see `embeddedNote`) into `.rnpf`
+ * bytes via the backend.
  */
-async function packEmbeddedRnpf(jobs: ExportJob[], includePaper: boolean): Promise<{ base64: string; bytes: Uint8Array } | null> {
+async function packEmbeddedRnpf(jobs: EmbedJob[], o: ExportOptions): Promise<{ base64: string; bytes: Uint8Array } | null> {
   const tab = tabManager.tab;
   if (!tab || jobs.length === 0) return null;
-  const full = snapshotNote(tab.note);
-  const pageById = new Map(full.content.pages.map((p) => [p.id, p]));
-  const seen = new Set<string>();
-  const exportedPages: Page[] = [];
-
-  for (const job of jobs) {
-    if (job.only) {
-      const src = pageById.get(job.page.id) ?? job.page;
-      const copy: Page = {
-        ...src,
-        layers: src.layers.map((l) => ({
-          ...l,
-          blocks: l.blocks.filter((b) => job.only!.has(b.id)),
-        })),
-      };
-      if (!includePaper) {
-        copy.background_asset = null;
-        copy.background_crop = null;
-      }
-      exportedPages.push(copy);
-    } else if (!seen.has(job.page.id)) {
-      seen.add(job.page.id);
-      exportedPages.push(pageById.get(job.page.id) ?? job.page);
-    }
-  }
-
-  const trimmed: NoteData = {
-    meta: { ...full.meta, id: crypto.randomUUID(), folder: null, tags: [] },
-    content: { pages: exportedPages },
-    state: {
-      zoom: 1,
-      pan_x: 0,
-      pan_y: 0,
-      current_page: 0,
-      current_layer: 0,
-      collapsed_sections: [],
-      scroll: false,
-    },
+  const embed: EmbedOptions = {
+    // Only the paper mode carries the imported PDF of selected pages.
+    includePaper: o.background.mode === "paper",
+    privacy: o.embedOptions ?? { timestamps: false, bookmarks: false, regions: false },
   };
+  const now = String(Math.floor(Date.now() / 1000));
+  const trimmed = embeddedNote(snapshotNote(tab.note), jobs, embed, now);
 
   const b64 = await commands.packNoteBytes(tab.assets, trimmed);
   if (!b64) return null;
@@ -212,7 +193,7 @@ async function embeddedAssets(page: Page): Promise<Assets> {
 /** Maximum pixel dimension for raster export so huge infinite pages don't fail canvas allocation. */
 const MAX_RASTER_PX = 8192;
 
-async function raster(job: ExportJob, o: ExportOptions, opaque: boolean) {
+async function raster(job: ExportJob, o: ExportOptions) {
   let width = job.size.width * o.scale * CSS_PX_PER_UNIT;
   let height = job.size.height * o.scale * CSS_PX_PER_UNIT;
   const maxDim = Math.max(width, height);
@@ -224,9 +205,7 @@ async function raster(job: ExportJob, o: ExportOptions, opaque: boolean) {
   return renderArea(job.page, contentManager.assets, job.area, {
     width,
     height,
-    paper: o.paper,
-    // JPEG and PDF have no transparency: without paper, use white.
-    fill: opaque ? "#ffffff" : undefined,
+    background: exportBackground(o, job.page),
   });
 }
 
@@ -252,7 +231,7 @@ export async function runExport(o: ExportOptions): Promise<boolean> {
       const dateLabel = settingsStore.store.page_dates ? pageDateLabel(job.page) : undefined;
       pages.push(
         await buildVectorPdfPage(job.page, contentManager.assets, job.area, {
-          paper: o.paper,
+          background: exportBackground(o, job.page),
           only: job.only,
           dateLabel,
           widthPt: job.size.width * UNITS_TO_PT,
@@ -260,7 +239,7 @@ export async function runExport(o: ExportOptions): Promise<boolean> {
         }),
       );
     }
-    const embedded = o.embed ? await packEmbeddedRnpf(jobs, o.paper) : null;
+    const embedded = o.embed ? await packEmbeddedRnpf(jobs, o) : null;
     const pdfBytes = buildVectorPdf(
       pages,
       embedded ? { name: `${base}.rnpf`, bytes: embedded.bytes } : undefined,
@@ -275,23 +254,23 @@ export async function runExport(o: ExportOptions): Promise<boolean> {
       const assets = await embeddedAssets(job.page);
       const dateLabel = settingsStore.store.page_dates ? pageDateLabel(job.page) : undefined;
       let svg = areaToSvg(job.page, assets, job.area, {
-        paper: o.paper,
+        background: exportBackground(o, job.page),
         only: job.only,
         // Sized in CSS pixels, so it has its real size when printed.
         size: { width: job.size.width * CSS_PX_PER_UNIT, height: job.size.height * CSS_PX_PER_UNIT },
         dateLabel,
       });
       if (o.embed) {
-        const embedded = await packEmbeddedRnpf([job], o.paper);
+        const embedded = await packEmbeddedRnpf([job], o);
         if (embedded) svg = embedInSvg(svg, embedded.base64);
       }
       bytes = new TextEncoder().encode(svg);
     } else {
-      const canvas = await raster(job, o, ext === "jpg");
+      const canvas = await raster(job, o);
       if (!canvas) continue;
       bytes = await canvasBytes(canvas, info.mime, ext === "jpg" ? 0.92 : undefined);
       if (ext === "png" && o.embed) {
-        const embedded = await packEmbeddedRnpf([job], o.paper);
+        const embedded = await packEmbeddedRnpf([job], o);
         if (embedded) bytes = embedInPng(bytes, embedded.bytes);
       }
     }
@@ -324,14 +303,14 @@ export async function copyExport(o: ExportOptions): Promise<boolean> {
   let result;
   if (o.format === "svg") {
     const svg = areaToSvg(job.page, await embeddedAssets(job.page), job.area, {
-      paper: o.paper,
+      background: exportBackground(o, job.page),
       only: job.only,
       size: { width: job.size.width * CSS_PX_PER_UNIT, height: job.size.height * CSS_PX_PER_UNIT },
       dateLabel: settingsStore.store.page_dates ? pageDateLabel(job.page) : undefined,
     });
     result = await commands.copyText(svg);
   } else {
-    const canvas = await raster(job, o, o.format === "jpg");
+    const canvas = await raster(job, o);
     if (!canvas) return false;
     result = await commands.copyImage(toBase64(await canvasBytes(canvas, "image/png")));
   }
@@ -354,7 +333,13 @@ export async function copyExport(o: ExportOptions): Promise<boolean> {
 export function copySelectionImage() {
   const dark = isDarkPaper(contentManager.page.background_color);
   // "jpg" only makes the background opaque white; the clipboard gets a PNG.
-  return copyExport({ mode: "selection", pages: "current", format: dark ? "png" : "jpg", scale: 2, paper: dark });
+  return copyExport({
+    mode: "selection",
+    pages: "current",
+    format: dark ? "png" : "jpg",
+    scale: 2,
+    background: dark ? { mode: "paper", pattern: true } : { mode: "white", pattern: false },
+  });
 }
 
 /** `path` is the (first) file written; several files are named by their folder. */
@@ -364,18 +349,20 @@ function done(path: string | null, count = 1) {
       type: "success",
       message:
         count > 1
-          ? `Exported ${count} files to ${path.replace(/[\\/][^\\/]*$/, "")}`
+          ? exportedFilesMessage(count, path)
           : `Exported to ${path}`,
-      action: {
-        label: "Reveal in folder",
-        onClick: async () => {
-          try {
-            await revealItemInDir(path);
-          } catch (e) {
-            popupManager.add({ type: "destructive", message: `Could not open the folder: ${e}` });
+      action: capabilities.revealInFolder
+        ? {
+            label: "Reveal in folder",
+            onClick: async () => {
+              try {
+                await shell.revealItemInDir(path);
+              } catch (e) {
+                popupManager.add({ type: "destructive", message: `Could not open the folder: ${e}` });
+              }
+            },
           }
-        },
-      },
+        : undefined,
     });
   return !!path;
 }

@@ -4,20 +4,22 @@
   import type { Page } from "#lib/tauri/bindings.ts";
   import type { ContentBounds } from "#lib/util/canvasBounds.ts";
   import { renderArea } from "../render/page";
+  import type { ResolvedBackground } from "../render/background";
 
   /** A rendered rectangle of a page, re-rendered (debounced) when it changes. */
   let {
     page,
     area,
     pixelWidth,
-    paper = true,
+    background,
     only,
   }: {
     page: Page;
     area: ContentBounds;
     /** Render width in device pixels; height follows the area's ratio. */
     pixelWidth: number;
-    paper?: boolean;
+    /** What is drawn behind the ink, as the export draws it; the page's paper when absent. */
+    background?: ResolvedBackground;
     only?: Set<string>;
   } = $props();
 
@@ -27,7 +29,7 @@
     for (const l of page.layers) void l.blocks;
     const a = { ...area.min, w: area.width, h: area.height };
     const w = Math.max(1, Math.round(pixelWidth));
-    const opts = { paper, only };
+    const opts = { background, only };
 
     let cancelled = false;
     const timer = setTimeout(async () => {

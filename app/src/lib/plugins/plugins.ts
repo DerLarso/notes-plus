@@ -1,5 +1,4 @@
-import { convertFileSrc } from "@tauri-apps/api/core";
-import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
+import { assets as platformAssets, commands, events } from "#lib/platform/index.ts";
 import { IconPuzzle } from "@tabler/icons-svelte";
 import { commandRegistry, type CommandDef } from "#lib/commands/registry.svelte.ts";
 import { isContentLayer } from "#lib/editor/layers.ts";
@@ -11,7 +10,7 @@ import { tabManager } from "#lib/state/tabManager.svelte.ts";
 import { timeout } from "#lib/util/timeout.ts";
 import { importers } from "./importers.svelte.ts";
 import type { Importer } from "./importTypes.ts";
-import { commands, events, type Block, type NoteData, type Page, type PluginInfo } from "#lib/tauri/bindings.ts";
+import type { Block, NoteData, Page, PluginInfo } from "#lib/tauri/bindings.ts";
 
 /*
  * Loads enabled plugins into this window. Rust decides what is enabled
@@ -61,12 +60,6 @@ interface Loaded {
 }
 
 const loaded = new Map<string, Loaded>();
-let base: string | undefined;
-
-/** `rnplugin://localhost/`, or `http://rnplugin.localhost/` on Windows and Android. */
-function schemeBase() {
-  return (base ??= convertFileSrc("", "rnplugin"));
-}
 
 function makeApi(info: PluginInfo, disposers: (() => void)[]): PluginApi {
   // Prefixed, so a plugin can never replace a built-in or another plugin's item.
@@ -139,7 +132,7 @@ async function load(info: PluginInfo) {
   const disposers: (() => void)[] = [];
   try {
     // The query makes a re-enabled plugin load its current code, not a cached module.
-    const url = `${schemeBase()}${info.id}/${info.main}?v=${Date.now()}`;
+    const url = `${platformAssets.pluginUrl(info.id, info.main)}?v=${Date.now()}`;
     const mod = await import(/* @vite-ignore */ url);
     const activate = mod.default ?? mod.activate;
     if (typeof activate !== "function")
@@ -187,7 +180,7 @@ export function startPlugins(): () => void {
   let stopped = false;
   let unlisten: (() => void) | undefined;
   firstSync = sync().catch((e) => console.error("Plugins could not be loaded", e));
-  void events.pluginsChanged(getCurrentWebviewWindow()).listen(() => void sync()).then((u) => {
+  void events.pluginsChanged(() => void sync()).then((u) => {
     if (stopped) u();
     else unlisten = u;
   });

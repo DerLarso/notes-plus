@@ -12,6 +12,7 @@ import { loadImage } from "../render/images";
 import { strokeToPath } from "../svg";
 import { layoutRichText, layoutText, TEXT_LINE_HEIGHT } from "../text";
 import { drawBlock } from "../render/draw";
+import type { ResolvedBackground } from "../render/background";
 import type { PdfExtGState, PdfForm, PdfImageXObject, VectorPdfPage } from "./pdfWriter";
 
 const n = (v: number) => +v.toFixed(3);
@@ -207,7 +208,8 @@ function drawCircleOps(cx: number, cy: number, r: number): string {
 }
 
 export interface VectorPdfPageOptions {
-  paper: boolean;
+  /** What is drawn behind the ink (see `render/background.ts`). */
+  background: ResolvedBackground;
   only?: Set<string>;
   dateLabel?: string;
   /** Output page size in PDF points (1/72 inch). */
@@ -226,6 +228,7 @@ export async function buildVectorPdfPage(
   opts: VectorPdfPageOptions,
 ): Promise<VectorPdfPage> {
   const pageOps: string[] = [];
+  const bg = opts.background;
   /** Where drawing goes: the page, or the form of a layer drawn apart. */
   let ops = pageOps;
   const images: PdfImageXObject[] = [];
@@ -245,9 +248,9 @@ export async function buildVectorPdfPage(
     return name;
   };
 
-  // Fill solid white when paper is off (PDF has no page transparency).
-  if (!opts.paper) {
-    ops.push(`1 1 1 rg 0 0 ${n(opts.widthPt)} ${n(opts.heightPt)} re f`);
+  // A plain colour covers the page; PDF has no transparency, so the exporter sends white for "transparent".
+  if (bg.fill && !bg.paper) {
+    ops.push(`${rgbFill(bg.fill)} 0 0 ${n(opts.widthPt)} ${n(opts.heightPt)} re f`);
   }
 
   // Transform content coordinates (y-down) into PDF points (y-up).
@@ -264,7 +267,7 @@ export async function buildVectorPdfPage(
   const paperArea = sheet ? intersect(area, sheet) : area;
 
   const drawPdfBg = async () => {
-    if (!(opts.paper && paperArea && page.background_asset && page.width > 0 && page.height > 0)) return;
+    if (!(bg.paper && paperArea && page.background_asset && page.width > 0 && page.height > 0)) return;
     const img = await loadImage(assets(page.background_asset));
     if (!img) return;
     const name = `Im${images.length}`;
@@ -276,7 +279,7 @@ export async function buildVectorPdfPage(
   };
 
   const drawPattern = () => {
-    if (!(opts.paper && paperArea)) return;
+    if (!(bg.pattern && paperArea)) return;
     const tile = paperTile(page.pattern, page.pattern_scale);
     if (tile) {
       ops.push("q");
@@ -348,7 +351,7 @@ export async function buildVectorPdfPage(
     }
   };
 
-  if (opts.paper && paperArea) {
+  if (bg.paper && paperArea) {
     ops.push(`${rgbFill(page.background_color)} ${n(paperArea.min.x)} ${n(paperArea.min.y)} ${n(paperArea.width)} ${n(paperArea.height)} re f`);
     if (opts.dateLabel && page.width > 0 && isWinAnsi(opts.dateLabel)) {
       usesFont = true;
@@ -359,15 +362,15 @@ export async function buildVectorPdfPage(
       );
     }
     if (!hasPdfLayer(page.layers)) await drawPdfBg();
-    if (!hasPatternLayer(page.layers)) drawPattern();
   }
+  if (!hasPatternLayer(page.layers)) drawPattern();
 
   if (sheet) {
     ops.push(`${n(sheet.min.x)} ${n(sheet.min.y)} ${n(sheet.width)} ${n(sheet.height)} re W n`);
   }
 
-  const ink: InkColor = (c) => adaptInk(c, page.background_color);
-  const darkPaper = isDarkPaper(page.background_color);
+  const ink: InkColor = (c) => adaptInk(c, bg.ink);
+  const darkPaper = isDarkPaper(bg.ink);
 
   const drawBlockPdf = async (b: Block) => {
     switch (b.type) {

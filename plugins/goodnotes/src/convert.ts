@@ -1,5 +1,5 @@
-import type { ImportedBlock, ImportedMedia, ImportedNote, ImportedPage } from "../../../app/src/lib/plugins/importTypes.ts";
-import type { GnElement, GnNotebook, GnStroke, GnText, PathPoint, Pt, Rgba } from "./goodnotes.ts";
+import type { ImportedBlock, ImportedMedia, ImportedNote, ImportedPage, ImportedTextRun } from "../../../app/src/lib/plugins/importTypes.ts";
+import type { GnElement, GnNotebook, GnRun, GnStroke, GnText, PathPoint, Pt, Rgba } from "./goodnotes.ts";
 
 /*
  * GoodNotes elements as RedNotes blocks. GoodNotes measures in 6/11 of a
@@ -17,6 +17,25 @@ const STEP = 1.5;
 const FONT = 24;
 /** Padding inside a sticky note. */
 const STICKY_PAD = 16;
+
+/**
+ * The app's offline preset for a GoodNotes font name, by the words in it
+ * (checked in this order, so "Comic Sans" is handwriting, not sans). A name
+ * with no preset is passed on as it is; the app then draws it if it has that
+ * font, or with its default font if not.
+ */
+const PRESETS: [string, string[]][] = [
+  ["handwriting", ["print", "marker", "comic", "chalk", "script", "hand", "noteworthy", "brush"]],
+  ["mono", ["courier", "mono", "consolas", "menlo", "source code"]],
+  ["serif", ["times", "georgia", "garamond", "palatino", "baskerville", "cambria", "minion", "bodoni", "serif"]],
+  ["sans", ["helvetica", "arial", "verdana", "calibri", "avenir", "futura", "gill", "roboto", "sans"]],
+];
+
+export function appFont(name: string | undefined): string | undefined {
+  if (!name) return undefined;
+  const lower = name.toLowerCase();
+  return PRESETS.find(([, words]) => words.some((w) => lower.includes(w)))?.[0] ?? name;
+}
 
 const hex = (c: Rgba) =>
   `#${c
@@ -100,7 +119,23 @@ function strokeBlocks(e: GnStroke): ImportedBlock[] {
   ];
 }
 
+/** A styled span. A run without its own colour takes the block's. */
+function textRun(r: GnRun): ImportedTextRun {
+  const font = appFont(r.font);
+  return {
+    text: r.text,
+    bold: r.bold,
+    italic: r.italic,
+    underline: r.underline,
+    strikethrough: r.strikethrough,
+    ...(r.color && r.color[3] > 0 ? { color: hex(r.color) } : {}),
+    ...(r.fontSize ? { font_size: r.fontSize * SCALE } : {}),
+    ...(font ? { font_family: font } : {}),
+  };
+}
+
 function textBlock(t: GnText, x: number, y: number, width: number): ImportedBlock {
+  const font = appFont(t.font);
   return {
     type: "Text",
     x: x * SCALE,
@@ -110,6 +145,9 @@ function textBlock(t: GnText, x: number, y: number, width: number): ImportedBloc
     text: t.text,
     font_size: (t.fontSize ?? FONT) * SCALE,
     color: t.color && t.color[3] > 0 ? hex(t.color) : "#000000",
+    ...(font ? { font_family: font } : {}),
+    ...(t.align && t.align !== "left" ? { align: t.align } : {}),
+    ...(t.runs ? { runs: t.runs.map(textRun) } : {}),
   };
 }
 

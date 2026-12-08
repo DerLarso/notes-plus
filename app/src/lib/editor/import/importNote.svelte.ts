@@ -2,7 +2,7 @@ import type { Importer, ImportedMedia } from "#lib/plugins/importTypes.ts";
 import { importAccept, importerFor } from "#lib/plugins/importers.svelte.ts";
 import { defaultsStore } from "#lib/state/defaultsStore.svelte.ts";
 import { popupManager } from "#lib/state/popupManager.svelte.ts";
-import { commands } from "#lib/tauri/bindings.ts";
+import { commands } from "#lib/platform/index.ts";
 import { openNotes } from "#lib/util/notes.svelte.ts";
 import { firstContentLayerIndex } from "../layers";
 import { pickFiles, readAsDataUrl } from "./image";

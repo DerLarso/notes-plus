@@ -39,14 +39,18 @@ To try a local build, copy `dist/` into the plugins folder as `goodnotes/`.
 | Images (JPEG, PDF) | Images (a PDF's first page rendered) |
 | Deleted elements, search index, thumbnail | Left out |
 
-Also older text boxes (RTF, with their font size and colour) and
-notebooks made from an imported PDF (each page shows its page of it).
-Elements that cannot be read are left out with a warning instead of
-failing the import.
+Also older text boxes (RTF: font, size, colour, bold, italic, underline,
+strikethrough, alignment and runs) and notebooks made from an imported PDF
+(each page shows its page of it). Font names map to the app's presets by
+their words (Helvetica → Sans, Georgia → Serif, Courier → Mono, Comic Sans or
+Segoe Print → Script); other names are kept as they are. Elements that
+cannot be read are left out with a warning instead of failing the import.
 
-Not yet: shape rotation, connector arrowheads, text formatting beyond the
-first size and colour, and calligraphy nib angles. Stroke widths of the
-pressure pens are an estimate until compared with GoodNotes itself.
+Not yet: shape rotation, connector arrowheads, the font, alignment and runs
+of rectangle, ellipse and sticky-note text (their rich text stores only a
+colour in the sample, see `FORMAT.md` §6.6), and calligraphy nib angles.
+Stroke widths of the pressure pens are an estimate until compared with
+GoodNotes itself.
 
 ## Code
 

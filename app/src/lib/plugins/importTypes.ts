@@ -10,6 +10,24 @@ import type { Point } from "#lib/tauri/bindings.ts";
  */
 
 /**
+ * A styled span of a text block (all fields optional). The runs, in order,
+ * join to the block's `text`; the app drops the runs when they do not.
+ */
+export interface ImportedTextRun {
+  text: string;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  strikethrough?: boolean;
+  /** `#rrggbb`; absent = the block's colour. */
+  color?: string;
+  /** Content units; absent = the block's size. */
+  font_size?: number;
+  /** A preset key ("sans", "serif", "mono", "display", "handwriting") or a CSS family name; absent = the block's font. */
+  font_family?: string;
+}
+
+/**
  * The bytes a page background or an image shows: an image file (PNG,
  * JPEG, ...) or one page of a PDF (1-based). Pass the same Blob for the
  * same file and it is stored, and rendered, once.
@@ -37,8 +55,24 @@ export type ImportedBlock =
   | ({ type: "Stroke"; points: Point[]; smoothed?: boolean; thinning?: number } & Ink)
   /** A line, polygon, ellipse or polyline, drawn as the shape tool draws it. */
   | ({ type: "Shape"; shape: Shape } & Ink)
-  /** `rotation` in radians clockwise around the box centre. */
-  | { type: "Text"; x: number; y: number; width: number; text: string; font_size: number; color: string; rotation?: number }
+  /**
+   * `rotation` in radians clockwise around the box centre. `font_family`
+   * and `runs` as in the app's text model; `align` is "left" unless given
+   * as "center" or "right".
+   */
+  | {
+      type: "Text";
+      x: number;
+      y: number;
+      width: number;
+      text: string;
+      font_size: number;
+      color: string;
+      rotation?: number;
+      font_family?: string;
+      align?: "left" | "center" | "right";
+      runs?: ImportedTextRun[];
+    }
   | { type: "Image"; x: number; y: number; width: number; height: number; media: ImportedMedia; rotation?: number };
 
 export interface ImportedPage {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Page } from "#lib/tauri/bindings.ts";
-import type { ImportedMedia, ImportedPage } from "#lib/plugins/importTypes.ts";
+import type { ImportedBlock, ImportedMedia, ImportedPage } from "#lib/plugins/importTypes.ts";
 import { toBlock, toPage } from "./importedNote";
 
 const asset = (m: ImportedMedia) => (m.kind === "pdf" ? `pdf-${m.page}` : "img");
@@ -51,6 +51,95 @@ describe("toBlock", () => {
   it("replaces a colour that is not #rrggbb", () => {
     const b = toBlock({ type: "Text", x: 0, y: 0, width: 10, text: "hi", font_size: 12, color: "red" }, asset);
     expect(b).toMatchObject({ color: "#000000" });
+  });
+
+  describe("text's font, alignment and runs", () => {
+    const text = (extra: Partial<Extract<ImportedBlock, { type: "Text" }>>) =>
+      toBlock({ type: "Text", x: 0, y: 0, width: 100, text: "Hello world", font_size: 20, color: "#000000", ...extra }, asset);
+
+    it("keeps a preset key or a plain CSS family name, and drops any other name", () => {
+      expect(text({ font_family: "serif" })).toMatchObject({ font_family: "serif" });
+      expect(text({ font_family: "Segoe UI" })).toMatchObject({ font_family: "Segoe UI" });
+      expect(text({ font_family: "Font 2" })).not.toHaveProperty("font_family");
+      expect(text({ font_family: "2Font" })).not.toHaveProperty("font_family");
+      expect(text({ font_family: "Evil;}body{" })).not.toHaveProperty("font_family");
+      expect(text({ font_family: "x".repeat(65) })).not.toHaveProperty("font_family");
+    });
+
+    it("clamps a font size into 1 to 1000, for the text and for its runs", () => {
+      expect(text({ font_size: 5000 })).toMatchObject({ font_size: 1000 });
+      expect(text({ font_size: 0.2 })).toMatchObject({ font_size: 1 });
+      expect(text({ font_size: 20 })).toMatchObject({ font_size: 20 });
+      const b = text({
+        runs: [
+          { text: "Hello", font_size: 9999 },
+          { text: " world", font_size: 0.5 },
+        ],
+      });
+      expect(b).toHaveProperty("runs", [
+        { text: "Hello", font_size: 1000, bold: false, italic: false, underline: false, strikethrough: false },
+        { text: " world", font_size: 1, bold: false, italic: false, underline: false, strikethrough: false },
+      ]);
+    });
+
+    it("stores only centre and right alignment; anything else is left, the default", () => {
+      expect(text({ align: "center" })).toMatchObject({ align: "center" });
+      expect(text({ align: "right" })).toMatchObject({ align: "right" });
+      expect(text({ align: "left" })).not.toHaveProperty("align");
+      expect(text({ align: "justify" as "left" })).not.toHaveProperty("align");
+    });
+
+    it("keeps runs that join to the text, with their styles and overrides", () => {
+      const b = text({
+        runs: [
+          { text: "Hello", bold: true },
+          { text: " ", color: "#ff0000", font_size: 30 },
+          { text: "world", italic: true, underline: true, strikethrough: true, font_family: "mono" },
+        ],
+      });
+      expect(b).toMatchObject({ type: "Text", text: "Hello world" });
+      expect(b).toHaveProperty("runs", [
+        { text: "Hello", bold: true, italic: false, underline: false, strikethrough: false },
+        { text: " ", bold: false, italic: false, underline: false, strikethrough: false, color: "#ff0000", font_size: 30 },
+        { text: "world", bold: false, italic: true, underline: true, strikethrough: true, font_family: "mono" },
+      ]);
+    });
+
+    it("drops runs that do not join to the text, leaving the plain text", () => {
+      // Styled, so only the join check (not the "no style, no runs" rule) can drop them.
+      expect(text({ runs: [{ text: "Hello", bold: true }, { text: "there", italic: true }] })).not.toHaveProperty("runs");
+    });
+
+    it("drops empty runs and overrides that repeat the block's own style", () => {
+      const b = text({
+        color: "#112233",
+        font_size: 20,
+        runs: [
+          { text: "Hello", bold: true, color: "#112233", font_size: 20 },
+          { text: "", italic: true },
+          { text: " world", bold: true, font_family: "sans" },
+        ],
+      });
+      // Both runs are bold and plain otherwise, so they merge into one.
+      expect(b).toHaveProperty("runs", [{ text: "Hello world", bold: true, italic: false, underline: false, strikethrough: false }]);
+    });
+
+    it("drops a run colour that is not #rrggbb or a size that is not positive", () => {
+      const b = text({
+        runs: [
+          { text: "Hello", color: "red", font_size: 0, bold: true },
+          { text: " world", font_size: Number.NaN, italic: true },
+        ],
+      });
+      expect(b).toHaveProperty("runs", [
+        { text: "Hello", bold: true, italic: false, underline: false, strikethrough: false },
+        { text: " world", bold: false, italic: true, underline: false, strikethrough: false },
+      ]);
+    });
+
+    it("has no runs when none of them is styled", () => {
+      expect(text({ runs: [{ text: "Hello " }, { text: "world" }] })).not.toHaveProperty("runs");
+    });
   });
 
   it("gives an image its stored attachment", () => {

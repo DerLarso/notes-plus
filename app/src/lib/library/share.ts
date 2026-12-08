@@ -1,14 +1,41 @@
-import type { NoteData } from "#lib/tauri/bindings.ts";
+import type { NoteData, Page } from "#lib/tauri/bindings.ts";
 
-/** What a shared copy leaves out. */
-export interface ShareOptions {
-  folder: boolean;
-  tags: boolean;
+/** What a copy leaves out of its pages and dates (shared copies and embedded notebooks). */
+export interface PrivacyOptions {
   timestamps: boolean;
   bookmarks: boolean;
   regions: boolean;
+}
+
+/** What a shared copy leaves out. */
+export interface ShareOptions extends PrivacyOptions {
+  folder: boolean;
+  tags: boolean;
   /** Only these pages (ids); all when undefined. */
   pages?: string[];
+}
+
+/**
+ * The pages and metadata of a copy with what `o` leaves out removed: page
+ * dates, bookmarks and export regions, and the note's dates (set to `now`).
+ * Pure, so it is tested.
+ */
+export function withoutPrivate(
+  pages: Page[],
+  meta: NoteData["meta"],
+  o: PrivacyOptions,
+  now: string,
+): { pages: Page[]; meta: NoteData["meta"] } {
+  return {
+    pages: pages.map((p) => {
+      const copy = { ...p };
+      if (o.timestamps) delete copy.created_at;
+      if (o.bookmarks) delete copy.bookmarked;
+      if (o.regions) copy.regions = [];
+      return copy;
+    }),
+    meta: o.timestamps ? { ...meta, created_at: now, edited_at: now } : meta,
+  };
 }
 
 /**
@@ -18,24 +45,20 @@ export interface ShareOptions {
  * Pure, so it is tested.
  */
 export function shareCopy(note: NoteData, o: ShareOptions, freshState: NoteData["state"], now: string): NoteData {
-  const pages = note.content.pages
-    .filter((p) => !o.pages || o.pages.includes(p.id))
-    .map((p) => {
-      const copy = { ...p };
-      if (o.timestamps) delete copy.created_at;
-      if (o.bookmarks) delete copy.bookmarked;
-      if (o.regions) copy.regions = [];
-      return copy;
-    });
+  const kept = withoutPrivate(
+    note.content.pages.filter((p) => !o.pages || o.pages.includes(p.id)),
+    note.meta,
+    o,
+    now,
+  );
   return {
     meta: {
-      ...note.meta,
+      ...kept.meta,
       id: crypto.randomUUID(),
       folder: o.folder ? null : note.meta.folder,
       tags: o.tags ? [] : note.meta.tags,
-      ...(o.timestamps ? { created_at: now, edited_at: now } : {}),
     },
-    content: { ...note.content, pages },
+    content: { ...note.content, pages: kept.pages },
     state: { ...freshState, collapsed_sections: [] },
   };
 }

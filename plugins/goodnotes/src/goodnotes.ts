@@ -1,5 +1,5 @@
 import { bv41, bytes, delimited, f32, f64, num, pb, str, sub, tpl, uf, type Pb, type TplValue } from "./binary.ts";
-import { parseRtf } from "./rtf.ts";
+import { parseRtf, type RtfText } from "./rtf.ts";
 import type { Zip } from "./zip.ts";
 
 /*
@@ -44,6 +44,20 @@ export interface GnImage {
   media: number;
 }
 
+/** A styled span of an older text box; the spans' text joins to the text. */
+export interface GnRun {
+  text: string;
+  bold: boolean;
+  italic: boolean;
+  underline: boolean;
+  strikethrough: boolean;
+  color?: Rgba;
+  /** In GoodNotes units (points). */
+  fontSize?: number;
+  /** The family name from the RTF font table. */
+  font?: string;
+}
+
 export interface GnText {
   text: string;
   color?: Rgba;
@@ -51,6 +65,10 @@ export interface GnText {
   size?: Pt;
   /** In GoodNotes units, when the text says. */
   fontSize?: number;
+  /** Older text boxes only: the font of the first visible text, its paragraph alignment and the styled spans. */
+  font?: string;
+  align?: "left" | "center" | "right";
+  runs?: GnRun[];
 }
 
 export interface GnShape {
@@ -294,18 +312,29 @@ function textBox(b: Pb): GnTextBox | null {
   const area = sub(b, 3) ?? sub(b, 2);
   const o = point(sub(area, 1));
   const s = point(sub(area, 2));
-  const c = parsed.color;
+  return { type: "textbox", x: o.x, y: o.y, width: s.x, text: { ...rtfText(parsed), size: s } };
+}
+
+const rgbaOf = (k: [number, number, number]): Rgba => [k[0] / 255, k[1] / 255, k[2] / 255, 1];
+
+/** The text of an older text box, as parsed from its RTF. */
+export function rtfText(parsed: RtfText): GnText {
   return {
-    type: "textbox",
-    x: o.x,
-    y: o.y,
-    width: s.x,
-    text: {
-      text: parsed.text,
-      size: s,
-      fontSize: parsed.fontSize,
-      color: c && [c[0] / 255, c[1] / 255, c[2] / 255, 1],
-    },
+    text: parsed.text,
+    fontSize: parsed.fontSize,
+    color: parsed.color && rgbaOf(parsed.color),
+    font: parsed.font,
+    align: parsed.align,
+    runs: parsed.runs.map((r) => ({
+      text: r.text,
+      bold: r.bold,
+      italic: r.italic,
+      underline: r.underline,
+      strikethrough: r.strikethrough,
+      color: r.color && rgbaOf(r.color),
+      fontSize: r.fontSize,
+      font: r.font,
+    })),
   };
 }
 
