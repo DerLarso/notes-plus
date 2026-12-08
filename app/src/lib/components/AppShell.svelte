@@ -2,7 +2,8 @@
   import { onMount } from "svelte";
   import { page } from "$app/state";
   import { updater } from "#lib/library/updater.svelte.ts";
-  import { commands, events, type OpenData } from "#lib/tauri/bindings.ts";
+  import { capabilities, commands, events, platformWindow } from "#lib/platform/index.ts";
+  import type { OpenData } from "#lib/tauri/bindings.ts";
   import { timeout } from "#lib/util/timeout.ts";
   import { overlayManager } from "#lib/state/overlayManager.svelte.ts";
   import Modals from "./Modals.svelte";
@@ -12,6 +13,7 @@
   import NotebookDialogs from "./NotebookDialogs.svelte";
   import VersionHistory from "./VersionHistory.svelte";
   import CropDialog from "./CropDialog.svelte";
+  import CollabDialog from "#lib/collab/CollabDialog.svelte";
   import { cropDialog } from "#lib/editor/state/cropDialog.svelte.ts";
   import { canvasManager } from "#lib/editor/state/canvasManager.svelte.ts";
   import ContextMenu from "./ContextMenu.svelte";
@@ -25,8 +27,6 @@
   import { titleBar } from "#lib/state/titleBar.svelte.ts";
   import { defaultsStore } from "#lib/state/defaultsStore.svelte.ts";
   import { listenAll } from "#lib/util/listeners.ts";
-  import { getCurrentWindow } from "@tauri-apps/api/window";
-  import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
   import { jotStore } from "#lib/state/jotStore.svelte.ts";
   import { linkedNotes } from "#lib/state/linkedNotes.svelte.ts";
   import { handleDialog } from "#lib/util/dialog.ts";
@@ -45,10 +45,24 @@
   import { textEditor } from "#lib/editor/state/textEditor.svelte.ts";
   import { invalidateInk } from "#lib/editor/render/scheduler.ts";
   import { enablePenWindowDrag } from "#lib/util/penWindowDrag.ts";
+  import { installUnloadGuard } from "#lib/editor/unloadGuard.ts";
 
   const { children } = $props();
 
   useAutosave();
+
+  // Web: closing or reloading the page skips the close request below, so the
+  // guard saves on hide and asks before leaving with unsaved work.
+  $effect(() => {
+    if (!capabilities.unloadGuard) return;
+    return installUnloadGuard(window, {
+      tabs: () => tabManager.tabs,
+      autosave: () => settingsStore.store.autosave,
+      save: (tab) => {
+        void saveTab(tab, { silent: true, quick: true });
+      },
+    });
+  });
 
   // Errors outside rendering (e.g. a failed async action behind a button)
   // never reach a <svelte:boundary>. Say so instead of failing silently.
@@ -113,12 +127,11 @@
   onMount(() => {
     // Window-scoped: a plain `listen` also hears events Rust sends to other
     // windows (`emit_to`), so a file dropped on one would open in every one.
-    const win = getCurrentWebviewWindow();
     const listeners = listenAll(
-      events.open(win).listen((e) => openNote(e.payload)),
-      events.droppedFiles(win).listen((e) => handleDroppedFiles(e.payload)),
-      events.settingsUpdate(win).listen((e) => {
-        settingsStore.store = e.payload;
+      events.open((payload) => openNote(payload)),
+      events.droppedFiles((payload) => handleDroppedFiles(payload)),
+      events.settingsUpdate((payload) => {
+        settingsStore.store = payload;
       }),
       linkedNotes.init(),
       jotStore.listen(),
@@ -159,11 +172,11 @@
     const stopPenDrag = enablePenWindowDrag();
 
     const listeners = listenAll(
-      getCurrentWindow().onCloseRequested(async (e) => {
-        e.preventDefault();
+      platformWindow.onCloseRequested(async (preventDefault) => {
+        preventDefault();
         await quit();
       }),
-      events.dialogEvent(getCurrentWebviewWindow()).listen((e) => handleDialog(e.payload)),
+      events.dialogEvent((payload) => handleDialog(payload)),
     );
 
     return () => {
@@ -216,6 +229,7 @@
   <NotebookDialogs />
   <VersionHistory />
   <CropDialog />
+  <CollabDialog />
   <ContextMenu />
   <Tooltip />
   <div class="flex flex-col h-full">

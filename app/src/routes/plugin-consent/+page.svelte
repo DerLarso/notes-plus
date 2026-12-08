@@ -1,7 +1,8 @@
 <script lang="ts">
   import { IconAlertTriangle, IconPuzzle } from "@tabler/icons-svelte";
   import { onMount } from "svelte";
-  import { commands, type PluginInfo } from "#lib/tauri/bindings.ts";
+  import { commands } from "#lib/platform/index.ts";
+  import type { PluginInfo } from "#lib/tauri/bindings.ts";
 
   /*
    * The question `enable_plugin` asks, in a window of its own (see

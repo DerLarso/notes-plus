@@ -1,8 +1,6 @@
 <script lang="ts">
-  import { events } from "#lib/tauri/bindings.ts";
+  import { events, type Unlisten } from "#lib/platform/index.ts";
   import { importers } from "#lib/plugins/importers.svelte.ts";
-  import type { UnlistenFn } from "@tauri-apps/api/event";
-  import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
   import { cubicOut } from "svelte/easing";
   import { fade, scale } from "svelte/transition";
 
@@ -30,14 +28,14 @@
   });
 
   $effect(() => {
-    let unlisten: UnlistenFn;
+    let unlisten: Unlisten;
 
     (async () => {
-      unlisten = await events.dragDropFileEvent(getCurrentWebviewWindow()).listen((e) => {
-        notebooks = e.payload.notebooks;
-        attachments = e.payload.attachments;
+      unlisten = await events.dragDropFileEvent((payload) => {
+        notebooks = payload.notebooks;
+        attachments = payload.attachments;
         // Without an importer there is nothing to offer for them.
-        others = importers.items.length ? e.payload.others : 0;
+        others = importers.items.length ? payload.others : 0;
       });
     })();
 

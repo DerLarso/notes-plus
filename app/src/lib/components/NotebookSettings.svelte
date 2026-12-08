@@ -3,6 +3,8 @@
   import { overlayManager } from "#lib/state/overlayManager.svelte.ts";
   import { IconBooks, IconFileExport, IconHistory, IconPin, IconPinFilled, IconShare } from "@tabler/icons-svelte";
   import { tabManager } from "#lib/state/tabManager.svelte.ts";
+  import { collabManager } from "#lib/collab/collabManager.svelte.ts";
+  import { capabilities } from "#lib/platform/index.ts";
   import { isPinned, libraryDialog, setPinned } from "#lib/library/actions.svelte.ts";
   import { showVersionHistory } from "#lib/library/versions.svelte.ts";
   import { goto } from "$app/navigation";
@@ -16,6 +18,8 @@
 
   let visible = $derived(overlayManager.open === "notebook-settings");
   const tab = $derived(tabManager.tab);
+  // Title, folder and tags are the note's own data; a view-only guest cannot change them.
+  const editable = $derived(!collabManager.isViewOnlyTab(tab));
   const pinned = $derived(!!tab?.path && isPinned(tab.path));
   const secondary =
     "border-2 flex flex-row gap-2 items-center justify-center w-full border-content-1/10 text-content-2 hover:bg-overlay/30 hover:text-content-1 p-3 rounded-xl font-semibold transition-all active:scale-95 disabled:opacity-40 disabled:pointer-events-none";
@@ -53,7 +57,7 @@
   {visible}
   title="Notebook Settings"
 >
-  <div class="flex flex-col gap-2">
+  <div class={["flex flex-col gap-2 transition-opacity", !editable && "opacity-45"]} inert={!editable}>
     <Input
       label="Notebook Title"
       id="notebook-title"
@@ -75,18 +79,22 @@
       </button>
     </div>
   {:else}
-    <FolderPicker
-      id="folder-picker-notebook"
-      bind:value={contentManager.folder}
-    />
+    <div class={["transition-opacity", !editable && "opacity-45"]} inert={!editable}>
+      <FolderPicker
+        id="folder-picker-notebook"
+        bind:value={contentManager.folder}
+      />
+    </div>
   {/if}
 
-  <TagInput
-    id="notebook-settings-tags"
-    tags={contentManager.tags}
-    suggestions={allTags(fsStore.store.allFiles)}
-    onChange={(t) => (contentManager.tags = normalizeTags(t))}
-  />
+  <div class={["transition-opacity", !editable && "opacity-45"]} inert={!editable}>
+    <TagInput
+      id="notebook-settings-tags"
+      tags={contentManager.tags}
+      suggestions={allTags(fsStore.store.allFiles)}
+      onChange={(t) => (contentManager.tags = normalizeTags(t))}
+    />
+  </div>
 
   <button
     class="border-2 flex flex-row gap-2 items-center justify-center w-full border-primary text-primary hover:bg-primary hover:text-base-1 p-3 rounded-xl font-bold tracking-wider transition-all active:scale-95"
@@ -109,17 +117,19 @@
     >
       {#if pinned}<IconPinFilled /> Unpin{:else}<IconPin /> Pin to Home{/if}
     </button>
-    <button
-      class="{secondary} col-span-2"
-      disabled={!tab?.path}
-      title={tab?.path ? undefined : "Save the notebook first"}
-      onclick={() => {
-        if (!tab?.path) return;
-        overlayManager.close();
-        showVersionHistory(tab.path, tab.note.meta.title);
-      }}
-    >
-      <IconHistory /> Version history…
-    </button>
+    {#if capabilities.versionHistory}
+      <button
+        class="{secondary} col-span-2"
+        disabled={!tab?.path}
+        title={tab?.path ? undefined : "Save the notebook first"}
+        onclick={() => {
+          if (!tab?.path) return;
+          overlayManager.close();
+          showVersionHistory(tab.path, tab.note.meta.title);
+        }}
+      >
+        <IconHistory /> Version history…
+      </button>
+    {/if}
   </div>
 </Overlay>

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getCurrentWindow } from "@tauri-apps/api/window";
+  import { platformWindow } from "#lib/platform/index.ts";
   import { IconCopy, IconMinus, IconSquare, IconX } from "@tabler/icons-svelte";
   import { onMount } from "svelte";
 
@@ -8,15 +8,14 @@
    * through the normal close request, so the unsaved-changes check in the
    * root layout still runs.
    */
-  const win = getCurrentWindow();
   let maximized = $state(false);
 
   onMount(() => {
     let unlisten: (() => void) | undefined;
     (async () => {
-      maximized = await win.isMaximized();
-      unlisten = await win.onResized(async () => {
-        maximized = await win.isMaximized();
+      maximized = await platformWindow.isMaximized();
+      unlisten = await platformWindow.onResized(async () => {
+        maximized = await platformWindow.isMaximized();
       });
     })();
     return () => unlisten?.();
@@ -28,12 +27,12 @@
 </script>
 
 <div class="flex flex-row gap-1 h-full shrink-0" role="group" aria-label="Window">
-  <button class="{btn} hover:bg-overlay/30" onclick={() => win.minimize()} aria-label="Minimise" title="Minimise">
+  <button class="{btn} hover:bg-overlay/30" onclick={() => platformWindow.minimize()} aria-label="Minimise" title="Minimise">
     <IconMinus size={18} />
   </button>
   <button
     class="{btn} hover:bg-overlay/30"
-    onclick={() => win.toggleMaximize()}
+    onclick={() => platformWindow.toggleMaximize()}
     aria-label={maximized ? "Restore" : "Maximise"}
     title={maximized ? "Restore" : "Maximise"}
   >
@@ -45,7 +44,7 @@
   </button>
   <button
     class="{btn} hover:bg-destructive hover:text-destructive-content"
-    onclick={() => win.close()}
+    onclick={() => platformWindow.close()}
     aria-label="Close"
     title="Close"
   >

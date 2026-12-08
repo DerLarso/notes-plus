@@ -11,7 +11,10 @@ import {
   IconPlus,
   IconRuler2,
   IconSettings,
+  IconUsers,
 } from "@tabler/icons-svelte";
+import { COLLAB_OVERLAY } from "#lib/collab/collabManager.svelte.ts";
+import { overlayManager } from "#lib/state/overlayManager.svelte.ts";
 import { pickAndImport } from "#lib/editor/import/importNote.svelte.ts";
 import { canvasManager } from "#lib/editor/state/canvasManager.svelte.ts";
 import { importers } from "#lib/plugins/importers.svelte.ts";
@@ -21,7 +24,7 @@ import { problemsStore } from "#lib/state/fsStore.svelte.ts";
 import { popupManager } from "#lib/state/popupManager.svelte.ts";
 import { settingsStore, updateSettings } from "#lib/state/settingsStore.svelte.ts";
 import { tabManager } from "#lib/state/tabManager.svelte.ts";
-import { commands } from "#lib/tauri/bindings.ts";
+import { capabilities, commands } from "#lib/platform/index.ts";
 import { newNote, openNotes } from "#lib/util/notes.svelte.ts";
 import { sidebarItems, toolbarItems } from "./slots.svelte.ts";
 
@@ -58,6 +61,17 @@ export function registerBuiltinSlots(): () => void {
       visible: () => problemsStore.store.length > 0,
       badge: () => ({ count: problemsStore.store.length, tone: "destructive" }),
       run: () => goto(resolve("/(dashboard)/problems")),
+    },
+    {
+      // While tabs are open the collaborate button sits in the tab bar instead.
+      id: "collaborate",
+      order: 5,
+      bottom: true,
+      label: "Collaborate",
+      title: "Collaborate and share",
+      icon: IconUsers,
+      visible: () => capabilities.collab && tabManager.tabs.length === 0,
+      run: () => overlayManager.setOpen(COLLAB_OVERLAY),
     },
     {
       // While tabs are open the bell sits in the tab bar instead.

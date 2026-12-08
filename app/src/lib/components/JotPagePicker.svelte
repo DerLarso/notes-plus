@@ -10,7 +10,8 @@
   import { overlayManager } from "#lib/state/overlayManager.svelte.ts";
   import { tabManager } from "#lib/state/tabManager.svelte.ts";
   import { sessionAssets, type Assets } from "#lib/editor/assets.ts";
-  import { commands, type JotPageRef, type Page } from "#lib/tauri/bindings.ts";
+  import { commands } from "#lib/platform/index.ts";
+  import type { JotPageRef, Page } from "#lib/tauri/bindings.ts";
   import Overlay from "./Overlay.svelte";
   import PageThumbnail from "./PageThumbnail.svelte";
 

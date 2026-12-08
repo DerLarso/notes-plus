@@ -19,7 +19,8 @@
   import { fsStore, loadNotebooks, pinnedStore, recentStore } from "#lib/state/fsStore.svelte.ts";
   import { tabManager } from "#lib/state/tabManager.svelte.ts";
   import { openAtPage, switchTab } from "#lib/util/notes.svelte.ts";
-  import { commands as backend, type SearchHit } from "#lib/tauri/bindings.ts";
+  import { commands as backend } from "#lib/platform/index.ts";
+  import type { SearchHit } from "#lib/tauri/bindings.ts";
   import { rank } from "./fuzzy";
   import { palette } from "./palette.svelte";
 

@@ -2,7 +2,8 @@ import { saveTab } from "#lib/editor/handleSave.svelte.ts";
 import { loadNotebooks } from "#lib/state/fsStore.svelte.ts";
 import { popupManager } from "#lib/state/popupManager.svelte.ts";
 import { tabManager } from "#lib/state/tabManager.svelte.ts";
-import { commands, type NoteVersion } from "#lib/tauri/bindings.ts";
+import { commands } from "#lib/platform/index.ts";
+import type { NoteVersion } from "#lib/tauri/bindings.ts";
 
 export { versionTime } from "./versionTime";
 

@@ -5,7 +5,7 @@
   import { handleSave, saveTab } from "#lib/editor/handleSave.svelte.ts";
   import { contextMenu, type MenuItem } from "#lib/state/contextMenu.svelte.ts";
   import { linkedNotes } from "#lib/state/linkedNotes.svelte.ts";
-  import { commands } from "#lib/tauri/bindings.ts";
+  import { capabilities, commands } from "#lib/platform/index.ts";
   import { lassoManager } from "#lib/editor/state/lassoManager.svelte.ts";
   import { textEditor } from "#lib/editor/state/textEditor.svelte.ts";
   import { editorComponents } from "#lib/state/editorComponents.svelte.ts";
@@ -15,11 +15,13 @@
   import { popupManager } from "#lib/state/popupManager.svelte.ts";
   import WindowControls from "./WindowControls.svelte";
   import { presenter } from "#lib/present/presenter.svelte.ts";
+  import { COLLAB_OVERLAY, collabManager } from "#lib/collab/collabManager.svelte.ts";
   import {
     IconDeviceFloppy,
     IconFileExport,
     IconPresentation,
     IconPresentationOff,
+    IconUsers,
     IconHome,
     IconNotebook,
     IconNotebookOff,
@@ -64,7 +66,7 @@
   });
 
   /** Tabs share the bar with the window controls unless the OS draws them. */
-  const merged = $derived(!titleBar.system);
+  const merged = $derived(capabilities.nativeTitleBar && !titleBar.system);
   const hasTabs = $derived(tabManager.tabs.length > 0);
   const hasActiveTab = $derived(tabManager.activeTab !== -1);
 
@@ -83,6 +85,14 @@
       popupManager.add({ type: "info", message: "This notebook is open in another window too, so it cannot move." });
       return;
     }
+    // The session's peers follow this window's tab; a new window would not.
+    if (collabManager.ownsTab(tab)) {
+      popupManager.add({
+        type: "info",
+        message: "This notebook is in a live session, so it cannot move. Leave the session first.",
+      });
+      return;
+    }
     textEditor.commit();
     if (tab.savePromise) await tab.savePromise;
     if ((tab.unsaved || !tab.path) && !(await saveTab(tab, { silent: true }))) {
@@ -98,34 +108,39 @@
   }
 
   function tabMenu(tab: Tab): MenuItem[] {
-    return [
-      {
-        label: "Duplicate in new window",
-        icon: IconCopy,
-        onSelect: () => linkedNotes.duplicateInNewWindow(tab),
-      },
-      {
-        label: "Move to new window",
-        icon: IconExternalLink,
-        disabled: tab.isLinked,
-        onSelect: () => moveToNewWindow(tab),
-      },
-      {
-        label: "Close tab",
-        icon: IconX,
-        onSelect: () => {
-          const i = tabManager.tabs.indexOf(tab);
-          if (i !== -1) tabManager.remove(i);
+    const items: MenuItem[] = [];
+    if (capabilities.multiWindow) {
+      items.push(
+        {
+          label: "Duplicate in new window",
+          icon: IconCopy,
+          disabled: collabManager.ownsTab(tab),
+          onSelect: () => linkedNotes.duplicateInNewWindow(tab),
         },
+        {
+          label: "Move to new window",
+          icon: IconExternalLink,
+          disabled: tab.isLinked,
+          onSelect: () => moveToNewWindow(tab),
+        },
+      );
+    }
+    items.push({
+      label: "Close tab",
+      icon: IconX,
+      onSelect: () => {
+        const i = tabManager.tabs.indexOf(tab);
+        if (i !== -1) tabManager.remove(i);
       },
-    ];
+    });
+    return items;
   }
 
   /** Pixels a tab is dragged down, out of the bar, to move it into a new window. */
   const TEAR_OFF = 48;
 
   function onTabPointerDown(tab: Tab, e: PointerEvent) {
-    if (e.button !== 0 || tab.isLinked) return;
+    if (!capabilities.multiWindow || e.button !== 0 || tab.isLinked) return;
     if (e.target instanceof HTMLElement && e.target.closest("[data-no-tear]")) return;
     const startY = e.clientY;
     const onMove = (ev: PointerEvent) => {
@@ -290,6 +305,7 @@
   >
     <IconFileExport />
   </button>
+  {#if capabilities.presenter}
   <button
     class={[
       "aspect-square h-full shrink-0 transition-all cursor-pointer flex items-center justify-center rounded-xl active:scale-90 border-2",
@@ -307,6 +323,7 @@
   >
     {#if presenter.active}<IconPresentationOff />{:else}<IconPresentation />{/if}
   </button>
+  {/if}
   <button
     class="aspect-square h-full shrink-0 transition-all cursor-pointer flex items-center justify-center text-content-2 hover:text-content-1 rounded-xl bg-overlay/5 hover:bg-overlay/30 active:scale-90 border-2 border-content-1/10"
     onclick={() => {
@@ -319,8 +336,30 @@
   </button>
   {/if}
   {/if}
-  <!-- With no tabs the bell lives in the dashboard sidebar instead (slots/builtin.ts). -->
+  <!-- With no tabs collaborate & bell live in the dashboard sidebar instead (slots/builtin.ts). -->
   {#if hasTabs}
+    {#if capabilities.collab}
+    <button
+      class={[
+        "relative aspect-square h-full shrink-0 transition-all cursor-pointer flex items-center justify-center rounded-xl active:scale-90 border-2",
+        collabManager.active
+          ? "bg-primary/20 text-primary border-primary/50 hover:bg-primary/30"
+          : "text-content-2 hover:text-content-1 bg-overlay/5 hover:bg-overlay/30 border-content-1/10",
+      ]}
+      onclick={() => overlayManager.setOpen(COLLAB_OVERLAY)}
+      aria-label={collabManager.active ? "Manage live collaboration" : "Collaborate and share"}
+      title={collabManager.active ? "Manage live collaboration" : "Collaborate and share"}
+    >
+      <IconUsers />
+      {#if collabManager.active && collabManager.peerList.length > 0}
+        <span
+          class="absolute -top-1 -right-1 min-w-4.5 h-4.5 px-1 rounded-full text-[10px] font-bold grid place-items-center tabular-nums bg-primary text-base-1"
+        >
+          {collabManager.peerList.length}
+        </span>
+      {/if}
+    </button>
+    {/if}
     <button
       class={[
         "relative aspect-square h-full transition-all cursor-pointer flex items-center justify-center rounded-xl active:scale-90 border-2 shrink-0",

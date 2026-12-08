@@ -3,7 +3,9 @@
   import NoteCard from "#lib/components/NoteCard.svelte";
   import DatePicker from "#lib/components/DatePicker.svelte";
   import JotPagePicker, { JOT_PAGE_PICKER } from "#lib/components/JotPagePicker.svelte";
-  import { pinnedStore, problemsStore, recentStore } from "#lib/state/fsStore.svelte.ts";
+  import { loadNotebooks, pinnedStore, problemsStore, recentStore } from "#lib/state/fsStore.svelte.ts";
+  import { commands } from "#lib/platform/index.ts";
+  import type { NotebooksLocation } from "#lib/tauri/bindings.ts";
   import { jotStore } from "#lib/state/jotStore.svelte.ts";
   import { clearRecent, openNotebook, removeRecent } from "#lib/library/actions.svelte.ts";
   import { openJotRef } from "#lib/util/notes.svelte.ts";
@@ -27,10 +29,32 @@
     IconX,
   } from "@tabler/icons-svelte";
   import { updater } from "#lib/library/updater.svelte.ts";
+  import { popupManager } from "#lib/state/popupManager.svelte.ts";
   import { settingsStore, updateSettings } from "#lib/state/settingsStore.svelte.ts";
 
   const recentNotes = $derived(recentStore.store);
   const pinnedNotes = $derived(pinnedStore.store);
+  let folderLocation = $state<NotebooksLocation | null>(null);
+  let reconnecting = $state(false);
+
+  $effect(() => {
+    void commands.getNotebooksLocation().then((loc) => {
+      folderLocation = loc;
+    });
+  });
+
+  async function reconnectFolder() {
+    reconnecting = true;
+    try {
+      const next = await commands.grantNotebooksAccess();
+      if (!next) return;
+      folderLocation = next;
+      await loadNotebooks();
+      popupManager.add({ type: "success", message: `Connected to ${next.label}.` });
+    } finally {
+      reconnecting = false;
+    }
+  }
   const grid = "grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-3";
   let jotNoteInputs = $state<HTMLInputElement[]>([]);
   let editingDateId = $state<string | null>(null);
@@ -65,6 +89,25 @@
 </script>
 
 <div class="container mx-auto flex flex-col gap-4 h-full">
+  {#if folderLocation?.needs_permission}
+    <div class="flex flex-row flex-wrap gap-3 items-center p-3 rounded-xl border-2 border-primary/50 bg-primary/10">
+      <IconFolder class="text-primary shrink-0" />
+      <span class="flex-1 min-w-60">
+        <span class="font-semibold">Reconnect notebooks folder “{folderLocation.label}”?</span>
+        <span class="text-content-2">
+          Your browser needs permission again after reloading to read and save notes there.
+        </span>
+      </span>
+      <button
+        type="button"
+        disabled={reconnecting}
+        class="h-10 px-4 rounded-xl bg-primary text-base-1 font-semibold active:scale-95 transition-all disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+        onclick={reconnectFolder}
+      >
+        Grant access
+      </button>
+    </div>
+  {/if}
   {#if updater.supported && settingsStore.store.update_checks === null}
     <!-- Asked once; the answer can be changed in Settings > About. -->
     <div class="flex flex-row flex-wrap gap-3 items-center p-3 rounded-xl border-2 border-primary/50 bg-primary/10">

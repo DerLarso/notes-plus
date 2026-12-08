@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import { IconCheck } from "@tabler/icons-svelte";
+  import { IconCheck, IconCopy, IconShare } from "@tabler/icons-svelte";
   import {
     libraryDialog,
     moveNotebooks,
@@ -9,7 +9,11 @@
     saveToLibrary,
     setNotebookTags,
     shareNotebook,
+    shareNotebookViaTicket,
   } from "#lib/library/actions.svelte.ts";
+  import { qrCodeSvg } from "#lib/collab/qr.ts";
+  import { capabilities, commands } from "#lib/platform/index.ts";
+  import { popupManager } from "#lib/state/popupManager.svelte.ts";
   import { formatPageRanges, parsePageRanges } from "#lib/editor/import/pageRanges.ts";
   import { sessionAssets } from "#lib/editor/assets.ts";
   import PagePickerGrid from "./PagePickerGrid.svelte";
@@ -31,12 +35,17 @@
   let tags = $state<string[]>([]);
   let input = $state<HTMLInputElement>();
   let busy = $state(false);
+  /* The P2P ticket has its own flag, or its label would show the file share's progress. */
+  let busyTicket = $state(false);
 
   // Share: what the copy leaves out, and which pages it has.
   let strip = $state({ folder: true, tags: true, timestamps: false, bookmarks: false, regions: false });
   let allPages = $state(true);
   let pickedIds = $state<string[]>([]);
   let rangeDraft = $state<string>();
+  let p2pTicket = $state<string | null>(null);
+  let p2pCopied = $state(false);
+  const p2pQr = $derived(p2pTicket ? qrCodeSvg(p2pTicket) : null);
   const sharePages = $derived(d?.kind === "share" ? d.tab.note.content.pages : []);
   const shareAssets = $derived(d?.kind === "share" ? sessionAssets(d.tab.assets) : undefined);
   const pageCount = $derived(sharePages.length);
@@ -72,12 +81,36 @@
     } else if (d.kind === "share") {
       allPages = true;
       rangeDraft = undefined;
+      p2pTicket = null;
+      p2pCopied = false;
       pickedIds = d.tab.note.content.pages.map((p) => p.id);
     } else folder = d.files[0]?.folder ?? null;
     tick().then(() => input?.select());
   });
 
   const close = () => (libraryDialog.current = undefined);
+
+  async function sendViaTicket() {
+    if (!d || d.kind !== "share" || busyTicket) return;
+    busyTicket = true;
+    try {
+      const ids = allPages ? undefined : pickedIds;
+      p2pTicket = await shareNotebookViaTicket(d.tab, { ...strip, pages: ids });
+    } finally {
+      busyTicket = false;
+    }
+  }
+
+  async function copyP2pTicket() {
+    if (!p2pTicket) return;
+    const res = await commands.copyText(p2pTicket);
+    if (res.status === "ok") {
+      p2pCopied = true;
+      setTimeout(() => (p2pCopied = false), 1500);
+    } else {
+      popupManager.add({ type: "destructive", message: `Could not copy ticket: ${res.error}` });
+    }
+  }
 
   async function confirm() {
     if (!d || busy) return;
@@ -230,6 +263,33 @@
               </div>
             </div>
           {/if}
+          {#if p2pTicket}
+            <div class="flex flex-col gap-3 p-3 rounded-xl bg-base-2 border border-content-1/10">
+              <span class="text-sm font-semibold">Peer-to-peer share ticket</span>
+              {#if p2pQr}
+                <div class="mx-auto w-44 h-44 rounded-xl overflow-hidden bg-white p-2">
+                  <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+                  {@html p2pQr}
+                </div>
+              {/if}
+              <div class="flex flex-row gap-2 items-center">
+                <input
+                  type="text"
+                  readonly
+                  value={p2pTicket}
+                  aria-label="Peer-to-peer share ticket"
+                  class="flex-1 min-w-0 h-10 px-3 rounded-xl bg-base-1 text-xs font-mono text-content-2 border border-content-1/10"
+                />
+                <button
+                  type="button"
+                  class="h-10 px-3 flex flex-row items-center gap-1.5 rounded-xl bg-primary text-base-1 text-sm font-semibold active:scale-95 transition-all"
+                  onclick={copyP2pTicket}
+                >
+                  {#if p2pCopied}<IconCheck size={16} /> Copied{:else}<IconCopy size={16} /> Copy{/if}
+                </button>
+              </div>
+            </div>
+          {/if}
         </div>
       {:else if d.kind === "move"}
         <p class="text-content-2">
@@ -266,7 +326,7 @@
           autocomplete="off"
         />
       {/if}
-      <div class="flex flex-row justify-end gap-2">
+      <div class="flex flex-row justify-end gap-2 flex-wrap">
         <button
           type="button"
           class="h-11 px-4 rounded-xl text-content-2 hover:bg-overlay/30 active:scale-95 transition-all"
@@ -274,6 +334,17 @@
         >
           Cancel
         </button>
+        {#if d.kind === "share" && capabilities.collab}
+          <button
+            type="button"
+            disabled={busyTicket || !canConfirm}
+            class="h-11 px-4 flex flex-row gap-2 items-center rounded-xl border-2 border-primary text-primary hover:bg-primary hover:text-base-1 font-semibold active:scale-95 transition-all disabled:opacity-40 disabled:pointer-events-none"
+            onclick={sendViaTicket}
+          >
+            <IconShare size={18} />
+            {busyTicket ? "Preparing…" : "Send via P2P ticket"}
+          </button>
+        {/if}
         <button
           type="submit"
           disabled={busy || !canConfirm}

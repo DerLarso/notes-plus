@@ -1,12 +1,11 @@
-import { check, type Update } from "@tauri-apps/plugin-updater";
-import { relaunch } from "@tauri-apps/plugin-process";
+import { commands, updater as platformUpdater, type PlatformUpdate } from "#lib/platform/index.ts";
 import { saveTab } from "#lib/editor/handleSave.svelte.ts";
 import { textEditor } from "#lib/editor/state/textEditor.svelte.ts";
 import { jotStore } from "#lib/state/jotStore.svelte.ts";
 import { popupManager } from "#lib/state/popupManager.svelte.ts";
 import { settingsStore } from "#lib/state/settingsStore.svelte.ts";
 import { tabManager } from "#lib/state/tabManager.svelte.ts";
-import { commands, type UpdateSupport } from "#lib/tauri/bindings.ts";
+import type { UpdateSupport } from "#lib/tauri/bindings.ts";
 
 export type UpdateStatus =
   | "idle"
@@ -31,7 +30,7 @@ class Updater {
   support = $state<UpdateSupport>();
   status = $state<UpdateStatus>("idle");
   /** The update found by the last check, if any. */
-  update = $state.raw<Update>();
+  update = $state.raw<PlatformUpdate>();
   /** Download progress, 0 to 1, or undefined when the size is unknown. */
   progress = $state<number>();
   error = $state<string>();
@@ -55,7 +54,7 @@ class Updater {
     this.status = "checking";
     this.error = undefined;
     try {
-      const update = await check();
+      const update = await platformUpdater.check();
       this.update = update ?? undefined;
       this.status = update ? "available" : "up-to-date";
       if (update && !manual)
@@ -100,7 +99,7 @@ class Updater {
       this.status = "installing";
       // On Windows the installer takes over here and restarts the app.
       await update.install();
-      await relaunch();
+      await platformUpdater.relaunch();
     } catch (e) {
       this.status = "error";
       this.error = String(e);

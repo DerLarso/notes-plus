@@ -1,11 +1,12 @@
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { capabilities, commands, shell } from "#lib/platform/index.ts";
+import { collabManager } from "#lib/collab/collabManager.svelte.ts";
 import { SvelteSet } from "svelte/reactivity";
 import { LINKED_NEW_NOTE, saveTab } from "#lib/editor/handleSave.svelte.ts";
 import { folderOrdersStore, fsStore, loadLibraryLists, loadNotebooks, pinnedStore } from "#lib/state/fsStore.svelte.ts";
 import { popupManager } from "#lib/state/popupManager.svelte.ts";
 import type { Tab } from "#lib/state/tab.svelte.ts";
 import { tabManager } from "#lib/state/tabManager.svelte.ts";
-import { commands, type File, type NoteData } from "#lib/tauri/bindings.ts";
+import type { File, NoteData } from "#lib/tauri/bindings.ts";
 import { notePreview } from "#lib/editor/render/page.ts";
 import { sessionAssets } from "#lib/editor/assets.ts";
 import { rebaseFolder } from "#lib/util/fileSystem.svelte.ts";
@@ -215,23 +216,39 @@ export async function shareNotebook(tab: Tab, o: ShareOptions) {
     popupManager.add({
       type: "success",
       message: `Shared copy saved to ${path}`,
-      action: {
-        label: "Reveal in folder",
-        onClick: async () => {
-          try {
-            await revealItemInDir(path);
-          } catch (e) {
-            popupManager.add({ type: "destructive", message: `Could not show the file: ${e}` });
+      action: capabilities.revealInFolder
+        ? {
+            label: "Reveal in folder",
+            onClick: async () => {
+              try {
+                await shell.revealItemInDir(path);
+              } catch (e) {
+                popupManager.add({ type: "destructive", message: `Could not show the file: ${e}` });
+              }
+            },
           }
-        },
-      },
+        : undefined,
     });
   return !!path;
 }
 
+/** "Share .rnpf…" via P2P ticket: prepares the same stripped/filtered copy and publishes it over iroh-blobs. */
+export async function shareNotebookViaTicket(tab: Tab, o: ShareOptions): Promise<string | null> {
+  const note = $state.snapshot(tab.note) as NoteData;
+  const fresh = (await commands.newNote()).state;
+  const now = String(Math.floor(Date.now() / 1000));
+  const copy = shareCopy(note, o, fresh, now);
+  if (copy.content.pages.length === 0) {
+    popupManager.add({ type: "warning", message: "Pick at least one page to share." });
+    return null;
+  }
+  const name = `${copy.meta.title.replace(/[\\/:*?"<>|]+/g, "-").trim() || "Notebook"}.rnpf`;
+  return collabManager.sharePreparedNotebook(tab, copy, name);
+}
+
 export async function revealNotebook(file: File) {
   try {
-    await revealItemInDir(file.path);
+    await shell.revealItemInDir(file.path);
   } catch (e) {
     popupManager.add({ type: "destructive", message: `Could not show the file: ${e}` });
   }

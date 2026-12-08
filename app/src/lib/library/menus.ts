@@ -13,6 +13,7 @@ import {
   IconTag,
   IconTrash,
 } from "@tabler/icons-svelte";
+import { capabilities } from "#lib/platform/index.ts";
 import type { MenuItem } from "#lib/state/contextMenu.svelte.ts";
 import type { File } from "#lib/tauri/bindings.ts";
 import {
@@ -46,7 +47,9 @@ export function notebookMenu(file: File, { external = false, recent = false } = 
     },
   ];
   const tail: MenuItem[] = [
-    { label: "Version history…", icon: IconHistory, onSelect: () => showVersionHistory(file.path, file.title) },
+    ...(capabilities.versionHistory
+      ? [{ label: "Version history…", icon: IconHistory, onSelect: () => showVersionHistory(file.path, file.title) }]
+      : []),
     { label: "Share .rnpf…", icon: IconShare, onSelect: () => openForDialog(file, "share") },
     ...(recent
       ? [{ label: "Remove from recent", icon: IconClockX, onSelect: () => removeRecent(file.path) }]
@@ -57,7 +60,9 @@ export function notebookMenu(file: File, { external = false, recent = false } = 
       ...common,
       { label: "Save to library…", icon: IconBooks, onSelect: () => openForDialog(file, "saveToLibrary") },
       ...tail,
-      { label: "Show in file manager", icon: IconFolderOpen, onSelect: () => revealNotebook(file), separator: true },
+      ...(capabilities.revealInFolder
+        ? [{ label: "Show in file manager", icon: IconFolderOpen, onSelect: () => revealNotebook(file), separator: true }]
+        : []),
     ];
     return { title: file.title, items };
   }
@@ -86,12 +91,16 @@ export function notebookMenu(file: File, { external = false, recent = false } = 
     },
     { label: "Duplicate", icon: IconCopy, onSelect: () => duplicateNotebook(file) },
     ...tail,
-    {
-      label: "Show in file manager",
-      icon: IconFolderOpen,
-      onSelect: () => revealNotebook(file),
-      separator: true,
-    },
+    ...(capabilities.revealInFolder
+      ? [
+          {
+            label: "Show in file manager",
+            icon: IconFolderOpen,
+            onSelect: () => revealNotebook(file),
+            separator: true,
+          },
+        ]
+      : []),
     {
       label: "Move to trash",
       icon: IconTrash,

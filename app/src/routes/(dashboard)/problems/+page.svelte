@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { revealItemInDir } from "@tauri-apps/plugin-opener";
+  import { capabilities, commands, shell } from "#lib/platform/index.ts";
   import {
     IconAlertTriangle,
     IconCircleCheck,
@@ -14,7 +14,7 @@
   } from "@tabler/icons-svelte";
   import { loadNotebooks, problemsStore } from "#lib/state/fsStore.svelte.ts";
   import { popupManager } from "#lib/state/popupManager.svelte.ts";
-  import { commands, type FileProblem, type ProblemKind } from "#lib/tauri/bindings.ts";
+  import type { FileProblem, ProblemKind } from "#lib/tauri/bindings.ts";
 
   /*
    * Note files in the notebooks folder that could not be opened, each with a
@@ -75,7 +75,7 @@
 
   async function reveal(p: FileProblem) {
     try {
-      await revealItemInDir(p.path);
+      await shell.revealItemInDir(p.path);
     } catch (e) {
       popupManager.add({ type: "destructive", message: `Could not show the file: ${e}` });
     }
@@ -91,7 +91,12 @@
     }
     confirming = undefined;
     if (await commands.trashNoteFile(p.path)) {
-      popupManager.add({ type: "success", message: `Moved "${p.name}" to the trash.` });
+      popupManager.add({
+        type: "success",
+        message: capabilities.systemTrash
+          ? `Moved "${p.name}" to the trash.`
+          : `Deleted "${p.name}".`,
+      });
       await refresh();
     }
   }
@@ -105,8 +110,12 @@
       </h1>
       <p class="text-content-2">
         These files in your notebooks folder couldn't be opened. Nothing is
-        changed until you choose an action. Moved files go to the system trash,
-        where you can restore them.
+        changed until you choose an action.
+        {#if capabilities.systemTrash}
+          Moved files go to the system trash, where you can restore them.
+        {:else}
+          Deleted files cannot be restored.
+        {/if}
       </p>
     </div>
     <button
@@ -144,12 +153,14 @@
       </details>
 
       <div class="flex flex-row flex-wrap gap-2">
-        <button
-          class="h-11 px-4 flex flex-row gap-2 items-center rounded-xl border-2 border-content-1/15 text-content-1 hover:bg-overlay/30 active:scale-95 transition-all"
-          onclick={() => reveal(p)}
-        >
-          <IconFolderOpen size={20} /> Show in folder
-        </button>
+        {#if capabilities.revealInFolder}
+          <button
+            class="h-11 px-4 flex flex-row gap-2 items-center rounded-xl border-2 border-content-1/15 text-content-1 hover:bg-overlay/30 active:scale-95 transition-all"
+            onclick={() => reveal(p)}
+          >
+            <IconFolderOpen size={20} /> Show in folder
+          </button>
+        {/if}
         <button
           class={[
             "h-11 px-4 flex flex-row gap-2 items-center rounded-xl border-2 active:scale-95 transition-all",
@@ -161,7 +172,11 @@
           title={kind.keep ? "This note is probably fine; updating the app is the better fix" : undefined}
         >
           <IconTrash size={20} />
-          {confirming === p.path ? "Tap again to move to trash" : "Move to trash"}
+          {#if capabilities.systemTrash}
+            {confirming === p.path ? "Tap again to move to trash" : "Move to trash"}
+          {:else}
+            {confirming === p.path ? "Tap again to delete" : "Delete file"}
+          {/if}
         </button>
       </div>
     </article>

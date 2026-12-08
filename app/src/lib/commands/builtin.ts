@@ -35,7 +35,10 @@ import { lassoManager } from "#lib/editor/state/lassoManager.svelte.ts";
 import { rulerManager } from "#lib/editor/state/rulerManager.svelte.ts";
 import { zoomBoxManager } from "#lib/editor/state/zoomBoxManager.svelte.ts";
 import type { Tool } from "#lib/editor/tools/registry.ts";
-import { SETTINGS_CATEGORIES, SETTINGS_JUMP_EVENT } from "#lib/library/settingsCategories.ts";
+import {
+  SETTINGS_JUMP_EVENT,
+  VISIBLE_SETTINGS_CATEGORIES,
+} from "#lib/library/settingsCategories.ts";
 import { palette } from "#lib/palette/palette.svelte.ts";
 import { presenter } from "#lib/present/presenter.svelte.ts";
 import { blockClipboard } from "#lib/state/blockClipboard.svelte.ts";
@@ -44,7 +47,8 @@ import { overlayManager } from "#lib/state/overlayManager.svelte.ts";
 import { popupManager } from "#lib/state/popupManager.svelte.ts";
 import { settingsStore, updateSettings } from "#lib/state/settingsStore.svelte.ts";
 import { tabManager } from "#lib/state/tabManager.svelte.ts";
-import { commands as backend } from "#lib/tauri/bindings.ts";
+import { capabilities, commands as backend } from "#lib/platform/index.ts";
+import { collabManager } from "#lib/collab/collabManager.svelte.ts";
 import { cycleTab, newNote, openNotes, reopenClosedTab, switchTab } from "#lib/util/notes.svelte.ts";
 import { commandRegistry, type CommandDef } from "./registry.svelte.ts";
 
@@ -56,6 +60,9 @@ const TOOL_KEYS: [string, Tool][] = [
   ["t", "text"],
   ["g", "shape"],
 ];
+
+/** Off for a view-only guest of a live session: these commands change the notebook. */
+const editable = () => !collabManager.isViewOnlyTab(tabManager.tab);
 
 /**
  * Registers every built-in global and editor command in the shared
@@ -69,6 +76,7 @@ export function registerBuiltinCommands(opts: { quit: () => Promise<void> }): ()
       label: "New page",
       icon: IconFilePlus,
       when: "editor",
+      enabled: editable,
       run: () => contentManager.addPage(),
     },
     {
@@ -89,6 +97,7 @@ export function registerBuiltinCommands(opts: { quit: () => Promise<void> }): ()
       label: "Page setup",
       icon: IconSettings,
       when: "editor",
+      enabled: editable,
       run: () => overlayManager.setOpen(`pagesettings-${contentManager.currentPage}`),
     },
     {
@@ -96,6 +105,7 @@ export function registerBuiltinCommands(opts: { quit: () => Promise<void> }): ()
       label: () => (contentManager.page.bookmarked ? "Remove bookmark" : "Bookmark this page"),
       icon: IconStar,
       when: "editor",
+      enabled: editable,
       run: () => contentManager.toggleBookmark(contentManager.currentPage),
     },
     {
@@ -120,6 +130,7 @@ export function registerBuiltinCommands(opts: { quit: () => Promise<void> }): ()
       label: () => (zoomBoxManager.open ? "Hide zoom writing box" : "Zoom writing box"),
       icon: IconZoomInArea,
       when: "editor",
+      enabled: editable,
       run: () => zoomBoxManager.toggle(),
     },
     {
@@ -142,6 +153,7 @@ export function registerBuiltinCommands(opts: { quit: () => Promise<void> }): ()
       label: "Import PDF…",
       icon: IconFileTypePdf,
       when: "editor",
+      enabled: editable,
       run: async () => {
         const [file] = await pickFiles("application/pdf,.pdf");
         if (file) await pdfImport.start(file);
@@ -163,16 +175,20 @@ export function registerBuiltinCommands(opts: { quit: () => Promise<void> }): ()
       when: "editor",
       run: () => goto(resolve("/export/[id]", { id: contentManager.id })),
     },
-    {
-      id: "editor.present",
-      label: () => (presenter.active ? "Stop presenting" : "Present"),
-      icon: IconPresentation,
-      shortcut: "F5",
-      when: "editor",
-      // Also over overlays: unhandled, F5 reloads the webview.
-      allowInModal: true,
-      run: () => presenter.toggle(),
-    },
+    ...(capabilities.presenter
+      ? [
+          {
+            id: "editor.present",
+            label: () => (presenter.active ? "Stop presenting" : "Present"),
+            icon: IconPresentation,
+            shortcut: "F5",
+            when: "editor" as const,
+            // Also over overlays: unhandled, F5 reloads the webview.
+            allowInModal: true,
+            run: () => presenter.toggle(),
+          },
+        ]
+      : []),
     {
       id: "editor.save",
       label: "Save",
@@ -210,7 +226,7 @@ export function registerBuiltinCommands(opts: { quit: () => Promise<void> }): ()
       id: "editor.cut",
       shortcut: "Ctrl+X",
       when: "editor",
-      enabled: () => !!lassoManager.selection,
+      enabled: () => editable() && !!lassoManager.selection,
       run: () => blockClipboard.cut(),
     },
     {
@@ -250,7 +266,7 @@ export function registerBuiltinCommands(opts: { quit: () => Promise<void> }): ()
       id: "editor.delete-selection",
       shortcut: ["Delete", "Backspace"],
       when: "editor",
-      enabled: () => !!lassoManager.selection,
+      enabled: () => editable() && !!lassoManager.selection,
       run: () => lassoManager.deleteSelection(),
     },
     ...TOOL_KEYS.map(
@@ -295,15 +311,19 @@ export function registerBuiltinCommands(opts: { quit: () => Promise<void> }): ()
       allowInModal: true,
       run: () => newNote(),
     },
-    {
-      id: "app.new-window",
-      label: "New window",
-      icon: IconAppWindow,
-      shortcut: "Ctrl+Shift+N",
-      allowInInput: true,
-      allowInModal: true,
-      run: () => backend.openInNewWindow(null),
-    },
+    ...(capabilities.multiWindow
+      ? [
+          {
+            id: "app.new-window",
+            label: "New window",
+            icon: IconAppWindow,
+            shortcut: "Ctrl+Shift+N",
+            allowInInput: true,
+            allowInModal: true,
+            run: () => backend.openInNewWindow(null),
+          },
+        ]
+      : []),
     {
       id: "app.open-files",
       label: "Open files…",
@@ -346,7 +366,7 @@ export function registerBuiltinCommands(opts: { quit: () => Promise<void> }): ()
       allowInModal: true,
       run: () => goto(resolve("/(dashboard)/settings")),
     },
-    ...SETTINGS_CATEGORIES.map(
+    ...VISIBLE_SETTINGS_CATEGORIES.map(
       (s): CommandDef => ({
         id: `app.settings.${s.id}`,
         label: `Settings: ${s.label}`,
@@ -360,13 +380,17 @@ export function registerBuiltinCommands(opts: { quit: () => Promise<void> }): ()
         },
       }),
     ),
-    {
-      id: "app.quit",
-      shortcut: "Ctrl+Q",
-      allowInInput: true,
-      allowInModal: true,
-      run: () => opts.quit(),
-    },
+    ...(capabilities.multiWindow
+      ? [
+          {
+            id: "app.quit",
+            shortcut: "Ctrl+Q",
+            allowInInput: true,
+            allowInModal: true,
+            run: () => opts.quit(),
+          },
+        ]
+      : []),
     {
       id: "tabs.next",
       shortcut: "Ctrl+Tab",

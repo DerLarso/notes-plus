@@ -1,6 +1,6 @@
 <script lang="ts">
   import { popupManager, type Popup, type PopupType } from "#lib/state/popupManager.svelte.ts";
-  import { commands } from "#lib/tauri/bindings.ts";
+  import { commands } from "#lib/platform/index.ts";
   import {
     IconAlertCircle,
     IconAlertTriangle,
