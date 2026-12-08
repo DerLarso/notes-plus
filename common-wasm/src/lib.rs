@@ -1,0 +1,556 @@
+use std::{collections::BTreeMap, io::Cursor};
+
+use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
+use common::{
+    io::{
+        archive::{AssetBytes, Rnpf, RnpfError, is_valid_asset_id},
+        index::{File, FileProblem, IndexError, normalize_folder as common_normalize_folder},
+        legacy,
+        organize_index::EntryType,
+        search::{NoteText, SearchHit, Searchable, search as common_search},
+    },
+    structs::{
+        data::{Meta, NoteData, normalize_tags as common_normalize_tags},
+        defaults::Defaults,
+    },
+};
+use serde::{Deserialize, Serialize};
+use wasm_bindgen::prelude::*;
+
+#[derive(Serialize)]
+struct ParsedNote {
+    data: NoteData,
+    preview: Option<String>,
+    assets: BTreeMap<String, String>,
+}
+
+#[derive(Serialize)]
+struct InspectedNote {
+    meta: Meta,
+    preview: Option<String>,
+    text: NoteText,
+}
+
+#[derive(Deserialize)]
+struct AssetInput {
+    mime: String,
+    base64: String,
+}
+
+#[derive(Deserialize)]
+struct MetaPatch {
+    title: Option<String>,
+    /// Omitted = leave unchanged; `null` = clear folder; `"a/b"` = set folder.
+    #[serde(default, deserialize_with = "deserialize_present_option")]
+    folder: Option<Option<String>>,
+    tags: Option<Vec<String>>,
+}
+
+fn deserialize_present_option<'de, T, D>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    T: Deserialize<'de>,
+    D: serde::Deserializer<'de>,
+{
+    Deserialize::deserialize(deserializer).map(Some)
+}
+
+#[derive(Deserialize)]
+struct SearchEntry {
+    path: String,
+    meta: Meta,
+    text: NoteText,
+}
+
+fn to_js_err(err: impl std::fmt::Display) -> JsValue {
+    JsValue::from_str(&err.to_string())
+}
+
+fn parse_rnpf_inner(bytes: &[u8]) -> Result<ParsedNote, RnpfError> {
+    match Rnpf::from_reader(Cursor::new(bytes)) {
+        Ok(archive) => Ok(ParsedNote {
+            data: archive.build_data()?,
+            preview: archive.get_preview(),
+            assets: archive.asset_index()?,
+        }),
+        Err(err) => {
+            if let Some(data) = legacy::read_from_reader(Cursor::new(bytes), None)? {
+                Ok(ParsedNote {
+                    data,
+                    preview: None,
+                    assets: BTreeMap::new(),
+                })
+            } else {
+                Err(err)
+            }
+        }
+    }
+}
+
+fn inspect_rnpf_inner(bytes: &[u8]) -> Result<InspectedNote, RnpfError> {
+    match Rnpf::from_reader(Cursor::new(bytes)) {
+        Ok(archive) => Ok(InspectedNote {
+            meta: archive.get_meta()?,
+            preview: archive.get_preview(),
+            text: archive.get_text()?,
+        }),
+        Err(err) => {
+            if let Some(data) = legacy::read_from_reader(Cursor::new(bytes), None)? {
+                let text = NoteText::from_content(&data.content);
+                Ok(InspectedNote {
+                    meta: data.meta,
+                    preview: None,
+                    text,
+                })
+            } else {
+                Err(err)
+            }
+        }
+    }
+}
+
+fn write_rnpf_inner(
+    note_json: &str,
+    preview: Option<&str>,
+    assets_json: &str,
+    source_bytes: Option<&[u8]>,
+) -> Result<Vec<u8>, RnpfError> {
+    let note: NoteData = serde_json::from_str(note_json)?;
+    let raw_assets: BTreeMap<String, AssetInput> = serde_json::from_str(assets_json)?;
+    let mut assets = BTreeMap::new();
+    for (id, input) in raw_assets {
+        let bytes = BASE64
+            .decode(&input.base64)
+            .map_err(|_| RnpfError::InvalidAsset)?;
+        assets.insert(
+            id,
+            AssetBytes {
+                mime: input.mime,
+                bytes,
+            },
+        );
+    }
+
+    let cursor = match source_bytes {
+        Some(src) => match Rnpf::from_reader(Cursor::new(src)) {
+            Ok(source) => Rnpf::write_to_writer_with_source(
+                Cursor::new(Vec::new()),
+                &note,
+                preview,
+                &assets,
+                &source,
+            )?,
+            Err(err) => {
+                // Legacy alpha.3 notes have no attachments; rewrite as current format.
+                if legacy::has_legacy_header(Cursor::new(src)) {
+                    Rnpf::write_to_writer(Cursor::new(Vec::new()), &note, preview, &assets)?
+                } else {
+                    return Err(err);
+                }
+            }
+        },
+        None => Rnpf::write_to_writer(Cursor::new(Vec::new()), &note, preview, &assets)?,
+    };
+    Ok(cursor.into_inner())
+}
+
+fn update_rnpf_meta_inner(bytes: &[u8], patch_json: &str) -> Result<Vec<u8>, RnpfError> {
+    let patch: MetaPatch = serde_json::from_str(patch_json)?;
+    let (mut data, preview, source) = match Rnpf::from_reader(Cursor::new(bytes)) {
+        Ok(src) => {
+            let d = src.build_data()?;
+            let p = src.get_preview();
+            (d, p, Some(src))
+        }
+        Err(err) => {
+            if let Some(d) = legacy::read_from_reader(Cursor::new(bytes), None)? {
+                (d, None, None)
+            } else {
+                return Err(err);
+            }
+        }
+    };
+
+    if let Some(title) = patch.title {
+        data.meta.title = title;
+    }
+    if let Some(folder) = patch.folder {
+        data.meta.folder = folder;
+        data.meta.normalize_folder();
+    }
+    if let Some(tags) = patch.tags {
+        data.meta.tags = common_normalize_tags(tags);
+    }
+
+    let cursor = match source.as_ref() {
+        Some(src) => Rnpf::write_to_writer_with_source(
+            Cursor::new(Vec::new()),
+            &data,
+            preview.as_deref(),
+            &BTreeMap::new(),
+            src,
+        )?,
+        None => Rnpf::write_to_writer(
+            Cursor::new(Vec::new()),
+            &data,
+            preview.as_deref(),
+            &BTreeMap::new(),
+        )?,
+    };
+    Ok(cursor.into_inner())
+}
+
+#[derive(Serialize)]
+struct AssetOutput {
+    mime: String,
+    base64: String,
+}
+
+/// Raw attachment bytes `read_rnpf_all_assets` returns in one call. They go
+/// out as base64 inside JSON, in 32-bit WASM memory, which grows them again.
+const MAX_ALL_ASSETS_BYTES: u64 = 256 * 1024 * 1024;
+
+fn read_rnpf_all_assets_inner(bytes: &[u8]) -> Result<BTreeMap<String, AssetOutput>, RnpfError> {
+    let archive = match Rnpf::from_reader(Cursor::new(bytes)) {
+        Ok(a) => a,
+        Err(err) => {
+            if legacy::has_legacy_header(Cursor::new(bytes)) {
+                return Ok(BTreeMap::new());
+            }
+            return Err(err);
+        }
+    };
+    read_assets_capped(&archive, MAX_ALL_ASSETS_BYTES)
+}
+
+/// Every attachment of `archive`, failing once their raw bytes pass `max_bytes`.
+fn read_assets_capped<R: std::io::Read + std::io::Seek>(
+    archive: &Rnpf<R>,
+    max_bytes: u64,
+) -> Result<BTreeMap<String, AssetOutput>, RnpfError> {
+    let index = archive.asset_index()?;
+    let mut out = BTreeMap::new();
+    let mut total = 0u64;
+    for (id, mime) in index {
+        if let Some(raw) = archive.asset(&id)? {
+            // Checked per asset, so the bytes held stay near the cap.
+            total += raw.len() as u64;
+            if total > max_bytes {
+                return Err(RnpfError::AssetsTooLarge);
+            }
+            out.insert(
+                id,
+                AssetOutput {
+                    mime,
+                    base64: BASE64.encode(raw),
+                },
+            );
+        }
+    }
+    Ok(out)
+}
+
+fn read_rnpf_asset_inner(bytes: &[u8], id: &str) -> Result<Option<Vec<u8>>, RnpfError> {
+    if !is_valid_asset_id(id) {
+        return Err(RnpfError::InvalidAsset);
+    }
+    match Rnpf::from_reader(Cursor::new(bytes)) {
+        Ok(archive) => archive.asset(id),
+        Err(err) => {
+            // Legacy alpha.3 notes have no attachments.
+            if legacy::has_legacy_header(Cursor::new(bytes)) {
+                Ok(None)
+            } else {
+                Err(err)
+            }
+        }
+    }
+}
+
+#[wasm_bindgen]
+pub fn new_note_json() -> Result<String, JsValue> {
+    serde_json::to_string(&NoteData::default()).map_err(to_js_err)
+}
+
+#[wasm_bindgen]
+pub fn defaults_json() -> Result<String, JsValue> {
+    serde_json::to_string(&Defaults::new()).map_err(to_js_err)
+}
+
+#[wasm_bindgen]
+pub fn parse_rnpf(bytes: &[u8]) -> Result<String, JsValue> {
+    let parsed = parse_rnpf_inner(bytes).map_err(to_js_err)?;
+    serde_json::to_string(&parsed).map_err(to_js_err)
+}
+
+#[wasm_bindgen]
+pub fn inspect_rnpf(bytes: &[u8]) -> Result<String, JsValue> {
+    let inspected = inspect_rnpf_inner(bytes).map_err(to_js_err)?;
+    serde_json::to_string(&inspected).map_err(to_js_err)
+}
+
+#[wasm_bindgen]
+pub fn classify_rnpf_error(path: &str, bytes: &[u8]) -> Result<Option<String>, JsValue> {
+    match inspect_rnpf_inner(bytes) {
+        Ok(_) => Ok(None),
+        Err(err) => {
+            let problem = FileProblem::new(path, &IndexError::ArchiveError(err));
+            serde_json::to_string(&problem).map(Some).map_err(to_js_err)
+        }
+    }
+}
+
+#[wasm_bindgen]
+pub fn read_rnpf_asset(bytes: &[u8], id: &str) -> Result<Option<Vec<u8>>, JsValue> {
+    read_rnpf_asset_inner(bytes, id).map_err(to_js_err)
+}
+
+#[wasm_bindgen]
+pub fn read_rnpf_all_assets(bytes: &[u8]) -> Result<String, JsValue> {
+    let map = read_rnpf_all_assets_inner(bytes).map_err(to_js_err)?;
+    serde_json::to_string(&map).map_err(to_js_err)
+}
+
+#[wasm_bindgen]
+pub fn write_rnpf(
+    note_json: &str,
+    preview: Option<String>,
+    assets_json: &str,
+    source_bytes: Option<Vec<u8>>,
+) -> Result<Vec<u8>, JsValue> {
+    write_rnpf_inner(
+        note_json,
+        preview.as_deref(),
+        assets_json,
+        source_bytes.as_deref(),
+    )
+    .map_err(to_js_err)
+}
+
+#[wasm_bindgen]
+pub fn update_rnpf_meta(bytes: &[u8], patch_json: &str) -> Result<Vec<u8>, JsValue> {
+    update_rnpf_meta_inner(bytes, patch_json).map_err(to_js_err)
+}
+
+#[wasm_bindgen]
+pub fn organize_index_json(files_json: &str) -> Result<String, JsValue> {
+    let files: Vec<File> = serde_json::from_str(files_json).map_err(to_js_err)?;
+    let root = EntryType::from_index(files);
+    serde_json::to_string(&root).map_err(to_js_err)
+}
+
+#[wasm_bindgen]
+pub fn search_notes_json(entries_json: &str, query: &str, limit: usize) -> Result<String, JsValue> {
+    let entries: Vec<SearchEntry> = serde_json::from_str(entries_json).map_err(to_js_err)?;
+    let searchable: Vec<Searchable<'_>> = entries
+        .iter()
+        .map(|e| Searchable {
+            path: &e.path,
+            meta: &e.meta,
+            text: &e.text,
+        })
+        .collect();
+    let hits: Vec<SearchHit> = common_search(&searchable, query, limit);
+    serde_json::to_string(&hits).map_err(to_js_err)
+}
+
+#[wasm_bindgen]
+pub fn normalize_folder(folder: &str) -> String {
+    common_normalize_folder(folder.to_string())
+}
+
+#[wasm_bindgen]
+pub fn normalize_tags_json(tags_json: &str) -> Result<String, JsValue> {
+    let tags: Vec<String> = serde_json::from_str(tags_json).map_err(to_js_err)?;
+    serde_json::to_string(&common_normalize_tags(tags)).map_err(to_js_err)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use common::structs::data::{Block, ImageBlock};
+
+    #[test]
+    fn round_trips_note_and_meta_updates() {
+        let mut note = NoteData::default();
+        note.meta.title = "Physics 101".into();
+        note.content.pages[0]
+            .layers
+            .last_mut()
+            .unwrap()
+            .blocks
+            .push(Block::Image(ImageBlock {
+                id: "img1".into(),
+                x: 0.0,
+                y: 0.0,
+                width: 10.0,
+                height: 10.0,
+                asset: "a1".into(),
+                crop: None,
+                rotation: None,
+                flip_x: None,
+                flip_y: None,
+            }));
+
+        let note_json = serde_json::to_string(&note).unwrap();
+        let assets_json = serde_json::json!({
+            "a1": { "mime": "image/png", "base64": BASE64.encode(b"png-bytes") }
+        })
+        .to_string();
+
+        let bytes = write_rnpf_inner(
+            &note_json,
+            Some("data:image/png;base64,aGk="),
+            &assets_json,
+            None,
+        )
+        .unwrap();
+
+        let parsed = parse_rnpf_inner(&bytes).unwrap();
+        assert_eq!(parsed.data.meta.title, "Physics 101");
+        assert_eq!(parsed.assets.get("a1").map(String::as_str), Some("image/png"));
+        assert_eq!(
+            parsed.preview.as_deref(),
+            Some("data:image/png;base64,aGk=")
+        );
+
+        let updated = update_rnpf_meta_inner(
+            &bytes,
+            r##"{"title":"Physics 102","folder":"/Uni//Physics/","tags":["#exam","Exam"]}"##,
+        )
+        .unwrap();
+        let inspected = inspect_rnpf_inner(&updated).unwrap();
+        assert_eq!(inspected.meta.title, "Physics 102");
+        assert_eq!(inspected.meta.folder.as_deref(), Some("Uni/Physics"));
+        assert_eq!(inspected.meta.tags, vec!["exam"]);
+        assert!(inspected.preview.is_some());
+
+        let archive = Rnpf::from_reader(Cursor::new(&updated)).unwrap();
+        assert_eq!(archive.asset("a1").unwrap().as_deref(), Some(&b"png-bytes"[..]));
+
+        // Explicit `null` clears folder; omitted `folder` leaves it unchanged.
+        let kept_folder = update_rnpf_meta_inner(&updated, r#"{"title":"Physics 103"}"#).unwrap();
+        assert_eq!(
+            inspect_rnpf_inner(&kept_folder).unwrap().meta.folder.as_deref(),
+            Some("Uni/Physics")
+        );
+        let cleared_folder = update_rnpf_meta_inner(&kept_folder, r#"{"folder":null}"#).unwrap();
+        assert_eq!(inspect_rnpf_inner(&cleared_folder).unwrap().meta.folder, None);
+    }
+
+    #[test]
+    fn rejects_invalid_base64_and_corrupt_archive() {
+        let note_json = serde_json::to_string(&NoteData::default()).unwrap();
+        let err = write_rnpf_inner(
+            &note_json,
+            None,
+            r#"{"a1":{"mime":"image/png","base64":"!!!not-base64!!!"}}"#,
+            None,
+        )
+        .unwrap_err();
+        assert!(matches!(err, RnpfError::InvalidAsset));
+
+        assert!(parse_rnpf_inner(b"corrupt").is_err());
+
+        // Single-pass asset extraction returns all stored assets.
+        let mut note = NoteData::default();
+        note.content.pages[0]
+            .layers
+            .last_mut()
+            .unwrap()
+            .blocks
+            .push(Block::Image(ImageBlock {
+                id: "img".into(),
+                x: 0.0,
+                y: 0.0,
+                width: 10.0,
+                height: 10.0,
+                asset: "x1".into(),
+                crop: None,
+                rotation: None,
+                flip_x: None,
+                flip_y: None,
+            }));
+        let err = write_rnpf_inner(&serde_json::to_string(&note).unwrap(), None, "{}", None)
+            .unwrap_err();
+        assert!(matches!(err, RnpfError::MissingAsset(id) if id == "x1"));
+
+        let saved = write_rnpf_inner(
+            &serde_json::to_string(&note).unwrap(),
+            None,
+            &serde_json::json!({ "x1": { "mime": "image/png", "base64": BASE64.encode(b"ok") } })
+                .to_string(),
+            None,
+        )
+        .unwrap();
+        let all = read_rnpf_all_assets_inner(&saved).unwrap();
+        assert_eq!(all.len(), 1);
+        assert_eq!(all["x1"].mime, "image/png");
+        assert_eq!(BASE64.decode(&all["x1"].base64).unwrap(), b"ok");
+    }
+
+    /// A note with an image block for each of `ids`, and the assets JSON that
+    /// stores `bytes` for each of them.
+    fn note_with_assets(ids: &[&str], bytes: &[u8]) -> Vec<u8> {
+        let mut note = NoteData::default();
+        for id in ids {
+            note.content.pages[0]
+                .layers
+                .last_mut()
+                .unwrap()
+                .blocks
+                .push(Block::Image(ImageBlock {
+                    id: format!("block-{id}"),
+                    x: 0.0,
+                    y: 0.0,
+                    width: 10.0,
+                    height: 10.0,
+                    asset: (*id).into(),
+                    crop: None,
+                    rotation: None,
+                    flip_x: None,
+                    flip_y: None,
+                }));
+        }
+        let assets: serde_json::Map<String, serde_json::Value> = ids
+            .iter()
+            .map(|id| {
+                let input =
+                    serde_json::json!({ "mime": "image/png", "base64": BASE64.encode(bytes) });
+                ((*id).to_string(), input)
+            })
+            .collect();
+        write_rnpf_inner(
+            &serde_json::to_string(&note).unwrap(),
+            None,
+            &serde_json::Value::Object(assets).to_string(),
+            None,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn caps_the_raw_bytes_of_all_assets_at_once() {
+        // Two assets of 8 bytes: 16 in all.
+        let bytes = note_with_assets(&["a1", "a2"], b"12345678");
+        let archive = Rnpf::from_reader(Cursor::new(&bytes)).unwrap();
+
+        assert!(matches!(
+            read_assets_capped(&archive, 15),
+            Err(RnpfError::AssetsTooLarge)
+        ));
+        assert_eq!(read_assets_capped(&archive, 16).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn reads_one_asset_by_a_valid_id_only() {
+        let bytes = note_with_assets(&["a1"], b"ok");
+
+        assert_eq!(read_rnpf_asset_inner(&bytes, "a1").unwrap(), Some(b"ok".to_vec()));
+        assert_eq!(read_rnpf_asset_inner(&bytes, "nope").unwrap(), None);
+        assert!(matches!(
+            read_rnpf_asset_inner(&bytes, "../a1"),
+            Err(RnpfError::InvalidAsset)
+        ));
+        assert!(read_rnpf_asset_inner(b"corrupt", "a1").is_err());
+    }
+}

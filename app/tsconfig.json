@@ -7,5 +7,12 @@
   "include": [
     "src",
     "vite.config.ts"
+  ],
+  "exclude": [
+    "node_modules/**",
+    "src/service-worker*",
+    "src/service-worker/**",
+    "src/lib/platform/wasm/**",
+    "src/lib/collab/wasm/**"
   ]
 }

@@ -3,6 +3,8 @@
 // See: https://svelte.dev/docs/kit/single-page-apps
 // See: https://v2.tauri.app/start/frontend/sveltekit/ for more info
 import { execSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import adapter from "@sveltejs/adapter-static";
 
 import { vitePreprocess } from "@sveltejs/vite-plugin-svelte";
@@ -22,18 +24,40 @@ function commit(): string {
   }
 }
 
+const pkg = JSON.parse(readFileSync(resolve(import.meta.dirname, "package.json"), "utf8")) as {
+  version: string;
+};
+
+// The web target swaps `platform/impl.ts` for `web.ts`. Import specifiers may
+// omit the extension, and absolute ids use the OS's separators, so match all forms.
+const webImpl = resolve(import.meta.dirname, "src/lib/platform/web.ts");
+const platformImpl = /^(#lib\/platform\/impl(\.ts)?|.*[\\/]src[\\/]lib[\\/]platform[\\/]impl(\.ts)?)$/;
+
 // https://vite.dev/config/
-export default defineConfig(async () => ({
+export default defineConfig(async ({ command }) => ({
   plugins: [
     sveltekit({
       preprocess: vitePreprocess(),
-      adapter: adapter({ fallback: "index.html" })
+      adapter: adapter({ fallback: "index.html" }),
+      // Only the web build of the app: in `vite dev` a worker would serve stale modules.
+      serviceWorker:
+        process.env.TARGET === "web" && command === "build"
+          ? { register: true }
+          : { register: false },
     }),
     tailwindcss()
   ],
 
   define: {
     __COMMIT__: JSON.stringify(commit()),
+    __APP_VERSION__: JSON.stringify(pkg.version),
+  },
+
+  resolve: {
+    alias:
+      process.env.TARGET === "web"
+        ? [{ find: platformImpl, replacement: webImpl }]
+        : undefined,
   },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
