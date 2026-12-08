@@ -1,4 +1,5 @@
 import { sessionAssets } from "#lib/editor/assets.ts";
+import { resolveActiveLayer, withActiveLayer } from "#lib/editor/activeLayer.ts";
 import { applyPagePdfCrop } from "#lib/editor/crop.ts";
 import {
   firstContentLayerIndex,
@@ -324,10 +325,7 @@ class ContentManager {
       next.splice(insertAt, 0, makeContentLayer("Attachments"));
       return { ...p, layers: next };
     });
-    if (active) {
-      const nextActive = this.layers.indexOf(active);
-      if (nextActive !== -1) this.#note.state.current_layer = nextActive;
-    }
+    if (active) this.#choose(active.id);
     return insertAt;
   }
 
@@ -351,8 +349,7 @@ class ContentManager {
       layers.splice(to, 0, l);
       return layers;
     });
-    const nextActive = active ? this.layers.indexOf(active) : -1;
-    if (nextActive !== -1) this.#note.state.current_layer = nextActive;
+    if (active) this.#choose(active.id);
   }
 
   /** Rename, hide or lock a layer. */
@@ -392,17 +389,33 @@ class ContentManager {
     this.#note.meta.id = newID;
   }
 
+  /**
+   * Index of the drawing layer the current page shows: the one chosen for this
+   * page, by id (`State.active_layers`), else its first drawing layer.
+   */
   get activeLayer() {
-    const i = Math.min(this.#note.state.current_layer, this.layers.length - 1);
-    if (i >= 0 && this.layers[i] && isContentLayer(this.layers[i])) return i;
-    const first = firstContentLayerIndex(this.layers);
-    return first === -1 ? 0 : first;
+    return resolveActiveLayer(this.layers, this.#note.state.active_layers?.[this.page.id]);
   }
 
   set activeLayer(i: number) {
-    if (i >= 0 && i < this.layers.length && isContentLayer(this.layers[i])) {
-      this.#note.state.current_layer = i;
-    }
+    const layer = this.layers[i];
+    if (layer && isContentLayer(layer)) this.#choose(layer.id);
+  }
+
+  /**
+   * Remembers `layerId` as the active layer of the current page, and points
+   * the legacy `current_layer` index at it. View state, like a folded section:
+   * not an undo step, and not an edit that marks the note as changed.
+   */
+  #choose(layerId: string) {
+    const state = this.#note.state;
+    state.active_layers = withActiveLayer(state.active_layers ?? {}, this.page.id, layerId, this.pages);
+    this.#syncLegacyIndex();
+  }
+
+  /** Points the legacy `current_layer` index (read by older versions) at the active layer. */
+  #syncLegacyIndex() {
+    this.#note.state.current_layer = this.activeLayer;
   }
 
   get currentPage() {
@@ -411,11 +424,9 @@ class ContentManager {
 
   set currentPage(page: number) {
     if (page >= 0 && page < this.pages.length) {
-      if (page !== this.#note.state.current_page) {
-        const first = firstContentLayerIndex(this.pages[page].layers);
-        this.#note.state.current_layer = first === -1 ? 0 : first;
-      }
+      // No layer to restore here: each page resolves its own (see `activeLayer`).
       this.#note.state.current_page = page;
+      this.#syncLegacyIndex();
     }
   }
 

@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-use crate::structs::data::{Content, Layer, Meta, Page, State};
+use crate::structs::data::{Content, Layer, LayerKind, Meta, Page, State};
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type, Default)]
 pub struct NoteData {
@@ -24,14 +24,6 @@ impl NoteData {
         if self.state.current_page as usize >= self.content.pages.len() {
             self.state.current_page = 0;
         }
-        if self.state.current_layer as usize
-            >= self.content.pages[self.state.current_page as usize]
-                .layers
-                .len()
-        {
-            self.state.current_layer = 0;
-        }
-
         if !self.state.pan_x.is_finite() {
             self.state.pan_x = 0.0;
         }
@@ -57,6 +49,31 @@ impl NoteData {
                 seen.insert(page.id.clone());
             }
         }
+
+        // The layer each page showed. Entries for pages or layers that are gone,
+        // or that are no longer drawing layers, are forgotten. A file from
+        // before the map has none, so the page it was saved on takes the layer
+        // its old index named. Then `current_layer` is set from the current
+        // page's entry, so older versions open on the same layer.
+        let pages = &self.content.pages;
+        self.state.active_layers.retain(|page_id, layer_id| {
+            pages.iter().any(|p| {
+                &p.id == page_id && p.layers.iter().any(|l| &l.id == layer_id && is_drawing(l))
+            })
+        });
+        let current = &pages[self.state.current_page as usize];
+        let legacy = current
+            .layers
+            .get(self.state.current_layer as usize)
+            .filter(|l| is_drawing(l));
+        if let (true, Some(l)) = (self.state.active_layers.is_empty(), legacy) {
+            self.state.active_layers.insert(current.id.clone(), l.id.clone());
+        }
+        let chosen = self.state.active_layers.get(&current.id);
+        self.state.current_layer = chosen
+            .and_then(|id| current.layers.iter().position(|l| &l.id == id))
+            .or_else(|| current.layers.iter().position(is_drawing))
+            .unwrap_or(0) as u32;
 
         // Forget folded sections that no longer exist.
         let sections: std::collections::HashSet<&str> = self
@@ -88,10 +105,32 @@ impl NoteData {
     }
 }
 
+/// A regular drawing layer, as opposed to the page's ruling or PDF background.
+fn is_drawing(layer: &Layer) -> bool {
+    matches!(layer.kind, None | Some(LayerKind::Content))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::structs::data::PageSection;
+
+    /// A page with a Background, a PDF and two drawing layers, like a
+    /// PDF page made since format v9.
+    fn page(id: &str) -> Page {
+        let mut p = Page { id: id.into(), ..Page::default() };
+        p.layers = vec![
+            Layer { id: format!("{id}-bg"), kind: Some(LayerKind::Pattern), ..Layer::default() },
+            Layer { id: format!("{id}-pdf"), kind: Some(LayerKind::Pdf), ..Layer::default() },
+            Layer { id: format!("{id}-a"), ..Layer::default() },
+            Layer { id: format!("{id}-b"), ..Layer::default() },
+        ];
+        p
+    }
+
+    fn note_with(pages: Vec<Page>, state: State) -> NoteData {
+        NoteData { content: Content { pages }, state, ..NoteData::default() }
+    }
 
     #[test]
     fn normalize_fixes_page_ids_and_folded_sections() {
@@ -106,5 +145,61 @@ mod tests {
         let [a, b] = &note.content.pages[..] else { panic!() };
         assert_ne!(a.id, b.id, "duplicate page ids are replaced");
         assert_eq!(note.state.collapsed_sections, vec!["s1".to_string()]);
+    }
+
+    #[test]
+    fn state_from_before_active_layers_takes_the_legacy_index() {
+        // A state written before the field existed, on the page it was saved on.
+        let json = r#"{"zoom":1.0,"pan_x":0.0,"pan_y":0.0,"current_page":1,"current_layer":3}"#;
+        let state: State = serde_json::from_str(json).expect("old state loads");
+        assert!(state.active_layers.is_empty());
+
+        let mut note = note_with(vec![page("p0"), page("p1")], state);
+        note.normalize();
+
+        assert_eq!(note.state.active_layers.get("p1").map(String::as_str), Some("p1-b"));
+        assert_eq!(note.state.current_layer, 3);
+    }
+
+    #[test]
+    fn other_pages_entries_do_not_move_the_current_layer() {
+        // Page 1 chose its second drawing layer; page 0 chose nothing. Page 0
+        // shows its first drawing layer, not the index that page 1's choice sits at.
+        let active_layers = [("p1".to_string(), "p1-b".to_string())].into();
+        let state = State { current_page: 0, active_layers, ..State::default() };
+        let mut note = note_with(vec![page("p0"), page("p1")], state);
+        note.normalize();
+
+        assert_eq!(note.state.current_layer, 2, "p0's first drawing layer, index 2");
+    }
+
+    #[test]
+    fn normalize_prunes_chosen_layers_that_are_gone() {
+        let active_layers = [
+            ("p0", "p0-a"),   // kept
+            ("p1", "p1-bg"),  // not a drawing layer
+            ("gone", "x"),    // page is gone
+            ("p2", "p0-a"),   // layer is not on that page
+        ]
+        .into_iter()
+        .map(|(p, l)| (p.to_string(), l.to_string()))
+        .collect();
+        let state = State { current_page: 0, active_layers, ..State::default() };
+        let mut note = note_with(vec![page("p0"), page("p1"), page("p2")], state);
+        note.normalize();
+
+        let kept: Vec<_> = note.state.active_layers.iter().collect();
+        assert_eq!(kept, vec![(&"p0".to_string(), &"p0-a".to_string())]);
+    }
+
+    #[test]
+    fn the_legacy_index_is_not_used_once_the_map_has_entries() {
+        // The map says p0 shows p0-b; a stale index says layer 2 (p0-a).
+        let active_layers = [("p0".to_string(), "p0-b".to_string())].into();
+        let state = State { current_layer: 2, active_layers, ..State::default() };
+        let mut note = note_with(vec![page("p0")], state);
+        note.normalize();
+
+        assert_eq!(note.state.current_layer, 3);
     }
 }

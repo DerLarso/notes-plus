@@ -1,5 +1,15 @@
 import type { NoteData, Page } from "#lib/tauri/bindings.ts";
 
+/**
+ * A copy for someone else without the layer each page showed: that choice
+ * is this window's view, not part of the notebook. The legacy index goes
+ * too, so the receiver starts on the first drawing layer of each page.
+ * Pure, so it is tested.
+ */
+export function withoutActiveLayers(note: NoteData): NoteData {
+  return { ...note, state: { ...note.state, active_layers: {}, current_layer: 0 } };
+}
+
 /** What a copy leaves out of its pages and dates (shared copies and embedded notebooks). */
 export interface PrivacyOptions {
   timestamps: boolean;
@@ -59,6 +69,6 @@ export function shareCopy(note: NoteData, o: ShareOptions, freshState: NoteData[
       tags: o.tags ? [] : note.meta.tags,
     },
     content: { ...note.content, pages: kept.pages },
-    state: { ...freshState, collapsed_sections: [] },
+    state: { ...freshState, collapsed_sections: [], active_layers: {} },
   };
 }

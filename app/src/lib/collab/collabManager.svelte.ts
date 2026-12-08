@@ -18,6 +18,7 @@ import { popupManager } from "#lib/state/popupManager.svelte.ts";
 import { settingsStore } from "#lib/state/settingsStore.svelte.ts";
 import type { Tab } from "#lib/state/tab.svelte.ts";
 import { tabManager } from "#lib/state/tabManager.svelte.ts";
+import { withoutActiveLayers } from "#lib/library/share.ts";
 import { mergeNotePages } from "./mergeContent.ts";
 import { PendingIds } from "./pendingIds.ts";
 import { viewerRoles } from "./viewerRoles.ts";
@@ -482,11 +483,9 @@ class CollabManager {
           keptIdx !== -1
             ? keptIdx
             : Math.min(Math.max(0, note.state.current_page), pages.length - 1);
+        // The layer shown is chosen by page id (`State.active_layers`), so a
+        // remote change to this page's layers needs no index fix here.
         note.state.current_page = nextPage;
-        const layers = pages[nextPage]?.layers ?? [];
-        if (layers.length > 0 && note.state.current_layer >= layers.length) {
-          note.state.current_layer = layers.length - 1;
-        }
       }
 
       note.meta.edited_at = Math.floor(Date.now() / 1000).toString();
@@ -756,7 +755,7 @@ class CollabManager {
 
   async shareNotebook(tab: Tab): Promise<string | null> {
     const fileName = `${tab.note.meta.title.trim() || "Notebook"}.rnpf`;
-    return this.sharePreparedNotebook(tab, snapshotNote(tab.note), fileName);
+    return this.sharePreparedNotebook(tab, withoutActiveLayers(snapshotNote(tab.note)), fileName);
   }
 
   async receiveNotebook(ticket: string): Promise<Tab | null> {

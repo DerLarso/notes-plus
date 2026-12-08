@@ -20,7 +20,7 @@ const page = (id: string, extra: Partial<Page> = {}) =>
 const full = {
   meta: { id: "mine", title: "Physics", folder: "Uni", tags: ["exam"], created_at: "1", edited_at: "2" },
   content: { pages: [page("a"), page("b")] },
-  state: { zoom: 3, pan_x: 10, pan_y: 20, current_page: 1, current_layer: 0, collapsed_sections: ["s"] },
+  state: { zoom: 3, pan_x: 10, pan_y: 20, current_page: 1, current_layer: 0, collapsed_sections: ["s"], active_layers: { p: "l" } },
 } as unknown as NoteData;
 
 const keepAll = { timestamps: false, bookmarks: false, regions: false };
@@ -35,7 +35,7 @@ describe("embeddedNote", () => {
     expect(n.meta.created_at).toBe("1");
     expect(n.content.pages).toHaveLength(1);
     expect(n.content.pages[0]).toMatchObject({ created_at: 5, bookmarked: true, regions: [{ id: "a-r" }] });
-    expect(n.state).toMatchObject({ current_page: 0, zoom: 1, collapsed_sections: [] });
+    expect(n.state).toMatchObject({ current_page: 0, zoom: 1, collapsed_sections: [], active_layers: {} });
   });
 
   it("leaves out dates, bookmarks and regions when asked, as the share dialog does", () => {

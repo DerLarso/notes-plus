@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { NoteData, Page } from "#lib/tauri/bindings.ts";
-import { shareCopy, withoutPrivate } from "./share";
+import { shareCopy, withoutActiveLayers, withoutPrivate } from "./share";
 
 const page = (id: string, extra: Partial<Page> = {}) =>
   ({ id, name: id, layers: [], regions: [{ id: "r" }], created_at: 5, bookmarked: true, ...extra }) as unknown as Page;
@@ -70,5 +70,25 @@ describe("withoutPrivate", () => {
     withoutPrivate(pages, meta, { timestamps: true, bookmarks: true, regions: true }, "9");
     expect(pages[0].bookmarked).toBe(true);
     expect(pages[0].regions).toEqual([{ id: "r" }]);
+  });
+});
+
+describe("layer choices stay with this window", () => {
+  const chosen = {
+    ...note,
+    state: { ...note.state, active_layers: { a: "layer-1" }, current_layer: 4 },
+  } as unknown as NoteData;
+
+  it("withoutActiveLayers drops every page's choice and the legacy index, and keeps the rest", () => {
+    const c = withoutActiveLayers(chosen);
+    expect(c.state.active_layers).toEqual({});
+    expect(c.state.current_layer).toBe(0);
+    expect(c.state.current_page).toBe(2);
+    expect(chosen.state.active_layers).toEqual({ a: "layer-1" });
+  });
+
+  it("a shared copy never carries the choices, whatever the fresh state holds", () => {
+    const c = shareCopy(chosen, none, { ...fresh, active_layers: { a: "layer-1" } } as unknown as NoteData["state"], "9");
+    expect(c.state.active_layers).toEqual({});
   });
 });

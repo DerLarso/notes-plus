@@ -13,7 +13,7 @@ export const hasPatternLayer = (layers: Pick<Layer, "kind">[]): boolean => layer
 export const hasPdfLayer = (layers: Pick<Layer, "kind">[]): boolean => layers.some(isPdfLayer);
 
 /** Index of the first drawable content layer, or -1 if none exists. */
-export function firstContentLayerIndex(layers: Pick<Layer, "kind">[]): number {
+export function firstContentLayerIndex(layers: readonly Pick<Layer, "kind">[]): number {
   return layers.findIndex(isContentLayer);
 }
 
