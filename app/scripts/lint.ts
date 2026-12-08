@@ -7,7 +7,13 @@
 import { readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { Glob } from "bun";
-import { iconButtonsWithoutTitle, rawLayerIndex, unusedDependencies, type Problem } from "./lintRules";
+import {
+  directTauriImports,
+  iconButtonsWithoutTitle,
+  rawLayerIndex,
+  unusedDependencies,
+  type Problem,
+} from "./lintRules";
 
 const app = join(import.meta.dir, "..");
 const read = (path: string) => readFileSync(join(app, path), "utf8");
@@ -17,6 +23,11 @@ const scan = (pattern: string) =>
 const problems: Problem[] = [];
 
 for (const file of scan("src/**/*.svelte")) problems.push(...iconButtonsWithoutTitle(file, read(file)));
+
+for (const file of scan("src/**/*.{ts,js,mjs,svelte}")) {
+  if (!file.endsWith("platform/tauri.ts") && !file.endsWith(".test.ts"))
+    problems.push(...directTauriImports(file, read(file)));
+}
 
 for (const file of scan("src/**/*.{ts,svelte}")) {
   // contentManager owns the index and clamps it.

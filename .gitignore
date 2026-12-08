@@ -4,3 +4,5 @@ bindings/
 **/bindings/
 mise.local.toml
 temp/
+app/src/lib/platform/wasm/
+app/src/lib/collab/wasm/

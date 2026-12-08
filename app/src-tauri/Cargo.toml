@@ -27,6 +27,8 @@ specta = "2.0.0-rc.21"
 specta-typescript = "0.0.9"
 tauri-specta = { version = "=2.0.0-rc.21", features = ["derive", "typescript"] }
 common = { path = "../../common" }
+collab = { path = "../../collab", features = ["iroh-net"] }
+tokio = { version = "1", features = ["macros", "sync", "time"] }
 tauri-plugin-notification = "2"
 tauri-plugin-store = "2"
 uuid = { version = "1.22.0", features = ["v4"] }

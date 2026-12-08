@@ -4,6 +4,7 @@
  * `VERDICT.md`); `lint.ts` runs them over the app. Pure, so they are tested
  * in `lintRules.test.ts`.
  */
+import ts from "typescript";
 
 export interface Problem {
   file: string;
@@ -74,6 +75,95 @@ export function rawLayerIndex(file: string, text: string): Problem[] {
       line: lineAt(text, m.index),
       message: "indexes layers with state.current_layer; use contentManager.activeLayer",
     });
+  return out;
+}
+
+/**
+ * The code a file runs, with where each part starts in the whole file. A
+ * `.svelte` file runs only inside its `<script>` tags; markup is not code.
+ */
+function scriptParts(file: string, text: string): Array<{ code: string; offset: number }> {
+  if (!file.endsWith(".svelte")) return [{ code: text, offset: 0 }];
+  return [...text.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].map((m) => ({
+    code: m[1],
+    offset: m.index + m[0].indexOf(">") + 1,
+  }));
+}
+
+/** Whether an import clause brings in at least one value (not only types). */
+function importsValues(clause: ts.ImportClause): boolean {
+  if (clause.name) return true;
+  const bindings = clause.namedBindings;
+  if (!bindings) return false;
+  return ts.isNamespaceImport(bindings) || bindings.elements.some((e) => !e.isTypeOnly);
+}
+
+/**
+ * Runtime Tauri APIs (`@tauri-apps/*`, runtime bindings from `bindings.ts`, and
+ * direct imports of `platform/tauri.ts`) belong behind `#lib/platform/index.ts`
+ * so `TARGET=web` builds swap the backend at build time without bundling Tauri
+ * glue. Pure `import type` from `bindings.ts` is allowed anywhere.
+ *
+ * Parsed with the TypeScript compiler rather than matched as text, so comments,
+ * strings and same-line or side-effect imports are all handled correctly.
+ */
+export function directTauriImports(file: string, text: string): Problem[] {
+  const out: Problem[] = [];
+  const isImpl = file.endsWith("platform/impl.ts");
+  const isTauriPackage = (spec: string) => spec.startsWith("@tauri-apps/");
+  const isBindings = (spec: string) => /tauri\/bindings(\.ts)?$/.test(spec);
+  const isPlatformTauri = (spec: string) =>
+    !isImpl && (/platform\/tauri(\.ts)?$/.test(spec) || /^\.\.?\/tauri(\.ts)?$/.test(spec));
+
+  for (const { code, offset } of scriptParts(file, text)) {
+    const kind = /\.m?js$/.test(file) ? ts.ScriptKind.JS : ts.ScriptKind.TS;
+    const sf = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, kind);
+    const push = (node: ts.Node, message: string) =>
+      out.push({ file, line: lineAt(text, offset + node.getStart(sf)), message });
+
+    const visit = (node: ts.Node): void => {
+      if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+        const spec = node.moduleSpecifier.text;
+        const typeOnly = node.importClause?.isTypeOnly ?? false;
+        if (isTauriPackage(spec))
+          push(node, "imports @tauri-apps/* directly; route through #lib/platform/index.ts");
+        else if (isBindings(spec) && !typeOnly && (!node.importClause || importsValues(node.importClause)))
+          push(node, "imports runtime bindings from bindings.ts; use #lib/platform/index.ts");
+        else if (isPlatformTauri(spec) && !typeOnly)
+          push(node, "imports platform/tauri directly; use #lib/platform/index.ts");
+      } else if (
+        ts.isExportDeclaration(node) &&
+        node.moduleSpecifier &&
+        ts.isStringLiteral(node.moduleSpecifier)
+      ) {
+        const spec = node.moduleSpecifier.text;
+        const clause = node.exportClause;
+        const runtime =
+          !clause || !ts.isNamedExports(clause) || clause.elements.some((e) => !e.isTypeOnly);
+        if (isTauriPackage(spec))
+          push(node, "imports @tauri-apps/* directly; route through #lib/platform/index.ts");
+        else if (isBindings(spec) && !node.isTypeOnly && runtime)
+          push(node, "imports runtime bindings from bindings.ts; use #lib/platform/index.ts");
+        else if (isPlatformTauri(spec) && !node.isTypeOnly)
+          push(node, "imports platform/tauri directly; use #lib/platform/index.ts");
+      } else if (
+        ts.isCallExpression(node) &&
+        node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+        node.arguments.length > 0 &&
+        ts.isStringLiteralLike(node.arguments[0])
+      ) {
+        const spec = node.arguments[0].text;
+        if (isTauriPackage(spec))
+          push(node, "dynamically imports @tauri-apps/*; route through #lib/platform/index.ts");
+        else if (isBindings(spec))
+          push(node, "dynamically imports bindings.ts; use #lib/platform/index.ts");
+        else if (isPlatformTauri(spec))
+          push(node, "imports platform/tauri directly; use #lib/platform/index.ts");
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+  }
   return out;
 }
 

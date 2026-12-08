@@ -10,6 +10,27 @@ description = "Start RedNotes Plus in dev mode"
 run = "cd app && bun tauri dev"
 alias = "d"
 
+[tasks.build-wasm]
+description = "Build common-wasm and collab-wasm bindings for the web target (dev)"
+run = "wasm-pack build common-wasm --target web --dev --out-dir ../app/src/lib/platform/wasm && wasm-pack build collab-wasm --target web --dev --out-dir ../app/src/lib/collab/wasm"
+
+[tasks.build-wasm-release]
+description = "Build optimized common-wasm and collab-wasm bindings for web production"
+run = "wasm-pack build common-wasm --target web --release --out-dir ../app/src/lib/platform/wasm && wasm-pack build collab-wasm --target web --release --out-dir ../app/src/lib/collab/wasm"
+
+[tasks.dev-web]
+description = "Start RedNotes Plus web dev server"
+depends = ["build-wasm"]
+env = { TARGET = "web" }
+run = "cd app && bun run dev"
+alias = "dw"
+
+[tasks.build-web]
+description = "Build RedNotes Plus static web PWA into app/build"
+depends = ["build-wasm-release"]
+env = { TARGET = "web" }
+run = "cd app && bunx vite build"
+
 [tasks.build]
 description = "Build RedNotes Plus"
 run = "cd app && bun tauri build"
@@ -27,14 +48,24 @@ depends = ["check-rust", "check-frontend", "lint"]
 
 [tasks.check-rust]
 description = "Check Rust code using cargo check and cargo clippy"
-depends = ["check-common","check-main"]
+depends = ["check-common", "check-common-wasm", "check-collab", "check-collab-wasm", "check-main"]
 alias = "crs"
 
 [tasks.check-common]
-run = "cd common && cargo check && cargo clippy"
+run = "cd common && cargo check && cargo clippy --all-targets -- -D warnings"
+
+# The wasm crates are checked for wasm32, where their cfg(target_arch) code lives.
+[tasks.check-common-wasm]
+run = "cd common-wasm && cargo check --target wasm32-unknown-unknown && cargo clippy --target wasm32-unknown-unknown --all-targets -- -D warnings"
+
+[tasks.check-collab]
+run = "cd collab && cargo check --features iroh-net && cargo clippy --features iroh-net --all-targets -- -D warnings"
+
+[tasks.check-collab-wasm]
+run = "cd collab-wasm && cargo check --target wasm32-unknown-unknown && cargo clippy --target wasm32-unknown-unknown --all-targets -- -D warnings"
 
 [tasks.check-main]
-run = "cd app && cargo check && cargo clippy"
+run = "cd app/src-tauri && cargo check && cargo clippy --all-targets -- -D warnings"
 
 [tasks.check-frontend]
 description = "Check the frontend for type errors"

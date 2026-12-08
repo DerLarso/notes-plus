@@ -9,7 +9,7 @@ description = "Shared components for RedNotes Plus"
 anyhow = "1.0.103"
 base64 = "0.23.1"
 chrono = "0.4.44"
-flate2 = "1.1.9"
+flate2 = { version = "1.1.9", features = ["rust_backend"] }
 rmp-serde = "1.3.1"
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.150"
@@ -17,4 +17,17 @@ serde_with = { version = "3.21.0", features = ["json"] }
 specta = { version = "2.0.0-rc.21", features = ["derive"] }
 thiserror = "2.0.18"
 uuid = { version = "1.22.0", features = ["v4"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 zip = "9"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+chrono = { version = "0.4.44", features = ["wasmbind"] }
+crc32fast = "1"
+ruzstd = "0.8"
+uuid = { version = "1.22.0", features = ["v4", "js"] }
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+
+[dev-dependencies]
+crc32fast = "1"
+ruzstd = "0.8"

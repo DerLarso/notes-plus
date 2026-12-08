@@ -5,8 +5,8 @@
  *   bun scripts/bump.ts patch|minor|major
  *   bun scripts/bump.ts 0.1.0-beta.1     any exact version
  *
- * Writes app/package.json, tauri.conf.json, both Cargo.toml files and
- * their entries in Cargo.lock. Commit and tag (`v<version>`) yourself.
+ * Writes app/package.json, tauri.conf.json, every workspace crate's
+ * Cargo.toml and their entries in Cargo.lock. Commit and tag (`v<version>`) yourself.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -51,8 +51,14 @@ const edits: [string, RegExp][] = [
   ["app/src-tauri/tauri.conf.json", json],
   ["app/src-tauri/Cargo.toml", toml],
   ["common/Cargo.toml", toml],
+  ["common-wasm/Cargo.toml", toml],
+  ["collab/Cargo.toml", toml],
+  ["collab-wasm/Cargo.toml", toml],
   ["Cargo.lock", lock("rednotes-plus")],
   ["Cargo.lock", lock("common")],
+  ["Cargo.lock", lock("common-wasm")],
+  ["Cargo.lock", lock("collab")],
+  ["Cargo.lock", lock("collab-wasm")],
 ];
 
 // Every edit is checked before any file is written, so a failure changes nothing.

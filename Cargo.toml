@@ -1,5 +1,5 @@
 [workspace]
-members = ["app/src-tauri", "common"]
+members = ["app/src-tauri", "common", "common-wasm", "collab", "collab-wasm"]
 resolver = "3"
 
 [profile.dev]
