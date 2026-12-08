@@ -1,6 +1,7 @@
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
 
 mod assets;
+mod collab_assets;
 mod plugins;
 mod search;
 mod commands;
@@ -31,30 +32,30 @@ pub fn run() {
 
     let mut tauri_builder = tauri::Builder::default();
 
-    #[cfg(desktop)]
-    {
-        tauri_builder =
-            tauri_builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
-                use std::path::PathBuf;
+    // #[cfg(desktop)]
+    // {
+    //     tauri_builder =
+    //         tauri_builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+    //             use std::path::PathBuf;
 
-                use crate::{structs::ResultExt, util::handle_args};
-                use tauri::Manager;
+    //             use crate::{structs::ResultExt, util::handle_args};
+    //             use tauri::Manager;
 
-                handle_args(app, Some(args), Some(PathBuf::from(cwd))).unwrap_or_display(());
+    //             handle_args(app, Some(args), Some(PathBuf::from(cwd))).unwrap_or_display(());
 
-                let target = app.state::<windows::WindowRegistry>().target_window(app);
-                if let Some(win) = app.get_webview_window(&target) {
-                    let _ = win.unminimize();
-                    let _ = win.set_focus();
-                }
-            }));
+    //             let target = app.state::<windows::WindowRegistry>().target_window(app);
+    //             if let Some(win) = app.get_webview_window(&target) {
+    //                 let _ = win.unminimize();
+    //                 let _ = win.set_focus();
+    //             }
+    //         }));
 
-        // Updates (see `commands::update_support` and `updater.svelte.ts`);
-        // process restarts the app after an AppImage update.
-        tauri_builder = tauri_builder
-            .plugin(tauri_plugin_updater::Builder::new().build())
-            .plugin(tauri_plugin_process::init());
-    }
+    //     // Updates (see `commands::update_support` and `updater.svelte.ts`);
+    //     // process restarts the app after an AppImage update.
+    //     tauri_builder = tauri_builder
+    //         .plugin(tauri_plugin_updater::Builder::new().build())
+    //         .plugin(tauri_plugin_process::init());
+    // }
 
     tauri_builder = tauri_builder
         .plugin(tauri_plugin_store::Builder::new().build())
@@ -96,6 +97,8 @@ pub fn run() {
                 app.state::<windows::WindowRegistry>()
                     .on_window_destroyed(app, window.label());
                 commands::presenter_closed(app, window.label());
+                // A live collaboration session belongs to the window that started it.
+                commands::close_collab_for_window(app, window.label());
                 if window.label() == commands::AUDIENCE {
                     use tauri_specta::Event;
                     events::PresentEnded.emit(app).ok();
@@ -114,8 +117,15 @@ pub fn run() {
             // Notebooks opened from exported files (`open_embedded_note`) are
             // read from there while their tab is open; none is by now.
             let _ = std::fs::remove_dir_all(cache.join("embedded"));
+            // Notebooks received over P2P are staged here while their tab is
+            // open, and a share's staging file is removed after use. Whatever
+            // a crash left behind goes now.
+            let _ = std::fs::remove_dir_all(cache.join("received"));
+            let _ = std::fs::remove_dir_all(cache.join("share"));
             app.manage(search::SearchCache::default());
             app.manage(windows::WindowRegistry::default());
+            app.manage(commands::CollabRuntime::default());
+            commands::init_notebooks_dir(app.handle());
 
             let store = paths::open_store(app.handle())?;
             // init jot notes in store
@@ -134,9 +144,14 @@ pub fn run() {
             Ok(())
         });
 
-    tauri_builder
-        .run(tauri::generate_context!())
+    let app = tauri_builder
+        .build(tauri::generate_context!())
         .expect("error while running RedNotes Plus");
+    app.run(|app, event| {
+        if let tauri::RunEvent::Exit = event {
+            commands::close_collab_on_exit(app);
+        }
+    });
 }
 
 /// Creates the main window from its entry in `tauri.conf.json` (which has

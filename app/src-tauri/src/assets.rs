@@ -7,8 +7,9 @@
 //!
 //! - in the note's file, for attachments it was saved with, or
 //! - in a cache file (`<app cache>/assets/<session>/<id>`), for new ones
-//!   (`add`) and for ones a save dropped from the file because nothing used
-//!   them any more, which undo may still bring back.
+//!   (`add`), for ones a shared room sent to this window (`put`), and for ones
+//!   a save dropped from the file because nothing used them any more, which
+//!   undo may still bring back.
 //!
 //! Each open tab has a session: its id is in the URLs and in every save, so
 //! saving needs no attachment data from the frontend at all.
@@ -20,6 +21,7 @@ use std::{
     sync::{Arc, Mutex, RwLock},
 };
 
+use collab::wire::MAX_ASSET_BYTES;
 use common::{
     io::archive::{AssetFile, AssetSources, Rnpf, RnpfError, decode_data_url, is_valid_asset_id},
     structs::data::NoteData,
@@ -85,6 +87,12 @@ impl AssetStore {
         Ok(sessions.entry(id.to_string()).or_default().clone())
     }
 
+    /// The session if it is still open. Unlike `session`, never creates one:
+    /// a closed session must not come back when a late write or read arrives.
+    fn existing(&self, id: &str) -> Option<Arc<SessionSlot>> {
+        self.sessions.lock().unwrap().get(id).cloned()
+    }
+
     /// A session for a note opened from `file`. Returns its id.
     pub fn open(&self, file: &Path, archive: &Rnpf) -> Result<String, RnpfError> {
         let id = uuid::Uuid::new_v4().to_string();
@@ -104,6 +112,17 @@ impl AssetStore {
             .unwrap()
             .insert(id.clone(), Arc::new(slot));
         Ok(id)
+    }
+
+    /// A new, empty session for a room this window joined: its attachments
+    /// arrive over the network and are stored with `put`.
+    pub fn create_session(&self) -> String {
+        let id = uuid::Uuid::new_v4().to_string();
+        self.sessions
+            .lock()
+            .unwrap()
+            .insert(id.clone(), Arc::new(SessionSlot::default()));
+        id
     }
 
     /// Forgets a session (its tab was closed) and deletes its cache files.
@@ -188,11 +207,62 @@ impl AssetStore {
         Ok(())
     }
 
-    /// One attachment's mime type and bytes, if the session has it.
+    /// Whether the session holds the attachment, in a cache file or the
+    /// note's file. Reads no bytes; a closed session holds nothing.
+    pub fn has(&self, session: &str, id: &str) -> Result<bool, RnpfError> {
+        valid_id(session)?;
+        valid_id(id)?;
+        let Some(slot) = self.existing(session) else {
+            return Ok(false);
+        };
+        let s = slot.state.lock().unwrap();
+        Ok(s.cached.contains_key(id) || s.in_file.contains_key(id))
+    }
+
+    /// Stores an attachment a shared room sent (`collab_assets`), in the
+    /// session's cache. The caller has checked the bytes against the room's
+    /// record. An id the session already holds keeps its bytes: nothing is
+    /// written, and the result is still true. Returns false, and writes nothing,
+    /// when the session is closed.
+    pub fn put(&self, session: &str, id: &str, mime: &str, bytes: &[u8]) -> Result<bool, RnpfError> {
+        valid_id(session)?;
+        valid_id(id)?;
+        if bytes.len() as u64 > MAX_ASSET_BYTES {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!("An attachment of {} bytes is over the {MAX_ASSET_BYTES} byte limit.", bytes.len()),
+            )
+            .into());
+        }
+        let Some(slot) = self.existing(session) else {
+            return Ok(false);
+        };
+        // Checked and written under the session's state lock, so two puts of one id
+        // cannot both pass the check, and `save` cannot move a file out from under it.
+        let mut s = slot.state.lock().unwrap();
+        if s.cached.contains_key(id) || s.in_file.contains_key(id) {
+            return Ok(true);
+        }
+        let file = self.cache_file(session, id, mime, bytes)?;
+        // `close` may have run while the bytes were written: nothing may stay
+        // behind for a session that is gone.
+        if self.existing(session).is_none() {
+            let _ = fs::remove_dir_all(self.cache.join(session));
+            return Ok(false);
+        }
+        s.cached.insert(id.to_string(), file);
+        Ok(true)
+    }
+
+    /// One attachment's mime type and bytes, if the session has it. Reads serve
+    /// URLs and peers, so an unknown or closed session is answered with nothing
+    /// and never gets an entry of its own.
     pub fn read(&self, session: &str, id: &str) -> Result<Option<(String, Vec<u8>)>, RnpfError> {
         valid_id(session)?;
         valid_id(id)?;
-        let slot = self.session(session)?;
+        let Some(slot) = self.existing(session) else {
+            return Ok(None);
+        };
         let _io = slot.io.read().unwrap();
         let location = {
             let s = slot.state.lock().unwrap();
@@ -391,7 +461,107 @@ mod tests {
         assert!(!dir.join("cache/s1").exists());
         assert!(store.read("../x", "a").is_err(), "ids are validated");
         assert!(store.add("../escape", "pwn", png).is_err(), "session is validated before write");
-        assert!(!dir.join("escape").exists(), "rejected session must not write to disk");
-        fs::remove_dir_all(dir).unwrap();
+        assert!(!dir.join("cache").join("escape").exists(), "rejected session must not write to disk");
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_fetched_attachment_is_held_served_and_saved_like_an_added_one() {
+        let dir = std::env::temp_dir().join(format!("assets-put-{}", uuid::Uuid::new_v4()));
+        let store = AssetStore::new(dir.join("cache"));
+        let session = store.create_session();
+        assert!(!store.has(&session, "f1").unwrap());
+
+        assert!(store.put(&session, "f1", "image/png", b"abc").unwrap());
+        assert!(store.has(&session, "f1").unwrap());
+        assert_eq!(
+            store.read(&session, "f1").unwrap(),
+            Some(("image/png".into(), b"abc".to_vec()))
+        );
+
+        let path = dir.join("note.rnpf");
+        store.save(&session, &path, &note_with_images(&["f1"]), None).unwrap();
+        assert_eq!(
+            Rnpf::new(&path).unwrap().asset("f1").unwrap().as_deref(),
+            Some(&b"abc"[..])
+        );
+        assert!(store.has(&session, "f1").unwrap(), "still held, now in the note's file");
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_closed_session_stores_nothing_and_ids_are_checked_first() {
+        let dir = std::env::temp_dir().join(format!("assets-closed-{}", uuid::Uuid::new_v4()));
+        let store = AssetStore::new(dir.join("cache"));
+        let session = store.create_session();
+        store.close(&session);
+        assert!(!store.put(&session, "f1", "image/png", b"abc").unwrap(), "the tab is gone");
+        assert!(!store.has(&session, "f1").unwrap());
+        assert!(!dir.join("cache").join(&session).exists(), "nothing is left behind");
+        assert!(
+            store.put(&session, "../escape", "image/png", b"x").is_err(),
+            "the id is checked before the session is looked up"
+        );
+
+        let open = store.create_session();
+        assert!(store.put(&open, "../escape", "image/png", b"x").is_err());
+        assert!(store.put("../session", "f1", "image/png", b"x").is_err());
+        assert!(store.has(&open, "a/b").is_err());
+        // A cache file for "../escape" under this session would land in `cache/escape`.
+        assert!(!dir.join("cache").join("escape").exists(), "a bad id writes nothing");
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn reading_an_unknown_session_leaves_no_entry_behind() {
+        let dir = std::env::temp_dir().join(format!("assets-read-{}", uuid::Uuid::new_v4()));
+        let store = AssetStore::new(dir.join("cache"));
+        let made_up = uuid::Uuid::new_v4().to_string();
+
+        // A request for an attachment of a session that was never opened, or was closed.
+        assert_eq!(store.read(&made_up, "f1").unwrap(), None);
+        let request = Request::builder()
+            .uri(format!("rnasset://localhost/{made_up}/f1"))
+            .body(Vec::new())
+            .unwrap();
+        assert_eq!(store.respond(&request).status(), StatusCode::NOT_FOUND);
+        assert!(!store.sessions.lock().unwrap().contains_key(&made_up));
+
+        let closed = store.create_session();
+        store.close(&closed);
+        assert_eq!(store.read(&closed, "f1").unwrap(), None);
+        assert!(!store.sessions.lock().unwrap().contains_key(&closed));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_fetched_attachment_over_the_cap_is_refused_and_writes_nothing() {
+        let dir = std::env::temp_dir().join(format!("assets-cap-{}", uuid::Uuid::new_v4()));
+        let store = AssetStore::new(dir.join("cache"));
+        let session = store.create_session();
+        let too_big = vec![0u8; MAX_ASSET_BYTES as usize + 1];
+
+        assert!(store.put(&session, "f1", "image/png", &too_big).is_err());
+        assert!(!store.has(&session, "f1").unwrap());
+        assert!(!dir.join("cache").join(&session).join("f1").exists(), "nothing is written");
+        // The cap is inclusive: a value of exactly the cap is kept.
+        assert!(store.put(&session, "f2", "image/png", &too_big[1..]).unwrap());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_held_attachment_keeps_its_bytes_when_a_peer_sends_others() {
+        let dir = std::env::temp_dir().join(format!("assets-keep-{}", uuid::Uuid::new_v4()));
+        let store = AssetStore::new(dir.join("cache"));
+        let session = store.create_session();
+
+        assert!(store.put(&session, "f1", "image/png", b"abc").unwrap());
+        // A second put of the same id is not an error and does not replace the bytes.
+        assert!(store.put(&session, "f1", "image/jpeg", b"xyz").unwrap());
+        assert_eq!(
+            store.read(&session, "f1").unwrap(),
+            Some(("image/png".into(), b"abc".to_vec()))
+        );
+        let _ = fs::remove_dir_all(dir);
     }
 }

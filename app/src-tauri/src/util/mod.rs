@@ -41,6 +41,20 @@ pub(crate) fn get_builder() -> tauri_specta::Builder {
             get_settings,
             set_settings,
             get_notebooks,
+            get_notebooks_location,
+            pick_notebooks_folder,
+            grant_notebooks_access,
+            reset_notebooks_folder,
+            collab_host_room,
+            collab_join_room,
+            collab_send_change,
+            collab_send_presence,
+            collab_kick_peer,
+            collab_set_room_role,
+            collab_set_peer_role,
+            collab_leave_room,
+            collab_share_notebook,
+            collab_receive_notebook,
             set_jot_notes,
             export_file,
             export_files,
@@ -94,4 +108,6 @@ pub(crate) fn get_builder() -> tauri_specta::Builder {
         .typ::<common::structs::data::NoteData>()
         .typ::<common::structs::defaults::Defaults>()
         .typ::<crate::structs::Settings>()
+        // The presence event's payload: no command returns it, so it is listed here.
+        .typ::<collab::PeerPresence>()
 }

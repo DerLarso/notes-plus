@@ -7,6 +7,7 @@
 //! ones (settings, `new_note`, `quit`) stay synchronous.
 
 mod clipboard;
+mod collab;
 mod data;
 mod export;
 mod jot_down;
@@ -20,6 +21,7 @@ mod updates;
 mod versions;
 
 pub use clipboard::*;
+pub use collab::*;
 pub use data::*;
 pub use export::*;
 pub use jot_down::*;
