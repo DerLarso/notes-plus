@@ -1,4 +1,4 @@
-import { getVersion } from "@tauri-apps/api/app";
+import { shell } from "#lib/platform/index.ts";
 
 /** Set by `define` in `vite.config.ts`. */
 declare const __COMMIT__: string;
@@ -12,7 +12,7 @@ let version: Promise<string> | undefined;
 
 /** The app version from `tauri.conf.json`, as shipped. */
 export function appVersion(): Promise<string> {
-  return (version ??= getVersion().catch(() => "unknown"));
+  return (version ??= shell.appVersion().catch(() => "unknown"));
 }
 
 /** One line for error reports and the About page, e.g. "0.1.0-alpha.4 (a1b2c3d)". */

@@ -8,6 +8,7 @@ import type { Block, Page } from "#lib/tauri/bindings.ts";
 import { contentManager } from "./contentManager.svelte";
 import { record, unrecorded, type Recorded } from "./historyGuard";
 import { applyLayerDiff, diffBlocks, isEmptyDiff, rebaseBlocks, type LayerDiff } from "./layerDiff";
+import { droppedPageIds, pageIndexFor, rebasePages } from "./pageDiff";
 
 /*
  * Two kinds of change are recorded:
@@ -39,14 +40,19 @@ export interface HistoryChange {
   /** Page the layer diffs apply to. */
   pageId: string;
   layers: LayerDiff[];
-  /** The whole page list, after a structural change. */
+  /** The whole page list as it now is, after a structural change. */
   pages?: Page[];
+  /** Ids of the pages this step removed, for the list as it now is (`pages`). */
+  removedPages?: string[];
 }
 
 interface HistoryEntry {
   contentId: number;
   label: string;
+  /** Page shown before and after the step: by index, and by id when the list has changed since. */
+  pageId: string;
   pageIndex: number;
+  pageIdAfter: string;
   pageIndexAfter: number;
   patches: LayerPatch[]; // empty for a selection-only entry
   /** Set when pages were added, removed, replaced or reordered. */
@@ -64,6 +70,7 @@ export class HistoryManager {
   #cached = new Map<string, Block[]>();
   #pages?: Page[];
   #currentPage?: number;
+  #currentPageId?: string;
   #currentTool?: Tool;
   #currentSelection: string[] = [];
   #nextContentId = 0;
@@ -79,6 +86,7 @@ export class HistoryManager {
     this.#cached.clear();
     this.#label = label;
     this.#currentPage = contentManager.currentPage;
+    this.#currentPageId = contentManager.page?.id;
     this.#currentTool = canvasManager.tool;
     this.#currentSelection = selectionIds(lassoManager.selection);
     this.#pages = contentManager.pages.slice();
@@ -135,8 +143,8 @@ export class HistoryManager {
     try {
       entry = this.entries[this.index];
 
-      if (entry.pages) contentManager.pages = entry.pages.before;
-      contentManager.currentPage = entry.pageIndex;
+      if (entry.pages) contentManager.pages = rebasePages(contentManager.pages, entry.pages.after, entry.pages.before);
+      contentManager.currentPage = pageIndexFor(contentManager.pages, entry.pageId, entry.pageIndex);
       this.applyPatches(entry.patches, "before");
       this.restoreEditorState(entry.selectionBefore);
 
@@ -162,10 +170,10 @@ export class HistoryManager {
     try {
       entry = this.entries[this.index + 1];
 
-      if (entry.pages) contentManager.pages = entry.pages.after;
+      if (entry.pages) contentManager.pages = rebasePages(contentManager.pages, entry.pages.before, entry.pages.after);
       contentManager.currentPage = entry.pages
-        ? entry.pageIndexAfter
-        : entry.pageIndex;
+        ? pageIndexFor(contentManager.pages, entry.pageIdAfter, entry.pageIndexAfter)
+        : pageIndexFor(contentManager.pages, entry.pageId, entry.pageIndex);
       this.applyPatches(entry.patches, "after");
       this.restoreEditorState(entry.selectionAfter);
 
@@ -204,13 +212,17 @@ export class HistoryManager {
         part === "after" ? diffBlocks(p.layerId, p.before, p.after) : diffBlocks(p.layerId, p.after, p.before),
       )
       .filter((d) => !isEmptyDiff(d));
-    const pages = entry.pages?.[part];
+    // The list as it is now, not the step's copy: a peer's pages stay in it.
+    const pages = entry.pages ? contentManager.pages.slice() : undefined;
+    const removedPages = entry.pages
+      ? droppedPageIds(entry.pages[part === "after" ? "before" : "after"], contentManager.pages)
+      : undefined;
     if (!layers.length && !pages) return;
     // The page holding the patched layers (they all sit on one page).
     const first = entry.patches[0]?.layerId;
     const page = first && contentManager.pages.find((p) => p.layers.some((l) => l.id === first));
     const pageId = page ? page.id : contentManager.page.id;
-    this.onCommit({ label, pageId, layers, pages });
+    this.onCommit({ label, pageId, layers, pages, removedPages });
   }
 
   /**
@@ -325,7 +337,9 @@ export class HistoryManager {
     return {
       contentId: contentChanged ? ++this.#nextContentId : this.contentId,
       label: this.#label,
+      pageId: this.#currentPageId ?? "",
       pageIndex: this.#currentPage,
+      pageIdAfter: contentManager.page?.id ?? "",
       pageIndexAfter: contentManager.currentPage,
       patches,
       pages,
@@ -345,6 +359,7 @@ export class HistoryManager {
     this.#pages = undefined;
     this.#label = undefined;
     this.#currentPage = undefined;
+    this.#currentPageId = undefined;
     this.#currentTool = undefined;
     this.#currentSelection = [];
   }

@@ -1,4 +1,4 @@
-import { getCurrentWindow, PhysicalPosition } from "@tauri-apps/api/window";
+import { capabilities, platformWindow } from "#lib/platform/index.ts";
 
 const ATTR = "data-tauri-drag-region";
 
@@ -23,7 +23,7 @@ function inDragRegion(target: EventTarget | null) {
  * Returns a function that removes the listener.
  */
 export function enablePenWindowDrag(): () => void {
-  const win = getCurrentWindow();
+  if (!capabilities.penWindowDrag) return () => {};
 
   const down = (e: PointerEvent) => {
     if (e.pointerType === "mouse" || !e.isPrimary || !inDragRegion(e.target)) return;
@@ -34,12 +34,12 @@ export function enablePenWindowDrag(): () => void {
     el.setPointerCapture(e.pointerId);
     const startX = e.screenX;
     const startY = e.screenY;
-    let origin: PhysicalPosition | undefined;
+    let origin: { x: number; y: number } | undefined;
     let scale = 1;
     let last = { x: startX, y: startY };
     let frame = 0;
 
-    Promise.all([win.outerPosition(), win.scaleFactor()]).then(([p, s]) => {
+    Promise.all([platformWindow.outerPosition(), platformWindow.scaleFactor()]).then(([p, s]) => {
       origin = p;
       scale = s;
     });
@@ -54,7 +54,7 @@ export function enablePenWindowDrag(): () => void {
         // screenX/Y are CSS pixels, the window position is physical.
         const x = origin.x + Math.round((last.x - startX) * scale);
         const y = origin.y + Math.round((last.y - startY) * scale);
-        win.setPosition(new PhysicalPosition(x, y));
+        platformWindow.setPosition(x, y);
       });
     };
     const end = (ev: PointerEvent) => {

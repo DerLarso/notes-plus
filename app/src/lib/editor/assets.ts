@@ -1,4 +1,5 @@
-import { convertFileSrc } from "@tauri-apps/api/core";
+import { assets as platformAssets } from "#lib/platform/index.ts";
+import { assetRevision } from "#lib/editor/assetRevisions.svelte.ts";
 
 /*
  * Note attachments (images, PDF page renders) never live in the frontend as
@@ -10,16 +11,23 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 /** Asset id -> URL the webview can load it from (`undefined`: not available). */
 export type Assets = (id: string) => string | undefined;
 
-let base: string | undefined;
-
-/** `rnasset://localhost/`, or `http://rnasset.localhost/` on Windows and Android. */
-function schemeBase() {
-  return (base ??= convertFileSrc("", "rnasset"));
-}
-
 /** The attachments of the tab whose session is `session` (`Tab.assets`). */
 export function sessionAssets(session: string): (id: string) => string {
-  return (id) => `${schemeBase()}${session}/${id}`;
+  return (id) => withRevision(platformAssets.assetUrl(session, id), assetRevision(id));
+}
+
+/**
+ * Adds `?r=<rev>` to a backend attachment URL once it has been bumped, so a
+ * copy that arrived late is a new URL. The backend ignores the query. Web
+ * attachments are `blob:` URLs, which take no query, so they stay as they are.
+ */
+export function withRevision(url: string, rev: number): string {
+  if (rev === 0 || !isBackendUrl(url)) return url;
+  return `${url}?r=${rev}`;
+}
+
+function isBackendUrl(url: string): boolean {
+  return url.startsWith("rnasset:") || url.startsWith("http://rnasset.localhost/");
 }
 
 /**
@@ -27,6 +35,7 @@ export function sessionAssets(session: string): (id: string) => string {
  * export): an `rnasset:` URL means nothing outside the app.
  */
 export async function assetDataUrl(url: string): Promise<string | undefined> {
+  if (!url) return undefined;
   try {
     const blob = await (await fetch(url)).blob();
     return await new Promise((resolve, reject) => {

@@ -1,5 +1,6 @@
 import { freshCopy, pageAssets } from "#lib/editor/pageCopy.ts";
-import { commands, type Page } from "#lib/tauri/bindings.ts";
+import { commands } from "#lib/platform/index.ts";
+import type { Page } from "#lib/tauri/bindings.ts";
 import { contentManager } from "./contentManager.svelte";
 import { popupManager } from "./popupManager.svelte";
 import { tabManager } from "./tabManager.svelte";

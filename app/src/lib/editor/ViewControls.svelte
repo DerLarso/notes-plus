@@ -26,6 +26,9 @@
   import { zoomBoxManager } from "./state/zoomBoxManager.svelte";
   import { isFreeInfinite } from "./pageFormats";
   import PresenterBar from "#lib/present/PresenterBar.svelte";
+  import { collabManager } from "#lib/collab/collabManager.svelte.ts";
+
+  const viewOnly = $derived(collabManager.isViewOnlyTab(tabManager.tab));
 
   const btn =
     "w-11 h-11 grid place-items-center rounded-xl text-content-2 transition-all hover:bg-overlay/30 hover:text-content-1 active:scale-90 disabled:opacity-30 disabled:pointer-events-none";
@@ -251,6 +254,7 @@
   >
     <IconLayoutRows size={20} />
   </button>
+  {#if !viewOnly}
   <button
     class={[btn, contentManager.page.bookmarked && "text-warning"]}
     onclick={() => contentManager.toggleBookmark(current)}
@@ -262,6 +266,7 @@
   >
     {#if contentManager.page.bookmarked}<IconStarFilled size={20} />{:else}<IconStar size={20} />{/if}
   </button>
+  {/if}
   {#if pageJots.length > 0}
     <button
       class={[btn, "relative text-primary bg-primary/15"]}
@@ -276,6 +281,7 @@
       </span>
     </button>
   {/if}
+  {#if !viewOnly}
   <button
     class={btn}
     onclick={() => overlayManager.setOpen(`pagesettings-${current}`)}
@@ -284,7 +290,9 @@
   >
     <IconSettings size={20} />
   </button>
+  {/if}
   {#if atEnd}
+    {#if !viewOnly}
     <button
       class={btn}
       onclick={() => contentManager.addPage()}
@@ -293,6 +301,7 @@
     >
       <IconPlus />
     </button>
+    {/if}
   {:else}
     <button
       class={btn}

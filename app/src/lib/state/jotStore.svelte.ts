@@ -1,6 +1,5 @@
-import { emit } from "@tauri-apps/api/event";
-import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
-import { commands, type JotNote, type JotPageRef } from "#lib/tauri/bindings.ts";
+import { channel, commands } from "#lib/platform/index.ts";
+import type { JotNote, JotPageRef } from "#lib/tauri/bindings.ts";
 import { Store } from "#lib/util/store.svelte.ts";
 
 /*
@@ -21,9 +20,9 @@ class JotStore extends Store<JotNote[]> {
 
   /** Reloads when another window saved. */
   async listen(): Promise<() => void> {
-    const win = getCurrentWebviewWindow();
-    return win.listen<string>(JOTS_CHANGED, (e) => {
-      if (e.payload !== win.label && this.#loaded) this.load(true);
+    const me = channel.label();
+    return channel.listen<string>(JOTS_CHANGED, (sender) => {
+      if (sender !== me && this.#loaded) this.load(true);
     });
   }
 
@@ -99,7 +98,7 @@ class JotStore extends Store<JotNote[]> {
     if (json === this.#saved) return;
     this.#saved = json;
     await commands.setJotNotes(list);
-    await emit(JOTS_CHANGED, getCurrentWebviewWindow().label);
+    await channel.emit(JOTS_CHANGED, channel.label());
   }
 }
 

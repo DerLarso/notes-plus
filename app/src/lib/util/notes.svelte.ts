@@ -7,7 +7,8 @@ import { contentManager } from "#lib/state/contentManager.svelte.ts";
 import { settingsStore } from "#lib/state/settingsStore.svelte.ts";
 import { libraryDialog } from "#lib/library/actions.svelte.ts";
 import type { Tab } from "#lib/state/tab.svelte.ts";
-import { commands, type JotPageRef, type OpenData } from "#lib/tauri/bindings.ts";
+import { commands } from "#lib/platform/index.ts";
+import type { JotPageRef, OpenData } from "#lib/tauri/bindings.ts";
 
 /** A new notebook, in `folder` if given (the file browser's "New notebook here"). */
 export async function newNote(folder?: string | null) {

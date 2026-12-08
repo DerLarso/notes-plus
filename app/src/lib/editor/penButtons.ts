@@ -41,8 +41,36 @@ export function penOverride(
  * Target tool for the pen/highlighter double-press toggle: swaps between pen
  * and highlighter, and defaults to pen when coming from any other tool.
  */
-export function nextPenHighlighterTool(current: Tool): "pen" | "highlighter" {
-  return current === "pen" ? "highlighter" : "pen";
+export function nextPenHighlighterTool(current: Tool): Tool {
+  return nextTwoTools(current, "pen", "highlighter", ["pen", "highlighter"]);
+}
+
+/** The two tools a double press swaps between when the settings name none that exist. */
+export const TWO_TOOLS_DEFAULT: readonly [Tool, Tool] = ["pen", "lasso"];
+
+/**
+ * Target tool for the two-tools double press, with `a` and `b` as the tool
+ * ids from the settings. From `a` it goes to `b`, from `b` to `a`, and from
+ * any other tool to `a`. An id not in `offered` (unknown, or no longer a
+ * tool) falls back to its default. Equal tools mean nothing to swap, so the
+ * press keeps `current`.
+ */
+export function nextTwoTools(current: Tool, a: string, b: string, offered: readonly Tool[]): Tool {
+  const [first, second] = twoToolsPair(a, b, offered);
+  if (first === second) return current;
+  return current === first ? second : first;
+}
+
+/**
+ * The two tools the settings name, after the fallback: an id that is not
+ * offered becomes its default, so the pair can hold the same tool twice.
+ */
+export function twoToolsPair(a: string, b: string, offered: readonly Tool[]): [Tool, Tool] {
+  return [offeredOr(a, offered, TWO_TOOLS_DEFAULT[0]), offeredOr(b, offered, TWO_TOOLS_DEFAULT[1])];
+}
+
+function offeredOr(id: string, offered: readonly Tool[], fallback: Tool): Tool {
+  return offered.find((t) => t === id) ?? fallback;
 }
 
 /** Max gap between two barrel-button presses/taps to count as a double-press. */

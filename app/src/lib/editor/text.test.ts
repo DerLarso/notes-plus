@@ -44,6 +44,17 @@ describe("rich text & fonts", () => {
     );
   });
 
+  test("quotes a family name, so a CSS keyword stays a name, with a generic fallback", () => {
+    expect(resolveFontFamily("Inherit")).toBe('"Inherit", sans-serif');
+    expect(resolveFontFamily("Segoe UI")).toBe('"Segoe UI", sans-serif');
+    expect(textFont(16, { fontFamily: "Unset" })).toBe('16px "Unset", sans-serif');
+  });
+
+  test("escapes a quote or a backslash inside the quoted name", () => {
+    expect(resolveFontFamily('Say "Hi"')).toBe('"Say \\"Hi\\"", sans-serif');
+    expect(resolveFontFamily("Back\\slash")).toBe('"Back\\\\slash", sans-serif');
+  });
+
   test("normalizeRuns merges adjacent identical runs and drops plain-only overrides", () => {
     const plain = normalizeRuns(
       [

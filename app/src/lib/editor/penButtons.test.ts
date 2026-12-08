@@ -7,8 +7,11 @@ import {
   BUTTON_SECONDARY,
   DOUBLE_PRESS_MS,
   nextPenHighlighterTool,
+  nextTwoTools,
   penOverride,
+  twoToolsPair,
 } from "./penButtons";
+import type { Tool } from "./tools/registry";
 
 describe("penOverride", () => {
   test("the tip keeps the selected tool", () => {
@@ -108,5 +111,50 @@ describe("nextPenHighlighterTool", () => {
     expect(nextPenHighlighterTool("eraser")).toBe("pen");
     expect(nextPenHighlighterTool("lasso")).toBe("pen");
     expect(nextPenHighlighterTool("text")).toBe("pen");
+  });
+});
+
+describe("twoToolsPair", () => {
+  const OFFERED: Tool[] = ["pen", "highlighter", "lasso", "eraser", "shape", "text"];
+
+  test("names the two tools after the fallback", () => {
+    expect(twoToolsPair("text", "eraser", OFFERED)).toEqual(["text", "eraser"]);
+    expect(twoToolsPair("nope", "lasso", OFFERED)).toEqual(["pen", "lasso"]);
+  });
+
+  test("an invalid id that falls back to the other tool makes the pair one tool twice", () => {
+    // Raw ids differ ("nope" vs "pen"), but both resolve to pen.
+    expect(twoToolsPair("nope", "pen", OFFERED)).toEqual(["pen", "pen"]);
+    expect(twoToolsPair("pen", "gone", OFFERED)).toEqual(["pen", "lasso"]);
+  });
+});
+
+describe("nextTwoTools", () => {
+  const OFFERED: Tool[] = ["pen", "highlighter", "lasso", "eraser", "shape", "text"];
+
+  test("from a goes to b, and from b goes back to a", () => {
+    expect(nextTwoTools("pen", "pen", "lasso", OFFERED)).toBe("lasso");
+    expect(nextTwoTools("lasso", "pen", "lasso", OFFERED)).toBe("pen");
+  });
+
+  test("a tool that is neither of the two goes to a", () => {
+    expect(nextTwoTools("eraser", "pen", "lasso", OFFERED)).toBe("pen");
+    expect(nextTwoTools("text", "highlighter", "lasso", OFFERED)).toBe("highlighter");
+  });
+
+  test("the same tool twice does nothing", () => {
+    expect(nextTwoTools("pen", "pen", "pen", OFFERED)).toBe("pen");
+    expect(nextTwoTools("eraser", "lasso", "lasso", OFFERED)).toBe("eraser");
+  });
+
+  test("an unknown id falls back to its default", () => {
+    // Unknown "a" becomes the default "pen", so pen/lasso remain the pair.
+    expect(nextTwoTools("lasso", "nope", "lasso", OFFERED)).toBe("pen");
+    expect(nextTwoTools("pen", "pen", "gone", OFFERED)).toBe("lasso");
+    expect(nextTwoTools("text", "", "", OFFERED)).toBe("pen");
+  });
+
+  test("a tool that is not offered (the laser) is rejected", () => {
+    expect(nextTwoTools("pen", "laser", "highlighter", OFFERED)).toBe("highlighter");
   });
 });

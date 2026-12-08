@@ -1,4 +1,5 @@
-import { commands, type Settings } from "#lib/tauri/bindings.ts";
+import { commands } from "#lib/platform/index.ts";
+import type { Settings } from "#lib/tauri/bindings.ts";
 import { Store } from "#lib/util/store.svelte.ts";
 
 // Defaults mirror `Settings::default()` in the Rust backend so the UI has
@@ -13,12 +14,15 @@ export const settingsStore = new Store<Settings>({
   autosave: true,
   system_title_bar: false,
   toolbar_dock: "top",
+  page_rail: "off",
   present_fullscreen: true,
   pen_pressure: "light",
   transform_anywhere: false,
   pen_presets: [],
   barrel_button: "lasso",
   barrel_double_press: "last_tool",
+  barrel_tool_a: "pen",
+  barrel_tool_b: "lasso",
   shape_snap: true,
   dark_pages: false,
   page_dates: false,
@@ -33,6 +37,8 @@ export const settingsStore = new Store<Settings>({
   shape_size_presets: [2, 3, 6],
   version_history: true,
   version_history_days: 30,
+  collab_relay_url: null,
+  collab_name: "",
 });
 
 /**

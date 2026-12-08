@@ -1,7 +1,5 @@
 <script lang="ts">
-  import { emit } from "@tauri-apps/api/event";
-  import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
-  import { getCurrentWindow } from "@tauri-apps/api/window";
+  import { channel, platformWindow } from "#lib/platform/index.ts";
   import { onMount } from "svelte";
   import { endlessBounds, isEndless, pageRect } from "#lib/editor/pageFormats.ts";
   import { pageDateLabel } from "#lib/editor/pageDate.ts";
@@ -202,16 +200,16 @@
   onMount(() => {
     let unlisten: (() => void) | undefined;
     (async () => {
-      unlisten = await getCurrentWebviewWindow().listen<PresentMessage>(PRESENT_EVENT, (e) => receive(e.payload));
+      unlisten = await channel.listen<PresentMessage>(PRESENT_EVENT, (payload) => receive(payload));
       // Ask whichever editor window is presenting for everything now that we can hear it.
-      await emit(READY_EVENT);
+      await channel.emit(READY_EVENT);
     })();
 
     const resize = new ResizeObserver(redraw);
     if (canvas) resize.observe(canvas);
 
     const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") getCurrentWindow().close();
+      if (e.key === "Escape") platformWindow.close();
     };
     window.addEventListener("keydown", key);
 

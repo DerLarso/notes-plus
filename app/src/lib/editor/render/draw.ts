@@ -2,7 +2,7 @@ import type { Block, Page } from "#lib/tauri/bindings.ts";
 import type { ContentBounds } from "#lib/util/canvasBounds.ts";
 import { assertNever, blockVisibleIn } from "../blocks";
 import { layoutRichText, textFont } from "../text";
-import { getImage } from "./images";
+import { FULL_IMAGES, imagesFor, type ImageLike, type ImageSet } from "./images";
 import { PAGE_DATE } from "../pageDate";
 import { lineBand, paperGuides, paperLabels, paperTile } from "../paper";
 import { fillPath, strokePath } from "./strokes";
@@ -22,6 +22,13 @@ import type { Assets } from "../assets";
 export type InkColor = (color: string) => string;
 const asIs: InkColor = (c) => c;
 
+/** The pixel size of a decoded image, whether full-size or a smaller bitmap. */
+function sourceSize(img: ImageLike): [number, number] {
+  return "naturalWidth" in img
+    ? [img.naturalWidth || img.width, img.naturalHeight || img.height]
+    : [img.width, img.height];
+}
+
 export function drawBlock(
   ctx: CanvasRenderingContext2D,
   b: Block,
@@ -29,6 +36,7 @@ export function drawBlock(
   ink: InkColor = asIs,
   darkPaper = false,
   uncached = false,
+  images: ImageSet = FULL_IMAGES,
 ) {
   switch (b.type) {
     case "Stroke": {
@@ -99,7 +107,7 @@ export function drawBlock(
       return;
     }
     case "Image": {
-      const img = getImage(assets(b.asset));
+      const img = imagesFor(images, !!b.crop).get(assets(b.asset));
       if (img) {
         const transformed = !!(b.rotation || b.flip_x || b.flip_y);
         if (transformed) {
@@ -112,8 +120,7 @@ export function drawBlock(
           ctx.translate(-cx, -cy);
         }
         if (b.crop) {
-          const nw = img.naturalWidth || img.width;
-          const nh = img.naturalHeight || img.height;
+          const [nw, nh] = sourceSize(img);
           ctx.drawImage(
             img,
             b.crop.x * nw,
@@ -149,11 +156,12 @@ export function drawBlocks(
   skip?: ReadonlySet<string>,
   ink?: InkColor,
   darkPaper = false,
+  images: ImageSet = FULL_IMAGES,
 ) {
   for (const b of blocks) {
     if (skip?.has(b.id)) continue;
     if (view && !blockVisibleIn(b, view)) continue;
-    drawBlock(ctx, b, assets, ink, darkPaper);
+    drawBlock(ctx, b, assets, ink, darkPaper, false, images);
   }
 }
 
@@ -175,8 +183,11 @@ export function drawLayer(
   assets: Assets,
   ink?: InkColor,
   darkPaper = false,
+  images: ImageSet = FULL_IMAGES,
 ) {
-  if (!blocks.some(isHighlight)) return drawBlocks(ctx, blocks, assets, undefined, undefined, ink, darkPaper);
+  if (!blocks.some(isHighlight)) {
+    return drawBlocks(ctx, blocks, assets, undefined, undefined, ink, darkPaper, images);
+  }
 
   const { width, height } = ctx.canvas;
   scratch ??= document.createElement("canvas");
@@ -186,7 +197,7 @@ export function drawLayer(
   s.resetTransform();
   s.clearRect(0, 0, width, height);
   s.setTransform(ctx.getTransform());
-  drawBlocks(s, blocks, assets, undefined, undefined, ink, darkPaper);
+  drawBlocks(s, blocks, assets, undefined, undefined, ink, darkPaper, images);
 
   ctx.save();
   ctx.resetTransform();
@@ -222,15 +233,15 @@ export function drawPaperPdf(
   page: Page,
   assets: Assets,
   invertBackground = false,
+  images: ImageSet = FULL_IMAGES,
 ) {
   if (!(page.background_asset && page.width > 0 && page.height > 0)) return;
-  const img = getImage(assets(page.background_asset));
+  const img = imagesFor(images, !!page.background_crop).get(assets(page.background_asset));
   if (!img) return;
   if (invertBackground) ctx.filter = "invert(0.86) hue-rotate(180deg)";
   if (page.background_crop) {
     const c = page.background_crop;
-    const nw = img.naturalWidth || img.width;
-    const nh = img.naturalHeight || img.height;
+    const [nw, nh] = sourceSize(img);
     ctx.drawImage(
       img,
       c.x * nw,

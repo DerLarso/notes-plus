@@ -5,9 +5,11 @@ import { contentBounds, endlessBounds, endlessMinHeight, isEndless, pageRect } f
 import { hasPatternLayer, hasPdfLayer, isPatternLayer, isPdfLayer } from "../layers";
 import { drawLayer, drawPaperBase, drawPaperPattern, drawPaperPdf, type Assets } from "./draw";
 import { adaptInk, isDarkPaper } from "../inkColor";
-import { loadImage } from "./images";
+import { FULL_IMAGES, imagesFor, sizedImages, type ImageSet } from "./images";
+import { plainBlocks } from "../plain.svelte.ts";
 import { pageDateLabel } from "../pageDate";
 import { settingsStore } from "#lib/state/settingsStore.svelte.ts";
+import { PAPER_BACKGROUND, resolveBackground, TRANSPARENT_BACKGROUND, type ResolvedBackground } from "./background";
 
 /** Margin around the drawing when exporting an infinite page. */
 const CONTENT_MARGIN = 24;
@@ -25,13 +27,15 @@ export function pageArea(page: Page): ContentBounds | null {
   return content ? padBounds(content, CONTENT_MARGIN) : null;
 }
 
-/** Decodes every image the page uses, so the render is complete. */
-async function preload(page: Page, assets: Assets) {
-  const ids = new Set<string>();
-  if (page.background_asset) ids.add(page.background_asset);
+/** Loads every image the page uses, so the render is complete. */
+async function preload(page: Page, assets: Assets, images: ImageSet) {
+  const loads: Promise<unknown>[] = [];
+  if (page.background_asset)
+    loads.push(imagesFor(images, !!page.background_crop).load(assets(page.background_asset)));
   for (const l of page.layers)
-    for (const b of l.blocks) if (b.type === "Image") ids.add(b.asset);
-  await Promise.all([...ids].map((id) => loadImage(assets(id))));
+    for (const b of l.blocks)
+      if (b.type === "Image") loads.push(imagesFor(images, !!b.crop).load(assets(b.asset)));
+  await Promise.all(loads);
 }
 
 export interface RenderOptions {
@@ -41,20 +45,28 @@ export interface RenderOptions {
   maxSize?: number;
   /** Show a PDF background inverted (the editor's "Dark pages"). */
   invertBackground?: boolean;
+  /**
+   * With `maxSize`: decode images at about the thumbnail's size instead of
+   * full size (`sizedImages` in images.ts). Only thumbnails set it; export
+   * and the editor keep full-size images.
+   */
+  smallImages?: boolean;
 }
 
 export interface AreaOptions {
   /** Output size in pixels; the area is stretched to it (keep the ratio). */
   width: number;
   height: number;
-  /** Draw paper colour, ruling and PDF background. Off: transparent. */
+  /** Draw paper colour, ruling and PDF background. Off: transparent. Ignored with `background`. */
   paper?: boolean;
-  /** Fill colour used when `paper` is off (JPEG/PDF have no transparency). */
-  fill?: string;
+  /** What is drawn behind the ink (export, see `background.ts`); `paper` decides when absent. */
+  background?: ResolvedBackground;
   /** Only draw blocks with these ids (e.g. an exported selection). */
   only?: Set<string>;
   /** Show a PDF background inverted (the editor's "Dark pages"). */
   invertBackground?: boolean;
+  /** Where the images come from; full size by default. */
+  images?: ImageSet;
 }
 
 /**
@@ -65,18 +77,20 @@ export async function renderArea(
   page: Page,
   assets: Assets,
   area: ContentBounds,
-  { width, height, paper = true, fill, only, invertBackground = false }: AreaOptions,
+  { width, height, paper = true, background, only, invertBackground = false, images = FULL_IMAGES }: AreaOptions,
 ): Promise<HTMLCanvasElement | null> {
-  await preload(page, assets);
+  await preload(page, assets, images);
 
+  const bg = background ?? resolveBackground(paper ? PAPER_BACKGROUND : TRANSPARENT_BACKGROUND, page.background_color);
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(width));
   canvas.height = Math.max(1, Math.round(height));
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
 
-  if (!paper && fill) {
-    ctx.fillStyle = fill;
+  // A plain colour covers the output; paper paints its own sheet below.
+  if (bg.fill && !bg.paper) {
+    ctx.fillStyle = bg.fill;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
   }
 
@@ -92,11 +106,11 @@ export async function renderArea(
   const paperArea = sheet ? intersect(area, sheet) : area;
   const date = settingsStore.store.page_dates ? pageDateLabel(page) : undefined;
   const zoom = Math.min(kx, ky);
-  if (paper && paperArea) {
+  if (bg.paper && paperArea) {
     drawPaperBase(ctx, page, paperArea, date);
-    if (!hasPdfLayer(page.layers)) drawPaperPdf(ctx, page, assets, invertBackground);
-    if (!hasPatternLayer(page.layers)) drawPaperPattern(ctx, page, paperArea, zoom);
+    if (!hasPdfLayer(page.layers)) drawPaperPdf(ctx, page, assets, invertBackground, images);
   }
+  if (bg.pattern && paperArea && !hasPatternLayer(page.layers)) drawPaperPattern(ctx, page, paperArea, zoom);
 
   if (sheet) {
     ctx.beginPath();
@@ -104,19 +118,21 @@ export async function renderArea(
     ctx.clip();
   }
 
-  const ink = (c: string) => adaptInk(c, page.background_color);
-  const darkPaper = isDarkPaper(page.background_color);
+  const ink = (c: string) => adaptInk(c, bg.ink);
+  const darkPaper = isDarkPaper(bg.ink);
   for (const l of page.layers) {
     if (!l.visible) continue;
     if (isPdfLayer(l)) {
-      if (paper && paperArea) drawPaperPdf(ctx, page, assets, invertBackground);
+      if (bg.paper && paperArea) drawPaperPdf(ctx, page, assets, invertBackground, images);
       continue;
     }
     if (isPatternLayer(l)) {
-      if (paper && paperArea) drawPaperPattern(ctx, page, paperArea, zoom);
+      if (bg.pattern && paperArea) drawPaperPattern(ctx, page, paperArea, zoom);
       continue;
     }
-    drawLayer(ctx, only ? l.blocks.filter((b) => only.has(b.id)) : l.blocks, assets, ink, darkPaper);
+    // Plain copies, not the note's proxies: painting walks every point (see plain.svelte.ts).
+    const blocks = plainBlocks(l.blocks);
+    drawLayer(ctx, only ? blocks.filter((b) => only.has(b.id)) : blocks, assets, ink, darkPaper, images);
   }
 
   return canvas;
@@ -130,7 +146,7 @@ export async function renderArea(
 export async function renderPage(
   page: Page,
   assets: Assets,
-  { scale, maxSize, invertBackground }: RenderOptions = {},
+  { scale, maxSize, invertBackground, smallImages = false }: RenderOptions = {},
 ): Promise<HTMLCanvasElement | null> {
   let area = pageArea(page);
   if (!area) return null;
@@ -146,6 +162,7 @@ export async function renderPage(
     width: area.width * k,
     height: area.height * k,
     invertBackground,
+    images: smallImages && maxSize ? sizedImages(maxSize) : undefined,
   });
 }
 

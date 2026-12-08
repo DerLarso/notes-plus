@@ -2,6 +2,7 @@ import { canvasManager } from "#lib/editor/state/canvasManager.svelte.ts";
 import { settingsStore } from "#lib/state/settingsStore.svelte.ts";
 import { tabManager } from "#lib/state/tabManager.svelte.ts";
 import { contentManager } from "#lib/state/contentManager.svelte.ts";
+import { collabManager } from "#lib/collab/collabManager.svelte.ts";
 import { toolDef, type Tool } from "./tools/registry";
 import type { ToolHandlers } from "./tools/types";
 import { BarrelDoublePressDetector, penOverride } from "./penButtons";
@@ -127,16 +128,18 @@ export function canvasController(
     initialPinchDistance = undefined;
     prevCenter = undefined;
 
+    // A view-only guest's fingers pan and zoom; they never change the note.
+    const viewOnly = collabManager.isViewOnlyTab(tabManager.tab);
     if (!gestureTarget && activeTouch.size === 1) {
       if (rulerManager.hit(pageAt(e))) gestureTarget = "ruler";
-      else if (transformMode()) {
+      else if (!viewOnly && transformMode()) {
         lassoManager.beginGestures();
         gestureTarget = "selection";
       }
     }
     if (gestureTarget) rebaseline();
     // The ruler and "move from anywhere" keep their one-finger gestures.
-    else if (activeTouch.size === 1 && settingsStore.store.touch_draw) {
+    else if (activeTouch.size === 1 && settingsStore.store.touch_draw && !viewOnly) {
       fingerInk = { id: e.pointerId, start: e.timeStamp };
       startInk(e);
     }
@@ -228,6 +231,9 @@ export function canvasController(
       case "pen_highlighter":
         canvasManager.togglePenHighlighter();
         break;
+      case "two_tools":
+        canvasManager.toggleTwoTools(settingsStore.store.barrel_tool_a, settingsStore.store.barrel_tool_b);
+        break;
       case "cycle_presets":
         canvasManager.cyclePenPresets();
         break;
@@ -300,6 +306,7 @@ export function canvasController(
 
   /** A pen, mouse or drawing finger starts a gesture with the tool. */
   function startInk(e: PointerEvent, held?: Tool) {
+    if (collabManager.isViewOnlyTab(tabManager.tab)) return;
     // Scroll mode: landing on another page in the column makes that page
     // current first, so the stroke goes onto it.
     const landed = canvasManager.pageAt(pageAt(e));

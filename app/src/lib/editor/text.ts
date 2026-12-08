@@ -27,10 +27,21 @@ export const TEXT_FONTS: readonly FontOption[] = [
 export const TEXT_FONT_FAMILY = TEXT_FONTS[0].css;
 export const TEXT_LINE_HEIGHT = 1.35;
 
+/**
+ * The CSS font-family for a block: a preset's stack, or a family name as one
+ * quoted name with a generic fallback. The quotes keep a name such as
+ * "Inherit" or "Unset" from being read as a CSS keyword, which would make the
+ * whole font string invalid.
+ */
 export function resolveFontFamily(family?: string | null): string {
   if (!family) return TEXT_FONT_FAMILY;
   const preset = TEXT_FONTS.find((f) => f.id === family);
-  return preset ? preset.css : family;
+  return preset ? preset.css : `${quoteFamily(family)}, sans-serif`;
+}
+
+/** A family name as a CSS string: `"` and `\` are escaped inside the quotes. */
+function quoteFamily(name: string): string {
+  return `"${name.replace(/["\\]/g, "\\$&")}"`;
 }
 
 export function fontLabel(family?: string | null): string {

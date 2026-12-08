@@ -1,4 +1,5 @@
-import { commands, type FileProblem, type LibraryEntry } from "#lib/tauri/bindings.ts";
+import { commands } from "#lib/platform/index.ts";
+import type { FileProblem, LibraryEntry } from "#lib/tauri/bindings.ts";
 import { FileSystemNavigator, isFolder } from "#lib/util/fileSystem.svelte.ts";
 import { Store } from "#lib/util/store.svelte.ts";
 
@@ -74,7 +75,11 @@ async function scan(goTo?: string) {
   const lists = loadLibraryLists();
   const notebooks = await commands.getNotebooks();
   await lists;
-  if (!notebooks) return;
+  if (!notebooks) {
+    fsStore.store = new FileSystemNavigator({ Folder: { content: [], name: "root" } });
+    problemsStore.store = [];
+    return;
+  }
 
   if (isFolder(notebooks.root)) {
     const path = goTo ?? fsStore.store.path;

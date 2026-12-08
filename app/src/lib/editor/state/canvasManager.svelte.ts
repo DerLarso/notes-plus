@@ -2,7 +2,8 @@ import { contentManager } from "#lib/state/contentManager.svelte.ts";
 import { popupManager } from "#lib/state/popupManager.svelte.ts";
 import { settingsStore } from "#lib/state/settingsStore.svelte.ts";
 import { tabManager } from "#lib/state/tabManager.svelte.ts";
-import type { Block, Point } from "#lib/tauri/bindings.ts";
+import type { Block, Layer, Point } from "#lib/tauri/bindings.ts";
+import { rebaseBlocks } from "#lib/state/layerDiff.ts";
 import {
   boundsFromRect,
   circleIntersectsBounds,
@@ -21,11 +22,13 @@ import {
 } from "../pageFormats";
 import { drawBlock, drawBlocks, type Assets, type InkColor } from "../render/draw";
 import { plainBlocks } from "../plain.svelte";
+import { assetEpoch } from "#lib/editor/assetRevisions.svelte.ts";
 import { inkGeneration, onPaint, requestRedraw } from "../render/scheduler";
 import { InkCache, type InkLook } from "../render/inkCache";
 import {
   defaultColors,
   defaultSizes,
+  SWITCHABLE_TOOLS,
   TOOL_IDS,
   toolDef,
   type Tool,
@@ -33,7 +36,7 @@ import {
 import { erase, untouched } from "../tools/erase";
 import { centerLine, simplifyLine } from "../svg";
 import { adaptInk, displayPaper, isDarkPaper, type PaperColors } from "../inkColor";
-import { nextPenHighlighterTool } from "../penButtons";
+import { nextPenHighlighterTool, nextTwoTools } from "../penButtons";
 import { dragTransform, recognizeShape, shapePoints, snapLineEnd, type Shape } from "../shapes";
 import { figureShapes, type Figure } from "../figures";
 import { along, pointOn, type EdgeLine } from "../ruler";
@@ -67,6 +70,15 @@ interface EraseEntry {
 function eraseEntry(block: Block): EraseEntry {
   const stroke = block.type === "Stroke" ? block : undefined;
   return { block, stroke, bounds: blockBounds(block) };
+}
+
+/** One layer during an erase gesture (see `#erasing`). */
+interface EraseWork {
+  /** The layer's blocks the eraser last worked on, as `plainBlocks` gives them. */
+  base: Block[];
+  entries: EraseEntry[];
+  /** The blocks after the eraser's cuts, when it has made any; relative to `base`. */
+  blocks?: Block[];
 }
 
 /** Resting the pen this long (ms) at the end of a stroke snaps it to a shape. */
@@ -140,12 +152,13 @@ class CanvasManager {
 
   /*
    * While the eraser is down, each touched layer's blocks live here as plain
-   * arrays and are painted from here; `finishErasing` assigns them to the
-   * note once. Assigning to the note's deep state on every move used to
-   * proxy every new piece, snapshot the note and re-render its thumbnail per
-   * step, which is what made erasing lag.
+   * arrays and are painted from here; `finishErasing` puts the eraser's cuts
+   * into the note once. Assigning to the note's deep state on every move used
+   * to proxy every new piece, snapshot the note and re-render its thumbnail
+   * per step, which is what made erasing lag. A layer changed by another
+   * window or a peer meanwhile is followed (`#eraseWork`), never overwritten.
    */
-  #erasing = new Map<string, { entries: EraseEntry[]; blocks?: Block[] }>();
+  #erasing = new Map<string, EraseWork>();
 
   width = $state(0);
   height = $state(0);
@@ -242,6 +255,7 @@ class CanvasManager {
     void lassoManager.selectedIds;
     void textEditor.hiddenId;
     void this.paperShown.background;
+    void assetEpoch();
     requestRedraw();
   }
 
@@ -331,7 +345,9 @@ class CanvasManager {
       }
       let cache = this.#inkCaches.get(l.id);
       if (!cache) this.#inkCaches.set(l.id, (cache = new InkCache()));
-      const blocks = this.#erasing.get(l.id)?.blocks ?? plainBlocks(l.blocks);
+      const blocks = this.#erasing.has(l.id)
+        ? (this.#eraseWork(l).blocks ?? plainBlocks(l.blocks))
+        : plainBlocks(l.blocks);
       if (cache.paint(ctx, blocks, look, view, at, assets, ink, { area, sharp })) scaled = true;
     }
     // The eraser does not change the selection, and never runs while zooming.
@@ -791,6 +807,11 @@ class CanvasManager {
     this.tool = nextPenHighlighterTool(this.#tool);
   }
 
+  /** Swaps between the two tool ids from the settings (see `nextTwoTools`). */
+  public toggleTwoTools(a: string, b: string) {
+    this.tool = nextTwoTools(this.#tool, a, b, SWITCHABLE_TOOLS);
+  }
+
   public cyclePenPresets(): boolean {
     const presets = settingsStore.store.pen_presets;
     if (presets.length === 0) return false;
@@ -988,11 +1009,7 @@ class CanvasManager {
 
       // The layer's blocks are read through the note's proxies once per
       // gesture; every later step only touches this plain list.
-      let work = this.#erasing.get(l.id);
-      if (!work) {
-        work = { entries: plainBlocks(l.blocks).map(eraseEntry) };
-        this.#erasing.set(l.id, work);
-      }
+      const work = this.#eraseWork(l);
 
       let changed = false;
       const next: EraseEntry[] = [];
@@ -1037,11 +1054,41 @@ class CanvasManager {
     if (this.#dirtyLayers.size) requestRedraw(!fullRepaint);
   }
 
-  /** Puts what the eraser left into the note, as one change. */
+  /**
+   * The eraser's working state for `l`, started on its first step. When the
+   * layer has changed since (another window or a peer added or removed
+   * blocks), the eraser's own cuts go on top of the new blocks, so they keep
+   * that change and it keeps the cuts' places.
+   */
+  #eraseWork(l: Layer): EraseWork {
+    const live = plainBlocks(l.blocks);
+    const work = this.#erasing.get(l.id);
+    if (!work) {
+      const fresh = { base: live, entries: live.map(eraseEntry) };
+      this.#erasing.set(l.id, fresh);
+      return fresh;
+    }
+    if (work.base !== live) {
+      const blocks = rebaseBlocks(live, l.id, work.base, work.blocks ?? work.base);
+      // Entries of blocks the eraser already knows keep their cached outlines.
+      const known = new Map(work.entries.map((e) => [e.block, e]));
+      work.entries = blocks.map((b) => known.get(b) ?? eraseEntry(b));
+      if (work.blocks) work.blocks = blocks;
+      work.base = live;
+    }
+    return work;
+  }
+
+  /**
+   * Puts the eraser's cuts into the note, as one change. Only those cuts are
+   * applied to the layer as it is now: a block another window or a peer added
+   * during the gesture stays, and nothing it removed comes back.
+   */
   finishErasing() {
     for (const l of contentManager.layers) {
-      const blocks = this.#erasing.get(l.id)?.blocks;
-      if (blocks) l.blocks = blocks;
+      const work = this.#erasing.get(l.id);
+      if (!work?.blocks) continue;
+      l.blocks = rebaseBlocks(l.blocks, l.id, work.base, work.blocks);
     }
     this.#erasing.clear();
   }

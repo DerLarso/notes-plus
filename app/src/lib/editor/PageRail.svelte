@@ -3,6 +3,7 @@
   import { contentManager } from "#lib/state/contentManager.svelte.ts";
   import { settingsStore } from "#lib/state/settingsStore.svelte.ts";
   import { pageDateLabel } from "./pageDate";
+  import { pageRailSide } from "./pageRail";
   import { canvasManager } from "./state/canvasManager.svelte";
 
   /*
@@ -11,19 +12,24 @@
    * Hovering or dragging along it previews the page under the pointer
    * (thumbnail, name, section, date); lifting or tapping opens it. Pages
    * switch on release only, so a fast drag past forty pages does not render
-   * forty pages. Hidden for a single page.
+   * forty pages. Hidden for a single page, and off unless the `page_rail`
+   * setting puts it on a hand's edge (`pageRailSide`).
    */
 
   const pages = $derived(contentManager.pages);
   const n = $derived(pages.length);
   const current = $derived(contentManager.currentPage);
-  /** Opposite the toolbar when that is docked on the right. */
-  const left = $derived(settingsStore.store.toolbar_dock === "right");
+  const side = $derived(pageRailSide(settingsStore.store.page_rail, settingsStore.store.toolbar_dock, n));
+  const left = $derived(side === "left");
 
   let track = $state<HTMLElement>();
   /** The page previewed (hover or drag), and where along the track (0..1). */
   let preview = $state<{ i: number; at: number }>();
   let dragging = $state<number>();
+  // The rail can hide mid-drag (its toolbar docks to that edge), and then no pointerup reaches it.
+  $effect(() => {
+    if (!side) dragging = undefined;
+  });
 
   // Hide the rail while writing and for a brief cooldown afterwards so
   // strokes near the edge of the sheet cannot accidentally switch pages.
@@ -73,7 +79,7 @@
   const shown = $derived(preview && pages[preview.i]);
 </script>
 
-{#if n > 1}
+{#if side}
   <div
     class={[
       "absolute top-20 z-20 w-8 flex justify-center group transition-opacity duration-200",

@@ -35,6 +35,8 @@
   import { groups, stepPage } from "#lib/editor/sections.ts";
   import { pickFiles } from "#lib/editor/import/image.ts";
   import { pdfImport } from "#lib/editor/import/pdfImport.svelte.ts";
+  import { tabManager } from "#lib/state/tabManager.svelte.ts";
+  import { collabManager } from "#lib/collab/collabManager.svelte.ts";
 
   const iconBtn =
     "w-10 h-10 shrink-0 grid place-items-center rounded-lg text-content-3 hover:text-content-1 hover:bg-overlay/30 active:scale-90 transition-all disabled:opacity-30 disabled:pointer-events-none";
@@ -66,18 +68,26 @@
     if (renaming !== layer.id) return;
     renaming = null;
     const name = raw.trim();
-    if (name && name !== layer.name) contentManager.setLayerProps(i, { name });
+    if (editable && name && name !== layer.name) contentManager.setLayerProps(i, { name });
   }
 
   const contentLayerCount = $derived(contentManager.layers.filter(isContentLayer).length);
 
+  // Pages and layers are read-only in a view-only collab session.
+  const editable = $derived(!collabManager.isViewOnlyTab(tabManager.tab));
+  $effect(() => {
+    // A guest's role can drop to view-only while a layer name is being typed.
+    if (!editable) renaming = null;
+  });
+
   function layerMenu(layer: Layer, i: number): MenuItem[] {
     const content = isContentLayer(layer);
     return [
-      { label: "Rename…", icon: IconCursorText, onSelect: () => startRename(layer.id) },
+      { label: "Rename…", icon: IconCursorText, disabled: !editable, onSelect: () => startRename(layer.id) },
       {
         label: layer.visible ? "Hide layer" : "Show layer",
         icon: layer.visible ? IconEyeOff : IconEye,
+        disabled: !editable,
         onSelect: () => contentManager.setLayerProps(i, { visible: !layer.visible }),
       },
       ...(content
@@ -85,6 +95,7 @@
             {
               label: layer.locked ? "Unlock layer" : "Lock layer",
               icon: layer.locked ? IconLockOpen : IconLock,
+              disabled: !editable,
               onSelect: () => contentManager.setLayerProps(i, { locked: !layer.locked }),
             },
           ]
@@ -92,13 +103,13 @@
       {
         label: "Move up",
         icon: IconArrowUp,
-        disabled: i === contentManager.layers.length - 1,
+        disabled: !editable || i === contentManager.layers.length - 1,
         onSelect: () => contentManager.moveLayer(i, i + 1),
       },
       {
         label: "Move down",
         icon: IconArrowDown,
-        disabled: i === 0,
+        disabled: !editable || i === 0,
         onSelect: () => contentManager.moveLayer(i, i - 1),
       },
       ...(content
@@ -108,7 +119,7 @@
               icon: IconTrash,
               destructive: true,
               separator: true,
-              disabled: contentLayerCount <= 1,
+              disabled: !editable || contentLayerCount <= 1,
               onSelect: () => contentManager.deleteLayer(i),
             },
           ]
@@ -256,6 +267,7 @@
                   {/if}
                   <button
                     class={[iconBtn, page.bookmarked && "text-warning hover:text-warning"]}
+                    disabled={!editable}
                     onclick={() => contentManager.toggleBookmark(i)}
                     aria-label={page.bookmarked ? `Remove bookmark from ${page.name}` : `Bookmark ${page.name}`}
                     aria-pressed={!!page.bookmarked}
@@ -265,7 +277,7 @@
                   </button>
                   <button
                     class={iconBtn}
-                    disabled={i === 0}
+                    disabled={!editable || i === 0}
                     onclick={() => contentManager.restructure("Move page", (p) => stepPage(p, i, -1))}
                     aria-label="Move {page.name} up"
                     title="Move up"
@@ -274,7 +286,7 @@
                   </button>
                   <button
                     class={iconBtn}
-                    disabled={i === contentManager.pages.length - 1}
+                    disabled={!editable || i === contentManager.pages.length - 1}
                     onclick={() => contentManager.restructure("Move page", (p) => stepPage(p, i, 1))}
                     aria-label="Move {page.name} down"
                     title="Move down"
@@ -283,6 +295,7 @@
                   </button>
                   <button
                     class={iconBtn}
+                    disabled={!editable}
                     onclick={() => overlayManager.setOpen(`pagesettings-${i}`)}
                     aria-label="Page setup for {page.name}"
                     title="Page setup"
@@ -297,13 +310,15 @@
       </ol>
       <div class="flex flex-col gap-2 sticky bottom-0 bg-base-1 pt-1">
         <button
-          class="p-3 bg-base-2 rounded-xl flex flex-row gap-2 items-center justify-center border-2 border-content-1/15 hover:bg-overlay/30 transition-all active:scale-95 font-semibold"
+          class="p-3 bg-base-2 rounded-xl flex flex-row gap-2 items-center justify-center border-2 border-content-1/15 hover:bg-overlay/30 transition-all active:scale-95 font-semibold disabled:opacity-30 disabled:pointer-events-none"
+          disabled={!editable}
           onclick={() => contentManager.addPage(contentManager.pages.length - 1)}
         >
           <IconPlus /> Add page
         </button>
         <button
-          class="p-3 bg-base-2 rounded-xl flex flex-row gap-2 items-center justify-center border-2 border-content-1/15 hover:bg-overlay/30 transition-all active:scale-95"
+          class="p-3 bg-base-2 rounded-xl flex flex-row gap-2 items-center justify-center border-2 border-content-1/15 hover:bg-overlay/30 transition-all active:scale-95 disabled:opacity-30 disabled:pointer-events-none"
+          disabled={!editable}
           onclick={insertPdf}
         >
           <IconFileTypePdf /> Import PDF
@@ -360,6 +375,7 @@
             {:else}
               <button
                 class={layerBtn}
+                disabled={!editable}
                 onclick={() => contentManager.setLayerProps(i, { visible: !layer.visible })}
                 aria-label={layer.visible ? `Hide ${layer.name}` : `Show ${layer.name}`}
                 aria-pressed={!layer.visible}
@@ -370,6 +386,7 @@
               {#if content}
                 <button
                   class={layerBtn}
+                  disabled={!editable}
                   onclick={() => contentManager.setLayerProps(i, { locked: !layer.locked })}
                   aria-label={layer.locked ? `Unlock ${layer.name}` : `Lock ${layer.name}`}
                   aria-pressed={layer.locked}
@@ -394,14 +411,17 @@
                 onclick={() => {
                   if (content) contentManager.activeLayer = i;
                 }}
-                ondblclick={() => startRename(layer.id)}
+                ondblclick={() => {
+                  if (editable) startRename(layer.id);
+                }}
                 aria-current={active}
-                title="{layer.name} (double-click to rename)"
+                title="{layer.name}{editable ? ' (double-click to rename)' : ''}"
               >
                 {layer.name}
               </button>
               <button
                 class={layerBtn}
+                disabled={!editable}
                 onclick={() => startRename(layer.id)}
                 aria-label="Rename {layer.name}"
                 title="Rename layer"
@@ -411,7 +431,7 @@
               <div class="flex flex-col">
                 <button
                   class="w-7 h-4.5 grid place-items-center text-content-3 hover:text-content-1 disabled:opacity-30"
-                  disabled={i === contentManager.layers.length - 1}
+                  disabled={!editable || i === contentManager.layers.length - 1}
                   onclick={() => contentManager.moveLayer(i, i + 1)}
                   aria-label="Move {layer.name} up"
                   title="Move up"
@@ -420,7 +440,7 @@
                 </button>
                 <button
                   class="w-7 h-4.5 grid place-items-center text-content-3 hover:text-content-1 disabled:opacity-30"
-                  disabled={i === 0}
+                  disabled={!editable || i === 0}
                   onclick={() => contentManager.moveLayer(i, i - 1)}
                   aria-label="Move {layer.name} down"
                   title="Move down"
@@ -431,7 +451,7 @@
               {#if content}
                 <button
                   class={layerBtn}
-                  disabled={contentLayerCount <= 1}
+                  disabled={!editable || contentLayerCount <= 1}
                   onclick={() => contentManager.deleteLayer(i)}
                   aria-label="Delete {layer.name}"
                   title="Delete layer"
@@ -446,7 +466,8 @@
         {/each}
       </ol>
       <button
-        class="mt-3 w-full p-3 bg-base-2 rounded-xl flex flex-row gap-2 items-center justify-center border-2 border-content-1/15 hover:bg-overlay/30 transition-all active:scale-95 font-semibold"
+        class="mt-3 w-full p-3 bg-base-2 rounded-xl flex flex-row gap-2 items-center justify-center border-2 border-content-1/15 hover:bg-overlay/30 transition-all active:scale-95 font-semibold disabled:opacity-30 disabled:pointer-events-none"
+        disabled={!editable}
         onclick={() => contentManager.addLayer()}
       >
         <IconPlus /> Add layer

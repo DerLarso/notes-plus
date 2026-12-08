@@ -10,28 +10,34 @@ import type { Block } from "#lib/tauri/bindings.ts";
  * itself added, removed or reordered. This works because blocks are never
  * edited in place: a changed block gets a new id, so every edit is "remove
  * some ids, add some blocks", plus a new z-order (`arrange.ts`).
+ *
+ * The same rules serve a list of pages (`pageDiff.ts`), so the functions
+ * take any items with an `id`.
  */
 
-export interface LayerDiff {
-  layerId: string;
+/** Changes to a list of items with ids: what was removed, what was added, and the order after. */
+export interface OrderedDiff<T extends { id: string }> {
   /** Ids the step removed. */
   removed: string[];
-  /** Blocks the step added. */
-  added: Block[];
-  /** Ids of the layer after the step: where added blocks go, and the z-order. */
+  /** Items the step added. */
+  added: T[];
+  /** Ids after the step: where added items go, and the order. */
   order: string[];
-  /** The step changed the z-order of blocks it kept. */
+  /** The step changed the order of items it kept. */
   reordered: boolean;
 }
 
-export function diffBlocks(layerId: string, from: readonly Block[], to: readonly Block[]): LayerDiff {
+export interface LayerDiff extends OrderedDiff<Block> {
+  layerId: string;
+}
+
+export function diffOrdered<T extends { id: string }>(from: readonly T[], to: readonly T[]): OrderedDiff<T> {
   const fromIds = new Set(from.map((b) => b.id));
   const toIds = new Set(to.map((b) => b.id));
-  const kept = (ids: Set<string>) => (b: Block) => ids.has(b.id);
+  const kept = (ids: Set<string>) => (b: T) => ids.has(b.id);
   const keptFrom = from.filter(kept(toIds));
   const keptTo = to.filter(kept(fromIds));
   return {
-    layerId,
     removed: from.filter((b) => !toIds.has(b.id)).map((b) => b.id),
     added: to.filter((b) => !fromIds.has(b.id)),
     order: to.map((b) => b.id),
@@ -39,26 +45,30 @@ export function diffBlocks(layerId: string, from: readonly Block[], to: readonly
   };
 }
 
-export function isEmptyDiff(d: LayerDiff) {
+export function diffBlocks(layerId: string, from: readonly Block[], to: readonly Block[]): LayerDiff {
+  return { layerId, ...diffOrdered(from, to) };
+}
+
+export function isEmptyDiff(d: { removed: readonly string[]; added: readonly unknown[]; reordered: boolean }) {
   return d.removed.length === 0 && d.added.length === 0 && !d.reordered;
 }
 
 /**
- * Applies `diff` to `current`. Added blocks go right after the block that
+ * Applies `diff` to `current`. Added items go right after the item that
  * preceded them in `diff.order`, or after its last surviving predecessor;
- * blocks named in `diff.order` then take that relative order, while blocks
- * it does not know (added elsewhere since) keep their places. Ids already
+ * items named in `diff.order` then take that relative order, while items it
+ * does not know (added elsewhere since) keep their places. Ids already
  * present are not added twice, so applying a diff again is a no-op.
  * Returns `current` itself when nothing changes.
  */
-export function applyLayerDiff(current: readonly Block[], diff: LayerDiff): Block[] {
-  if (isEmptyDiff(diff)) return current as Block[];
+export function applyOrdered<T extends { id: string }>(current: readonly T[], diff: OrderedDiff<T>): T[] {
+  if (isEmptyDiff(diff)) return current as T[];
   const removed = new Set(diff.removed);
   const present = new Set(current.map((b) => b.id));
   const added = new Map(diff.added.filter((b) => !present.has(b.id)).map((b) => [b.id, b]));
 
-  // Blocks to insert after each anchor id (null: before everything).
-  const after = new Map<string | null, Block[]>();
+  // Items to insert after each anchor id (null: before everything).
+  const after = new Map<string | null, T[]>();
   let anchor: string | null = null;
   for (const id of diff.order) {
     const b = added.get(id);
@@ -71,7 +81,7 @@ export function applyLayerDiff(current: readonly Block[], diff: LayerDiff): Bloc
     else after.set(anchor, [b]);
   }
 
-  const out: Block[] = [...(after.get(null) ?? [])];
+  const out: T[] = [...(after.get(null) ?? [])];
   after.delete(null);
   for (const b of current) {
     if (!removed.has(b.id)) out.push(b);
@@ -85,7 +95,7 @@ export function applyLayerDiff(current: readonly Block[], diff: LayerDiff): Bloc
   for (const rest of after.values()) out.push(...rest);
 
   if (diff.reordered) {
-    // The slots of known blocks, refilled in the diff's order.
+    // The slots of known items, refilled in the diff's order.
     const rank = new Map(diff.order.map((id, i) => [id, i]));
     const slots: number[] = [];
     out.forEach((b, i) => rank.has(b.id) && slots.push(i));
@@ -93,7 +103,11 @@ export function applyLayerDiff(current: readonly Block[], diff: LayerDiff): Bloc
     slots.forEach((slot, i) => (out[slot] = known[i]));
   }
 
-  return sameItems(out, current) ? (current as Block[]) : out;
+  return sameItems(out, current) ? (current as T[]) : out;
+}
+
+export function applyLayerDiff(current: readonly Block[], diff: LayerDiff): Block[] {
+  return applyOrdered(current, diff);
 }
 
 /**

@@ -57,6 +57,11 @@ export interface ToolDef {
   size?: SizeSpec;
   /** Opacity of strokes drawn with this tool. */
   opacity?: number;
+  /**
+   * A pointer that never draws or saves (the laser). Not offered as a tool
+   * to switch to, e.g. by the barrel button's two-tools double press.
+   */
+  transient?: boolean;
 }
 
 export const TOOLS = {
@@ -117,12 +122,16 @@ export const TOOLS = {
     action: "Point",
     icon: IconPointer,
     handlers: laser,
+    transient: true,
   },
 } as const satisfies Record<string, ToolDef>;
 
 export type Tool = keyof typeof TOOLS;
 
 export const TOOL_IDS = Object.keys(TOOLS) as Tool[];
+
+/** The tools a user may switch to (not transient ones such as the laser). */
+export const SWITCHABLE_TOOLS = TOOL_IDS.filter((id) => !toolDef(id).transient);
 
 export function toolDef(t: Tool): ToolDef {
   return TOOLS[t];

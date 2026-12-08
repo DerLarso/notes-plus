@@ -11,6 +11,7 @@ import { layoutRichText, resolveFontFamily } from "../text";
 import { isHighlight, type Assets, type InkColor } from "./draw";
 import { adaptInk, isDarkPaper } from "../inkColor";
 import { fillPathData, strokeFill } from "../fills";
+import { PAPER_BACKGROUND, resolveBackground, TRANSPARENT_BACKGROUND, type ResolvedBackground } from "./background";
 
 /*
  * Vector export. Mirrors `drawBlock`/`drawPaper` in draw.ts, but produces an
@@ -19,8 +20,10 @@ import { fillPathData, strokeFill } from "../fills";
  */
 
 export interface SvgOptions {
-  /** Draw paper colour, ruling and PDF background. Off: transparent. */
+  /** Draw paper colour, ruling and PDF background. Off: transparent. Ignored with `background`. */
   paper?: boolean;
+  /** What is drawn behind the ink (export, see `background.ts`); `paper` decides when absent. */
+  background?: ResolvedBackground;
   /** Only include blocks with these ids. */
   only?: Set<string>;
   /** Output dimensions in CSS pixels (defaults to `area`'s width/height). */
@@ -178,8 +181,9 @@ export function areaToSvg(
   page: Page,
   assets: Assets,
   area: ContentBounds,
-  { paper = true, only, size, dateLabel }: SvgOptions = {},
+  { paper = true, background, only, size, dateLabel }: SvgOptions = {},
 ): string {
+  const bg = background ?? resolveBackground(paper ? PAPER_BACKGROUND : TRANSPARENT_BACKGROUND, page.background_color);
   const sheet = isEndless(page)
     ? boundsFromRect(0, 0, page.width, Math.max(area.max.y, endlessMinHeight(page.width)))
     : pageRect(page);
@@ -188,20 +192,25 @@ export function areaToSvg(
     ? `<defs><clipPath id="sheet"><rect x="0" y="0" width="${sheet.width}" height="${sheet.height}"/></clipPath></defs>`
     : "";
 
-  const base =
-    paper && paperArea
-      ? paperBaseSvg(page, paperArea, dateLabel) +
-        (!hasPdfLayer(page.layers) ? paperPdfSvg(page, assets) : "") +
-        (!hasPatternLayer(page.layers) ? paperPatternSvg(page, paperArea) : "")
+  // A plain colour covers the output; paper paints its own sheet below.
+  const cover =
+    bg.fill && !bg.paper
+      ? `<rect x="${n(area.min.x)}" y="${n(area.min.y)}" width="${n(area.width)}" height="${n(area.height)}" fill="${esc(bg.fill)}"/>`
       : "";
+  const sheetSvg =
+    bg.paper && paperArea
+      ? paperBaseSvg(page, paperArea, dateLabel) + (!hasPdfLayer(page.layers) ? paperPdfSvg(page, assets) : "")
+      : "";
+  const ruling = bg.pattern && paperArea && !hasPatternLayer(page.layers) ? paperPatternSvg(page, paperArea) : "";
+  const base = cover + sheetSvg + ruling;
 
-  const ink = (c: string) => adaptInk(c, page.background_color);
-  const darkPaper = isDarkPaper(page.background_color);
+  const ink = (c: string) => adaptInk(c, bg.ink);
+  const darkPaper = isDarkPaper(bg.ink);
   const layers = page.layers
     .filter((l) => l.visible)
     .map((l) => {
-      if (isPdfLayer(l)) return paper && paperArea ? paperPdfSvg(page, assets) : "";
-      if (isPatternLayer(l)) return paper && paperArea ? paperPatternSvg(page, paperArea) : "";
+      if (isPdfLayer(l)) return bg.paper && paperArea ? paperPdfSvg(page, assets) : "";
+      if (isPatternLayer(l)) return bg.pattern && paperArea ? paperPatternSvg(page, paperArea) : "";
       const blocks = l.blocks.filter((b) => !only || only.has(b.id));
       const body = blocks.map((b) => blockSvg(b, assets, ink, darkPaper)).join("");
       // Highlighters blend only within their layer, as in the editor (`drawLayer`).

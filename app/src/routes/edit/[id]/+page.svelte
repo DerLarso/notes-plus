@@ -26,6 +26,7 @@
   import { isPatternLayer, isPdfLayer } from "#lib/editor/layers.ts";
   import { resolve } from "$app/paths";
   import { IconEye } from "@tabler/icons-svelte";
+  import { collabManager } from "#lib/collab/collabManager.svelte.ts";
 
   let cursorX = $state(0);
   let cursorY = $state(0);
@@ -118,7 +119,7 @@
   // the lasso (blockClipboard).
   $effect(() => {
     const onPaste = (e: ClipboardEvent) => {
-      if (!tabManager.tab) return;
+      if (!tabManager.tab || collabManager.isViewOnlyTab(tabManager.tab)) return;
       if (e.target instanceof HTMLElement && e.target.closest("input, textarea, [contenteditable]")) return;
       const file = [...(e.clipboardData?.files ?? [])].find((f) =>
         f.type.startsWith("image/"),
@@ -233,12 +234,14 @@
     {/each}
   </svg>
   <TextEditorOverlay />
-  <ToolCursor visible={cursorVisible} x={cursorX} y={cursorY} />
+  <ToolCursor visible={cursorVisible && !collabManager.isViewOnlyTab(tabManager.tab)} x={cursorX} y={cursorY} />
   <LassoMenu />
 </div>
 
 {#if !canvasManager.focusMode}
-  <Toolbar />
+  {#if !collabManager.isViewOnlyTab(tabManager.tab)}
+    <Toolbar />
+  {/if}
   <ViewControls />
   <PageRail />
 {:else}
@@ -253,4 +256,14 @@
   </button>
 {/if}
 <PdfImportDialog />
-<ZoomWritingBox part="strip" />
+{#if !collabManager.isViewOnlyTab(tabManager.tab)}
+  <ZoomWritingBox part="strip" />
+{:else}
+  <div
+    data-ui="true"
+    class="absolute top-3 left-1/2 -translate-x-1/2 z-30 h-8 px-3 flex flex-row items-center gap-1.5 rounded-full bg-base-1/85 backdrop-blur-md shadow border border-content-1/10 text-xs font-medium text-content-2 pointer-events-none"
+  >
+    <IconEye size={14} class="text-primary" />
+    <span>View-only session</span>
+  </div>
+{/if}

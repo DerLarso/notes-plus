@@ -1,10 +1,9 @@
-import { emitTo } from "@tauri-apps/api/event";
-import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
+import { channel, commands } from "#lib/platform/index.ts";
 import { canvasManager } from "#lib/editor/state/canvasManager.svelte.ts";
 import { snapshotNote } from "#lib/editor/plain.svelte.ts";
 import { saveTab } from "#lib/editor/handleSave.svelte.ts";
 import type { Layer, NoteData, Page } from "#lib/tauri/bindings.ts";
-import { commands } from "#lib/tauri/bindings.ts";
+import { collabManager } from "#lib/collab/collabManager.svelte.ts";
 import { popupManager } from "./popupManager.svelte";
 import type { HistoryChange } from "./historyManager.svelte";
 import { applyLayerDiff, type LayerDiff } from "./layerDiff";
@@ -56,8 +55,8 @@ type SyncMessage =
   | { kind: "save"; noteId: string; sender: string }
   | { kind: "saved"; noteId: string; path?: string; external: boolean; ok: boolean; requestedBy?: string };
 
-const myLabel = () => getCurrentWebviewWindow().label;
-const send = (to: string, msg: SyncMessage) => emitTo(to, NOTE_SYNC_EVENT, msg).catch(() => {});
+const myLabel = () => channel.label();
+const send = (to: string, msg: SyncMessage) => channel.emitTo(to, NOTE_SYNC_EVENT, msg).catch(() => {});
 
 class LinkedNotesManager {
   #listening = false;
@@ -69,9 +68,8 @@ class LinkedNotesManager {
     this.#listening = true;
 
     // Window-scoped: a plain `listen` also hears what is sent to other windows.
-    const win = getCurrentWebviewWindow();
-    const u1 = await win.listen<LinkLifecyclePayload>(LINK_LIFECYCLE_EVENT, (e) => this.#lifecycle(e.payload));
-    const u2 = await win.listen<SyncMessage>(NOTE_SYNC_EVENT, (e) => this.#sync(e.payload));
+    const u1 = await channel.listen<LinkLifecyclePayload>(LINK_LIFECYCLE_EVENT, (payload) => this.#lifecycle(payload));
+    const u2 = await channel.listen<SyncMessage>(NOTE_SYNC_EVENT, (payload) => this.#sync(payload));
 
     return () => {
       u1();
@@ -82,11 +80,22 @@ class LinkedNotesManager {
 
   /** Sends a tab's own edits, undos and redos to the other windows. */
   attachTab(tab: Tab) {
-    tab.history.onCommit = (change) => this.#onLocalChange(tab, change);
+    tab.history.onCommit = (change) => {
+      this.#onLocalChange(tab, change);
+      collabManager.onLocalCommit(tab, change);
+    };
   }
 
   /** Opens a linked second window viewing and editing the same notebook. */
   async duplicateInNewWindow(tab: Tab) {
+    // A live session's peers follow this window's tab only, so a second window would miss its edits.
+    if (collabManager.ownsTab(tab)) {
+      popupManager.add({
+        type: "info",
+        message: "This notebook is in a live session, so it cannot be opened in another window too. Leave the session first.",
+      });
+      return;
+    }
     // From a mirror too: Rust knows the real owner by note id.
     const label = await commands.openLinkedWindow(tab.note.meta.id, tab.path ?? null);
     if (!label) popupManager.add({ type: "destructive", message: "Could not open a linked window." });

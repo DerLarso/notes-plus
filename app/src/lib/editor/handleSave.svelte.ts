@@ -5,7 +5,8 @@ import { linkedNotes } from "#lib/state/linkedNotes.svelte.ts";
 
 /** Why Save As and "Save to library" wait until a note is open in one window only. */
 export const LINKED_NEW_NOTE = "Close this notebook's other windows first: this saves it as a new notebook.";
-import { commands, type NoteData } from "#lib/tauri/bindings.ts";
+import { commands } from "#lib/platform/index.ts";
+import type { NoteData } from "#lib/tauri/bindings.ts";
 import { sessionAssets } from "./assets.ts";
 import { notePreview } from "./render/page";
 import { snapshotNote } from "./plain.svelte";

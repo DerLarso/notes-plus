@@ -1,4 +1,4 @@
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { platformWindow } from "#lib/platform/index.ts";
 import { settingsStore } from "./settingsStore.svelte.ts";
 
 /**
@@ -29,7 +29,7 @@ class TitleBar {
 
   async follow(want: boolean) {
     if (!LIVE_SWITCH || want === this.system) return;
-    await getCurrentWindow().setDecorations(want);
+    await platformWindow.setDecorations(want);
     this.system = want;
   }
 }

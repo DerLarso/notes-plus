@@ -1,6 +1,4 @@
-import { emitTo } from "@tauri-apps/api/event";
-import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
-import { commands, events } from "#lib/tauri/bindings.ts";
+import { channel, commands, events } from "#lib/platform/index.ts";
 import { popupManager } from "#lib/state/popupManager.svelte.ts";
 import { AUDIENCE, PRESENT_EVENT, READY_EVENT, type PresentMessage, type ViewMode } from "./protocol";
 
@@ -33,8 +31,8 @@ class Presenter {
   async #listen() {
     if (this.#listening) return;
     this.#listening = true;
-    await getCurrentWebviewWindow().listen(READY_EVENT, () => this.resync++);
-    await events.presentEnded(getCurrentWebviewWindow()).listen(() => this.#reset());
+    await channel.listen(READY_EVENT, () => this.resync++);
+    await events.presentEnded(() => this.#reset());
   }
 
   async start() {
@@ -110,7 +108,7 @@ class Presenter {
       this.#frame = 0;
       const batch = [...this.#queue.values()];
       this.#queue.clear();
-      for (const m of batch) emitTo(AUDIENCE, PRESENT_EVENT, m).catch(() => {});
+      for (const m of batch) channel.emitTo(AUDIENCE, PRESENT_EVENT, m).catch(() => {});
     });
   }
 }

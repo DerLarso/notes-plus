@@ -1,13 +1,15 @@
 import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
 import { cropDialog } from "#lib/editor/state/cropDialog.svelte.ts";
-import { commands, type NoteData } from "#lib/tauri/bindings.ts";
+import { commands } from "#lib/platform/index.ts";
+import type { NoteData } from "#lib/tauri/bindings.ts";
 import { contentManager } from "./contentManager.svelte";
 import { EMPTY_NOTE } from "./defaultsStore.svelte";
 import { overlayManager } from "./overlayManager.svelte";
 import { popupManager } from "./popupManager.svelte";
 import { Tab } from "./tab.svelte";
 import { linkedNotes } from "./linkedNotes.svelte";
+import { collabManager } from "#lib/collab/collabManager.svelte.ts";
 
 class TabManager {
   #tabs = $state<Tab[]>([]);
@@ -104,12 +106,12 @@ class TabManager {
   /** Undo and redo wait while cropping: the dialog applies its crop to the
    *  page or selection it opened with, which undo could change under it. */
   undo() {
-    if (cropDialog.current) return;
+    if (cropDialog.current || collabManager.isViewOnlyTab(this.tab)) return;
     this.tab?.history.undo();
   }
 
   redo() {
-    if (cropDialog.current) return;
+    if (cropDialog.current || collabManager.isViewOnlyTab(this.tab)) return;
     this.tab?.history.redo();
   }
 
@@ -145,6 +147,9 @@ class TabManager {
  * attachment session, unless a linked window still uses that.
  */
 export async function release(tab: Tab) {
+  if (collabManager.ownsTab(tab)) {
+    await collabManager.leaveRoom();
+  }
   if (tab.path && !tab.linkedOwner) await commands.unregisterOpenFile(tab.path);
   const stillOpenElsewhere = await commands.leaveLinkedNote(tab.note.meta.id);
   if (!stillOpenElsewhere) await commands.closeAssetSession(tab.assets);

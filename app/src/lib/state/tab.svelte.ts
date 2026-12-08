@@ -25,6 +25,11 @@ export class Tab {
   linkedOwner = $state<string>();
   /** Window labels of linked mirrors currently viewing this owned notebook. */
   linkedMirrors = $state<string[]>([]);
+  /**
+   * This window is a view-only guest of a live session. The notebook is the
+   * host's, so nothing here is ever unsaved (set by `collabManager`).
+   */
+  viewOnlyGuest = $state(false);
   history = new HistoryManager();
   /** True while a save of this tab is in flight. */
   saving = $state(false);
@@ -57,7 +62,7 @@ export class Tab {
   }
 
   get unsaved() {
-    if (this.linkedOwner) return false;
+    if (this.linkedOwner || this.viewOnlyGuest) return false;
     // Closing it would lose it, edited or not.
     if (this.unfiled) return true;
     return this.#edits !== this.#savedEdits || this.history.isDirty;

@@ -33,6 +33,8 @@
   import { spacingRange } from "#lib/editor/paper.ts";
   import { UNITS_PER_INCH } from "#lib/editor/pageFormats.ts";
   import { canvasManager } from "#lib/editor/state/canvasManager.svelte.ts";
+  import { tabManager } from "#lib/state/tabManager.svelte.ts";
+  import { collabManager } from "#lib/collab/collabManager.svelte.ts";
 
   /*
    * Page setup. Every control applies to the page immediately (and is one
@@ -54,6 +56,8 @@
   });
   const pageIndex = $derived(Math.min(activeIndex, Math.max(0, contentManager.pages.length - 1)));
   const page = $derived(contentManager.pages[pageIndex]);
+  // View-only collab session: the page can be looked at, not changed.
+  const editable = $derived(!collabManager.isViewOnlyTab(tabManager.tab));
 
   const detected = $derived(page ? detectFormat(page) : null);
   const orientation = $derived<Orientation>(detected?.orientation ?? "portrait");
@@ -179,6 +183,9 @@
 
 {#if page}
   <Overlay {visible} closeCb={() => overlayManager.close()} title="Page setup" minHeight>
+    <!-- inert: the controls here are custom (Slider, ColorInput), so only the
+         inert attribute keeps every one of them from changing the page. -->
+    <div class={["flex flex-col gap-4 transition-opacity", !editable && "opacity-45"]} inert={!editable}>
     <div class="flex flex-row gap-2 items-center">
       <div class="flex-1">
         <Input
@@ -458,6 +465,7 @@
         Apply size and paper to all {contentManager.pages.length} pages
       </button>
     {/if}
+    </div>
   </Overlay>
 {/if}
 

@@ -5,6 +5,27 @@ import { applyLayerDiff, diffBlocks, isEmptyDiff, rebaseBlocks } from "./layerDi
 const b = (id: string) => ({ type: "Text", id, x: 0, y: 0, width: 10, text: id, font_size: 12, color: "#000" }) as Block;
 const ids = (blocks: Block[]) => blocks.map((x) => x.id).join("");
 
+describe("the eraser's cuts on a layer another window changed", () => {
+  // The eraser started on [a, b] and cut "a" into two pieces: its own change is `cut`.
+  const start = [b("a"), b("b")];
+  const cut = [b("a1"), b("a2"), b("b")];
+
+  it("keeps a block added during the gesture and applies the cut", () => {
+    const current = [b("a"), b("b"), b("r")];
+    expect(ids(rebaseBlocks(current, "l", start, cut))).toBe("a1a2br");
+  });
+
+  it("does not bring back a block another window removed", () => {
+    const current = [b("a"), b("r")];
+    expect(ids(rebaseBlocks(current, "l", start, cut))).toBe("a1a2r");
+  });
+
+  it("keeps the layer's array when the cut changes nothing", () => {
+    const current = [b("a"), b("b")];
+    expect(rebaseBlocks(current, "l", start, start)).toEqual(current);
+  });
+});
+
 describe("layer diffs", () => {
   it("reproduces the step on an unchanged layer", () => {
     const from = [b("a"), b("b"), b("c")];

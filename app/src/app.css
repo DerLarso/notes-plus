@@ -8,10 +8,14 @@ body {
 }
 
 @layer base {
+  /* Panning and scrolling only: no pinch or double-tap zoom of the page.
+     Elements with their own touch-action (the editor, `touch-none`) only
+     narrow it further, and scroll containers inherit pan-y. */
   html,
   body {
     overflow: hidden;
     overscroll-behavior: none;
+    touch-action: pan-x pan-y;
   }
 
   * {

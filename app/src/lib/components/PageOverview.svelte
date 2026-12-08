@@ -45,6 +45,8 @@
   import { pageClipboard } from "#lib/state/pageClipboard.svelte.ts";
   import { contextMenu, contextMenuState, type MenuItem } from "#lib/state/contextMenu.svelte.ts";
   import { overlayManager } from "#lib/state/overlayManager.svelte.ts";
+  import { tabManager } from "#lib/state/tabManager.svelte.ts";
+  import { collabManager } from "#lib/collab/collabManager.svelte.ts";
   import type { Page, PageSection } from "#lib/tauri/bindings.ts";
   import PageThumbnail from "./PageThumbnail.svelte";
 
@@ -70,6 +72,8 @@
   let scroller = $state<HTMLElement>();
 
   const selectedIndices = $derived(pages.flatMap((p, i) => (selected.has(p.id) ? [i] : [])));
+  /* A view-only guest of a live session can look at the pages, not change them. */
+  const editable = $derived(!collabManager.isViewOnlyTab(tabManager.tab));
 
   $effect(() => {
     if (open) {
@@ -179,6 +183,7 @@
       {
         label: "Page setup…",
         icon: IconSettings,
+        disabled: !editable,
         onSelect: () => overlayManager.push(`pagesettings-${i}`),
       },
       {
@@ -192,29 +197,32 @@
       {
         label: page.bookmarked ? "Remove bookmark" : "Bookmark page",
         icon: page.bookmarked ? IconStar : IconStarFilled,
+        disabled: !editable,
         onSelect: () => contentManager.toggleBookmark(i),
       },
-      { label: "Duplicate", icon: IconCopy, onSelect: () => contentManager.duplicatePages([i]) },
+      { label: "Duplicate", icon: IconCopy, disabled: !editable, onSelect: () => contentManager.duplicatePages([i]) },
       { label: "Copy page", icon: IconClipboard, onSelect: () => pageClipboard.copy([i]) },
-      { label: "Cut page", icon: IconScissors, onSelect: () => pageClipboard.cut([i]) },
+      { label: "Cut page", icon: IconScissors, disabled: !editable, onSelect: () => pageClipboard.cut([i]) },
       ...(clip
-        ? [{ label: `Paste ${clipLabel} after this`, icon: IconClipboard, onSelect: () => pageClipboard.paste(i + 1) }]
+        ? [{ label: `Paste ${clipLabel} after this`, icon: IconClipboard, disabled: !editable, onSelect: () => pageClipboard.paste(i + 1) }]
         : []),
       ...(i < pages.length - 1
         ? [
             {
               label: "Merge with next page",
               icon: IconArrowMerge,
+              disabled: !editable,
               onSelect: () => contentManager.mergePages([i, i + 1]),
             },
           ]
         : []),
-      { label: "Start a section here", icon: IconBookmark, onSelect: () => sectionFrom(i) },
+      { label: "Start a section here", icon: IconBookmark, disabled: !editable, onSelect: () => sectionFrom(i) },
       {
         label: "Delete page",
         icon: IconTrash,
         destructive: true,
         separator: true,
+        disabled: !editable,
         onSelect: () => contentManager.deletePages([i]),
       },
     ];
@@ -224,17 +232,17 @@
     const s = g.section!;
     const indices = g.pages.map((_, k) => g.start + k);
     return [
-      { label: "Rename…", icon: IconCursorText, onSelect: () => (renaming = s.id) },
+      { label: "Rename…", icon: IconCursorText, disabled: !editable, onSelect: () => (renaming = s.id) },
       {
         label: "Move section up",
         icon: IconArrowUp,
-        disabled: gi === 0,
+        disabled: !editable || gi === 0,
         onSelect: () => contentManager.restructure("Move section", (p) => moveGroup(p, g.start, -1)),
       },
       {
         label: "Move section down",
         icon: IconArrowDown,
-        disabled: gi === gs.length - 1,
+        disabled: !editable || gi === gs.length - 1,
         onSelect: () => contentManager.restructure("Move section", (p) => moveGroup(p, g.start, 1)),
       },
       {
@@ -254,12 +262,14 @@
         label: "Remove section (keep pages)",
         icon: IconBookmarkOff,
         separator: true,
+        disabled: !editable,
         onSelect: () => contentManager.restructure("Remove section", (p) => removeSection(p, s.id)),
       },
       {
         label: `Delete section and ${g.pages.length === 1 ? "its page" : `its ${g.pages.length} pages`}`,
         icon: IconTrash,
         destructive: true,
+        disabled: !editable,
         onSelect: () => contentManager.deletePages(indices),
       },
     ];
@@ -300,7 +310,7 @@
   let frame = 0;
 
   function startDrag(e: PointerEvent, page: Page, fromGrip: boolean) {
-    if (e.button !== 0 || renaming) return;
+    if (e.button !== 0 || renaming || !editable) return;
     // Away from the grip only a mouse drags; a finger or pen scrolls.
     if (!fromGrip && e.pointerType !== "mouse") return;
     e.stopPropagation();
@@ -487,21 +497,21 @@
           {selected.size} selected
         </span>
         <div class="flex-1"></div>
-        <button class={barBtn} disabled={!selected.size} onclick={groupSelection}>
+        <button class={barBtn} disabled={!editable || !selected.size} onclick={groupSelection}>
           <IconBookmark size={20} /> Make section
         </button>
-        <button class={barBtn} disabled={!selected.size} onclick={duplicateSelection}>
+        <button class={barBtn} disabled={!editable || !selected.size} onclick={duplicateSelection}>
           <IconCopy size={20} /> Duplicate
         </button>
         <button class={barBtn} disabled={!selected.size} onclick={() => pageClipboard.copy(selectedIndices)}>
           <IconClipboard size={20} /> Copy
         </button>
-        <button class={barBtn} disabled={!selected.size} onclick={cutSelection}>
+        <button class={barBtn} disabled={!editable || !selected.size} onclick={cutSelection}>
           <IconScissors size={20} /> Cut
         </button>
         <button
           class={barBtn}
-          disabled={selected.size < 2}
+          disabled={!editable || selected.size < 2}
           onclick={mergeSelection}
           title="Put everything on the selected pages onto the first of them"
         >
@@ -514,7 +524,7 @@
         >
           <IconFileExport size={20} /> Export
         </button>
-        <button class={[barBtn, "text-destructive"]} disabled={!selected.size} onclick={deleteSelection}>
+        <button class={[barBtn, "text-destructive"]} disabled={!editable || !selected.size} onclick={deleteSelection}>
           <IconTrash size={20} /> Delete
         </button>
         <button
@@ -533,6 +543,7 @@
         {#if clip}
           <button
             class="{barBtn} text-primary"
+            disabled={!editable}
             onclick={() => pageClipboard.paste(pages.length)}
             title="Paste {clipLabel} from “{pageClipboard.source}” at the end (or use a page's menu to paste after it)"
           >
@@ -544,6 +555,7 @@
         </button>
         <button
           class={barBtn}
+          disabled={!editable}
           onclick={() => {
             const name = nextSectionName(pages);
             contentManager.addSection(name);
@@ -552,7 +564,7 @@
         >
           <IconBookmark size={20} /> New section
         </button>
-        <button class={barBtn} onclick={() => contentManager.addPage(pages.length - 1)}>
+        <button class={barBtn} disabled={!editable} onclick={() => contentManager.addPage(pages.length - 1)}>
           <IconPlus size={20} /> Add page
         </button>
         <button class={iconBtn} onclick={close} aria-label="Close" title="Close (Esc)">
@@ -599,6 +611,7 @@
               {:else}
                 <button
                   class="h-10 px-2 rounded-lg text-lg font-semibold truncate hover:bg-overlay/30"
+                  disabled={!editable}
                   onclick={() => (renaming = s.id)}
                   title="Rename"
                 >

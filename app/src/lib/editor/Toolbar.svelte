@@ -38,7 +38,7 @@
   import { insertImageFile, pickFiles } from "./import/image";
   import { isPdf, pdfImport } from "./import/pdfImport.svelte";
   import { bytesToBase64, extractEmbeddedRnpf } from "./export/embed";
-  import { commands } from "#lib/tauri/bindings.ts";
+  import { commands } from "#lib/platform/index.ts";
   import { openNotes } from "#lib/util/notes.svelte.ts";
   import type { PenPreset, ToolbarDock } from "#lib/tauri/bindings.ts";
   import { contextMenu, contextMenuState, type MenuItem } from "#lib/state/contextMenu.svelte.ts";

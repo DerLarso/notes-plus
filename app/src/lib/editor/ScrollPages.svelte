@@ -5,6 +5,7 @@
   import type { Attachment } from "svelte/attachments";
   import { displayPaper } from "./inkColor";
   import { cachedImage, imageKey, imageScale, pageDeps, renderImage, sameDeps } from "./render/pageImages";
+  import { pageAssetRevs } from "#lib/editor/assetRevisions.svelte.ts";
   import { offsetFrom } from "./scrollLayout";
   import { canvasManager } from "./state/canvasManager.svelte";
 
@@ -72,7 +73,7 @@
       imageScale(v.page, zoom, canvasManager.dpr),
       settingsStore.store.dark_pages,
       settingsStore.store.page_dates,
-      pageDeps(v.page),
+      [...pageDeps(v.page), ...pageAssetRevs(v.page)],
     )}
   ></div>
 {/each}
