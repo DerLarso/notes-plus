@@ -90,3 +90,111 @@ jobs:
       - name: Plugin tests (GoodNotes)
         working-directory: plugins/goodnotes
         run: bun test
+
+  # The web build and the suites that need the wasm packages. The wasm is built
+  # here, so those suites run instead of skipping. Only the wasm crates and the
+  # web frontend are built, so this job needs no Tauri system packages.
+  web:
+    name: Web and wasm
+    runs-on: ubuntu-24.04
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # wasm-opt, which wasm-pack runs on the release build, as the Dockerfile does.
+      - name: Install binaryen
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y binaryen
+
+      - uses: jdx/mise-action@v5
+
+      - name: Add the wasm32 target
+        run: mise exec -- rustup target add wasm32-unknown-unknown
+
+      # Prebuilt binaries, so nothing is compiled and nothing needs caching.
+      # wasm-bindgen must be the version of the wasm-bindgen crate in Cargo.lock.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack,wasm-bindgen@0.2.130
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('app/bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+
+      - name: Install frontend dependencies
+        working-directory: app
+        run: bun install --frozen-lockfile
+
+      # build-web already builds the release wasm (build-wasm-release), so the
+      # dev build of build-wasm would compile the same crates a second time.
+      - name: Build the web app
+        run: mise run build-web
+
+      - name: Check the web build
+        run: |
+          fail=0
+          for f in app/build/service-worker.js app/build/manifest.webmanifest; do
+            if [ ! -f "$f" ]; then
+              echo "missing $f"
+              fail=1
+            fi
+          done
+          if [ -z "$(find app/build -name '*.wasm' -print -quit)" ]; then
+            echo "no .wasm file in app/build"
+            fail=1
+          fi
+          exit "$fail"
+
+      - name: wasm32 checks
+        run: |
+          mise run check-common-wasm
+          mise run check-collab-wasm
+
+      # The wasm suites skip silently when their files are missing, so a
+      # missing file would turn into a green run. Require them first.
+      - name: Check the wasm test inputs
+        run: |
+          for f in app/src/lib/platform/wasm/common_wasm.js \
+                   app/src/lib/platform/wasm/common_wasm_bg.wasm \
+                   app/src/lib/collab/wasm/collab_wasm.js \
+                   app/src/lib/collab/wasm/collab_wasm_bg.wasm; do
+            if [ ! -f "$f" ]; then
+              echo "missing $f: the wasm suites would be skipped"
+              exit 1
+            fi
+          done
+
+      - name: Frontend tests (with wasm)
+        working-directory: app
+        run: bunx vitest run
+
+  # The web server's Go tests. The Docker build runs them as well, but only for
+  # changes to docker/ or the app; this job is quick feedback on every change.
+  server:
+    name: Web server (Go)
+    runs-on: ubuntu-24.04
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # The module has no go.sum (standard library only), so there is no
+      # dependency cache to save.
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: docker/web-server/go.mod
+          cache: false
+
+      - name: Vet and test
+        working-directory: docker/web-server
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          go vet ./...
+          go test -count=1 ./...
