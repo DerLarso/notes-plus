@@ -1,0 +1,42 @@
+# Build context for the web image. The build reads app/, the wasm crates and
+# the workspace manifests; everything else stays out (see Dockerfile).
+
+# Version control and build output
+.git
+**/target
+**/node_modules
+app/build
+app/.svelte-kit
+app/src/lib/platform/wasm
+app/src/lib/collab/wasm
+.vite
+graphify-out
+temp
+**/*.log
+
+# Docs and notes: the build does not read any Markdown (AGENTS.md, STYLE.md, ROADMAP.md, FINDINGS.md)
+**/*.md
+FINDINGS.md
+/docs
+/screenshots
+
+# Agent, CI and editor configuration
+.agents
+.github
+.claude
+.gemini
+.jj
+.vscode
+.idea
+*.swp
+
+# Desktop-only plugins at the repo root (the app's src/lib/plugins is different and is kept)
+/plugins
+
+# OS junk
+**/.DS_Store
+**/Thumbs.db
+
+# Not needed inside the image
+Dockerfile
+.dockerignore
