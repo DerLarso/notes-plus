@@ -32,30 +32,30 @@ pub fn run() {
 
     let mut tauri_builder = tauri::Builder::default();
 
-    // #[cfg(desktop)]
-    // {
-    //     tauri_builder =
-    //         tauri_builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
-    //             use std::path::PathBuf;
+    #[cfg(desktop)]
+    {
+        tauri_builder =
+            tauri_builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+                use std::path::PathBuf;
 
-    //             use crate::{structs::ResultExt, util::handle_args};
-    //             use tauri::Manager;
+                use crate::{structs::ResultExt, util::handle_args};
+                use tauri::Manager;
 
-    //             handle_args(app, Some(args), Some(PathBuf::from(cwd))).unwrap_or_display(());
+                handle_args(app, Some(args), Some(PathBuf::from(cwd))).unwrap_or_display(());
 
-    //             let target = app.state::<windows::WindowRegistry>().target_window(app);
-    //             if let Some(win) = app.get_webview_window(&target) {
-    //                 let _ = win.unminimize();
-    //                 let _ = win.set_focus();
-    //             }
-    //         }));
+                let target = app.state::<windows::WindowRegistry>().target_window(app);
+                if let Some(win) = app.get_webview_window(&target) {
+                    let _ = win.unminimize();
+                    let _ = win.set_focus();
+                }
+            }));
 
-    //     // Updates (see `commands::update_support` and `updater.svelte.ts`);
-    //     // process restarts the app after an AppImage update.
-    //     tauri_builder = tauri_builder
-    //         .plugin(tauri_plugin_updater::Builder::new().build())
-    //         .plugin(tauri_plugin_process::init());
-    // }
+        // Updates (see `commands::update_support` and `updater.svelte.ts`);
+        // process restarts the app after an AppImage update.
+        tauri_builder = tauri_builder
+            .plugin(tauri_plugin_updater::Builder::new().build())
+            .plugin(tauri_plugin_process::init());
+    }
 
     tauri_builder = tauri_builder
         .plugin(tauri_plugin_store::Builder::new().build())
