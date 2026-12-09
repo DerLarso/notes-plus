@@ -24,15 +24,16 @@ export interface PlatformCapabilities {
   readonly nativeTitleBar: boolean;
   readonly revealInFolder: boolean;
   readonly penWindowDrag: boolean;
-  /** Live peer-to-peer sessions and P2P notebook sharing (iroh, desktop only). */
+  /** Live peer-to-peer sessions and P2P notebook sharing (iroh, native app: desktop and mobile, not web). */
   readonly collab: boolean;
-  /** Earlier versions of a note, kept by the backend (desktop only). */
+  /** Earlier versions of a note, kept by the backend (native app: desktop and mobile, not web). */
   readonly versionHistory: boolean;
   /** "Move to trash" uses the OS trash; without it deletes are permanent. */
   readonly systemTrash: boolean;
   /**
-   * The page can be closed or reloaded without the app's close request (web):
-   * unsaved tabs are then flushed on hide and a leave prompt guards the rest.
+   * The page can be closed, reloaded, or backgrounded without the desktop close
+   * request (web and mobile): unsaved tabs are then flushed on hide and a leave
+   * prompt guards the rest.
    */
   readonly unloadGuard: boolean;
 }

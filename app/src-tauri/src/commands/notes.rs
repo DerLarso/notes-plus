@@ -54,6 +54,7 @@ pub async fn open_notes_dialog(app: tauri::AppHandle, window: tauri::WebviewWind
         };
 
         let mut notes: Vec<PathBuf> = Vec::new();
+        let mut staged_notes: Vec<PathBuf> = Vec::new();
         let mut foreign: Vec<PathBuf> = Vec::new();
         for f in paths {
             if let Some(p) = f.as_path() {
@@ -70,7 +71,7 @@ pub async fn open_notes_dialog(app: tauri::AppHandle, window: tauri::WebviewWind
                 match stage_content_uri(&app, &f) {
                     Ok(staged) => {
                         if common::util::is_rnpf(&staged) {
-                            notes.push(staged);
+                            staged_notes.push(staged);
                         } else {
                             foreign.push(staged);
                         }
@@ -84,7 +85,15 @@ pub async fn open_notes_dialog(app: tauri::AppHandle, window: tauri::WebviewWind
             crate::util::stage_foreign_files_to(&app, label, foreign);
         }
 
-        open_paths(&notes)
+        let mut opened = open_paths(&notes);
+        let assets_store = app.state::<AssetStore>();
+        for staged in &staged_notes {
+            match open_staged_note(&assets_store, staged) {
+                Ok(data) => opened.push(data),
+                Err(e) => display_error_with_path(&staged.display().to_string(), e.into()),
+            }
+        }
+        opened
     })
     .await
     .unwrap_or_default()
@@ -121,6 +130,7 @@ pub async fn peek_note(path: String) -> Option<OpenData> {
 
 /// Opens files dropped on a window or passed on the command line, routing each
 /// to its existing owner window (focusing it) or to the last-focused window.
+#[cfg(any(desktop, test))]
 pub fn open_and_emit(app: &AppHandle, paths: &[PathBuf]) {
     let target = app.state::<crate::windows::WindowRegistry>().target_window(app);
     open_and_emit_to(app, &target, paths);
@@ -347,8 +357,9 @@ pub async fn save_note_dialog(
             // Android `content://` URI: write a clean copy via the fs plugin,
             // then return `None` because a content URI cannot be reused as a
             // filesystem path for later `save_note` calls.
-            if let Err(e) = write_copy_to_uri(&app, &assets, &note_data, preview.as_deref(), &file_path) {
-                show_error(e);
+            match write_copy_to_uri(&app, &assets, &note_data, preview.as_deref(), &file_path) {
+                Ok(()) => show_dialog(DialogType::Success, "Saved a copy.".into()),
+                Err(e) => show_error(e),
             }
             None
         }
@@ -484,41 +495,37 @@ pub async fn open_embedded_note(app: tauri::AppHandle, data_base64: String) -> O
             show_error(format!("Could not stage embedded notebook: {e}"));
             return None;
         }
-        let archive = match Rnpf::new(&tmp) {
-            Ok(a) => a,
+        match open_staged_note(&app.state::<AssetStore>(), &tmp) {
+            Ok(data) => Some(data),
             Err(e) => {
                 display_error(e.into());
-                return None;
+                None
             }
-        };
-        let mut data = match archive.build_data() {
-            Ok(d) => d,
-            Err(e) => {
-                display_error(e.into());
-                return None;
-            }
-        };
-        let assets = match app.state::<AssetStore>().open(&tmp, &archive) {
-            Ok(s) => s,
-            Err(e) => {
-                display_error(e.into());
-                return None;
-            }
-        };
-        // Fresh id + empty path so the opened notebook is unsaved and never overwrites
-        // an existing library note. External: not in the library until saved there,
-        // which the editor's banner offers.
-        data.meta.id = uuid::Uuid::new_v4().to_string();
-        Some(OpenData {
-            is_external: true,
-            path: String::new(),
-            note_data: data,
-            assets,
-        })
+        }
     })
     .await
     .ok()
     .flatten()
+}
+
+/// Opens a staged `.rnpf` archive (extracted from an exported file or copied
+/// from a mobile `content://` URI) as a fresh unsaved editable notebook.
+/// Leaves `path` empty and skips `touch_recent` so the temporary cache file is
+/// never persisted or autosaved into `cache/embedded/`.
+fn open_staged_note(assets_store: &AssetStore, staged: &Path) -> Result<OpenData, RnpfError> {
+    let archive = Rnpf::new(staged)?;
+    let mut data = archive.build_data()?;
+    let assets = assets_store.open(staged, &archive)?;
+    // Fresh id + empty path so the opened notebook is unsaved and never overwrites
+    // an existing library note. External: not in the library until saved there,
+    // which the editor's banner offers.
+    data.meta.id = uuid::Uuid::new_v4().to_string();
+    Ok(OpenData {
+        is_external: true,
+        path: String::new(),
+        note_data: data,
+        assets,
+    })
 }
 
 /// Stages a `.rnpf` copy into the app cache and streams it into a `FilePath::Url`
@@ -549,8 +556,14 @@ fn write_copy_to_uri(
             .fs()
             .open(dest.clone(), opts)
             .map_err(|e| format!("Could not open {dest}: {e}"))?;
-        std::io::copy(&mut src, &mut out)
-            .map_err(|e| format!("Could not write {dest}: {e}"))?;
+        let copy_res = std::io::copy(&mut src, &mut out)
+            .map_err(|e| format!("Could not write {dest}: {e}"));
+        drop(out);
+        #[cfg(target_os = "ios")]
+        let _ = app
+            .fs()
+            .stop_accessing_security_scoped_resource(dest.clone());
+        copy_res?;
         Ok(())
     })();
 
@@ -574,15 +587,24 @@ fn stage_content_uri(app: &AppHandle, file: &FilePath) -> Result<PathBuf, String
         .open(file.clone(), opts)
         .map_err(|e| format!("Could not open {file}: {e}"))?;
 
-    let file_name = staged_name_for_uri(&file.to_string());
-    let dest = stage_dir.join(format!("{}-{file_name}", uuid::Uuid::new_v4()));
-    let mut out = std::fs::File::create(&dest)
-        .map_err(|e| format!("Could not stage file: {e}"))?;
-    if let Err(e) = std::io::copy(&mut src, &mut out) {
-        let _ = std::fs::remove_file(&dest);
-        return Err(format!("Could not read {file}: {e}"));
-    }
-    Ok(dest)
+    let copy_res = (|| -> Result<PathBuf, String> {
+        let file_name = staged_name_for_uri(&file.to_string());
+        let dest = stage_dir.join(format!("{}-{file_name}", uuid::Uuid::new_v4()));
+        let mut out = std::fs::File::create(&dest)
+            .map_err(|e| format!("Could not stage file: {e}"))?;
+        if let Err(e) = std::io::copy(&mut src, &mut out) {
+            let _ = std::fs::remove_file(&dest);
+            return Err(format!("Could not read {file}: {e}"));
+        }
+        Ok(dest)
+    })();
+
+    drop(src);
+    #[cfg(target_os = "ios")]
+    let _ = app
+        .fs()
+        .stop_accessing_security_scoped_resource(file.clone());
+    copy_res
 }
 
 /// Derives a safe filename from a content URI's last path segment, defaulting to
@@ -606,7 +628,9 @@ fn staged_name_for_uri(uri: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::staged_name_for_uri;
+    use super::{open_staged_note, staged_name_for_uri};
+    use crate::assets::AssetStore;
+    use common::structs::data::NoteData;
 
     #[test]
     fn derives_safe_staged_filename_from_content_uri() {
@@ -626,5 +650,33 @@ mod tests {
             staged_name_for_uri("content://example/files/.."),
             "note.rnpf"
         );
+    }
+
+    #[test]
+    fn staged_note_opens_unsaved_external_with_fresh_id() {
+        let dir = std::env::temp_dir().join(format!("rn-staged-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = AssetStore::new(dir.join("cache"));
+
+        let mut note = NoteData::default();
+        let original_id = note.meta.id.clone();
+        note.meta.title = "Android Note".into();
+
+        let staged = dir.join("staged.rnpf");
+        store
+            .write_copy("seed-session", &staged, &note, None)
+            .unwrap();
+
+        let opened = open_staged_note(&store, &staged).unwrap();
+        assert!(opened.is_external);
+        assert!(opened.path.is_empty());
+        assert_ne!(opened.note_data.meta.id, original_id);
+        assert_eq!(opened.note_data.meta.title, "Android Note");
+        assert!(!opened.assets.is_empty());
+
+        let missing = open_staged_note(&store, &dir.join("missing.rnpf"));
+        assert!(missing.is_err());
+
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

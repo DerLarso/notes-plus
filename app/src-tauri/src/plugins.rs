@@ -429,6 +429,7 @@ pub fn enabled_file_handlers(app: &AppHandle) -> Vec<FileHandler> {
 }
 
 /// Whether `path`'s extension matches an enabled plugin's `fileHandlers`.
+#[cfg(any(desktop, test))]
 pub fn matches_enabled_file_handler(app: &AppHandle, path: &Path) -> bool {
     let Some(ext) = path.extension().and_then(|e| e.to_str()) else {
         return false;

@@ -27,7 +27,8 @@ export const libraryDialog = $state<{
     | { kind: "tags"; file: File }
     | { kind: "renameFolder"; folder: string }
     | { kind: "saveToLibrary"; tab: Tab }
-    | { kind: "share"; tab: Tab };
+    | { kind: "share"; tab: Tab }
+    | { kind: "delete"; file: File };
 }>({});
 
 const openTab = (path: string) => tabManager.tabs.find((t) => t.path === path);
@@ -254,19 +255,26 @@ export async function revealNotebook(file: File) {
   }
 }
 
-/** Moves a notebook to the system trash, closing its tab first. */
-export async function trashNotebook(file: File) {
+/**
+ * Moves a notebook to the system trash, closing its tab first.
+ * When there is no system trash, opens a confirmation dialog before permanent deletion.
+ */
+export async function trashNotebook(file: File, opts?: { confirmed?: boolean }) {
   const index = tabManager.tabs.findIndex((t) => t.path === file.path);
-  if (index !== -1) {
-    if (tabManager.tabs[index].unsaved) {
-      popupManager.add({
-        type: "warning",
-        message: `"${file.title}" is open with unsaved changes. Save or close it first.`,
-      });
-      return;
-    }
-    tabManager.remove(index, true);
+  if (index !== -1 && tabManager.tabs[index].unsaved) {
+    popupManager.add({
+      type: "warning",
+      message: `"${file.title}" is open with unsaved changes. Save or close it first.`,
+    });
+    return;
   }
+
+  if (!capabilities.systemTrash && !opts?.confirmed) {
+    libraryDialog.current = { kind: "delete", file };
+    return;
+  }
+
+  if (index !== -1) tabManager.remove(index, true);
 
   if (await commands.trashNoteFile(file.path)) {
     popupManager.add({

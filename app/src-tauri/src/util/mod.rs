@@ -6,11 +6,13 @@ pub(crate) mod app_handle;
 pub(crate) mod dialog;
 mod display_error;
 pub mod export_bindings;
+#[cfg(any(desktop, test))]
 mod handle_args;
 mod handle_drag_drop;
 pub(crate) mod paths;
 
 pub(crate) use display_error::*;
+#[cfg(any(desktop, test))]
 pub(crate) use handle_args::*;
 pub(crate) use handle_drag_drop::*;
 

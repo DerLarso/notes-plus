@@ -1002,7 +1002,9 @@ not be indexed, classified by `common::io::index::FileProblem` (newer version,
 unknown version, damaged, not a note, unreadable). They are listed on the
 dashboard's Problems page (sidebar badge + home banner) with "Show in folder"
 (opener plugin) and "Move to trash" (`trash_note_file`, which only accepts
-`.rnpf` files inside the notebooks folder and uses the system trash).
+`.rnpf` files inside the notebooks folder: it uses the system trash on desktop
+and permanently deletes on mobile, where the UI confirms first when
+`!capabilities.systemTrash`).
 
 ## Notebook management
 
@@ -1035,11 +1037,20 @@ every note below it (`rename_folder`).
 
 - UI follows `STYLE.md`.
 
-- Features with no browser equivalent are gated on `capabilities`
-  (`platform/types.ts`), never stubbed into a visible button. Web-only
+- Features unavailable on a target (web or mobile) are gated on `capabilities`
+  (`platform/types.ts`), never stubbed into a visible button. Non-desktop
   behaviour with no desktop twin is gated the same way: `unloadGuard`
-  (`editor/unloadGuard.ts`) saves unsaved tabs when the page hides and
-  asks before leaving, because the web close request is a no-op.
+  (`editor/unloadGuard.ts`) is enabled on web and mobile to save unsaved tabs
+  when the page hides and ask before leaving, because desktop close requests do
+  not run there. Mobile Tauri (`android` / `ios`) is detected via
+  `TAURI_ENV_PLATFORM` with a user-agent/iPadOS fallback
+  (`lib/platform/mobile.ts`), setting `unloadGuard: true` and desktop-only
+  flags (`multiWindow`, `presenter`, `updater`, `plugins`, `nativeTitleBar`,
+  `revealInFolder`, `penWindowDrag`, `systemTrash`) to `false`. Desktop-only
+  Tauri permissions are split into `capabilities/desktop.json` and
+  `capabilities/plugin-consent.json`, scoped to `["linux", "macOS", "windows"]`.
+  `tauri-plugin-fs` handles Android `content://` URIs and iOS security-scoped
+  URLs for file pickers and exports.
 
 - Import library code via `#lib/...` **with the file extension**
   (`#lib/tauri/bindings.ts`, `#lib/state/tabManager.svelte.ts`); it is a Node

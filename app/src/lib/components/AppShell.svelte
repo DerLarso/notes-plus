@@ -51,8 +51,9 @@
 
   useAutosave();
 
-  // Web: closing or reloading the page skips the close request below, so the
-  // guard saves on hide and asks before leaving with unsaved work.
+  // Web and mobile: closing, reloading, or backgrounding the app skips the
+  // desktop close request below, so the guard saves on hide and asks before
+  // leaving with unsaved work.
   $effect(() => {
     if (!capabilities.unloadGuard) return;
     return installUnloadGuard(window, {

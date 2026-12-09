@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import { IconCheck, IconCopy, IconShare } from "@tabler/icons-svelte";
+  import { IconCheck, IconCopy, IconShare, IconTrash } from "@tabler/icons-svelte";
   import {
     libraryDialog,
     moveNotebooks,
@@ -10,6 +10,7 @@
     setNotebookTags,
     shareNotebook,
     shareNotebookViaTicket,
+    trashNotebook,
   } from "#lib/library/actions.svelte.ts";
   import { qrCodeSvg } from "#lib/collab/qr.ts";
   import { capabilities, commands } from "#lib/platform/index.ts";
@@ -84,7 +85,7 @@
       p2pTicket = null;
       p2pCopied = false;
       pickedIds = d.tab.note.content.pages.map((p) => p.id);
-    } else folder = d.files[0]?.folder ?? null;
+    } else if (d.kind === "move") folder = d.files[0]?.folder ?? null;
     tick().then(() => input?.select());
   });
 
@@ -124,6 +125,8 @@
       } else if (d.kind === "share") {
         const ids = allPages ? undefined : pickedIds;
         if (!(await shareNotebook(d.tab, { ...strip, pages: ids }))) return;
+      } else if (d.kind === "delete") {
+        await trashNotebook(d.file, { confirmed: true });
       } else {
         const to = text.split("/").map((s) => s.trim()).filter(Boolean).join("/");
         if (to && to !== d.folder) await renameFolder(d.folder, to);
@@ -141,6 +144,7 @@
     renameFolder: "Rename folder",
     saveToLibrary: "Save to library",
     share: "Share notebook",
+    delete: "Delete permanently",
   } as const;
 
   const confirmLabel = $derived(
@@ -154,14 +158,16 @@
             ? "Save to library"
             : d.kind === "share"
               ? "Save copy…"
-              : "Rename",
+              : d.kind === "delete"
+                ? "Delete permanently"
+                : "Rename",
   );
   const canConfirm = $derived(
     !d
       ? false
       : d.kind === "share"
         ? allPages || (rangeValid && pickedIds.length > 0)
-        : d.kind === "move" || d.kind === "tags" || !!text.trim(),
+        : d.kind === "move" || d.kind === "tags" || d.kind === "delete" || !!text.trim(),
   );
 </script>
 
@@ -311,6 +317,11 @@
           suggestions={allTags(fsStore.store.allFiles)}
           onChange={(t) => (tags = t)}
         />
+      {:else if d.kind === "delete"}
+        <p class="text-content-2">
+          Delete <span class="font-semibold text-content-1">"{d.file.title}"</span> permanently?
+          This cannot be undone.
+        </p>
       {:else}
         {#if d.kind === "renameFolder"}
           <p class="text-content-2">
@@ -348,9 +359,18 @@
         <button
           type="submit"
           disabled={busy || !canConfirm}
-          class="h-11 px-4 flex flex-row gap-2 items-center rounded-xl border-2 border-success text-success hover:bg-success hover:text-success-content font-semibold active:scale-95 transition-all disabled:opacity-40 disabled:pointer-events-none"
+          class={[
+            "h-11 px-4 flex flex-row gap-2 items-center rounded-xl border-2 font-semibold active:scale-95 transition-all disabled:opacity-40 disabled:pointer-events-none",
+            d.kind === "delete"
+              ? "border-destructive text-destructive hover:bg-destructive hover:text-destructive-content"
+              : "border-success text-success hover:bg-success hover:text-success-content",
+          ]}
         >
-          <IconCheck size={20} />
+          {#if d.kind === "delete"}
+            <IconTrash size={20} />
+          {:else}
+            <IconCheck size={20} />
+          {/if}
           {confirmLabel}
         </button>
       </div>

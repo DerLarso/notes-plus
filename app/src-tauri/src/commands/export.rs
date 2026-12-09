@@ -47,10 +47,15 @@ pub async fn export_file(
         } else {
             let mut opts = OpenOptions::new();
             opts.write(true).create(true).truncate(true);
-            let write_res = app
-                .fs()
-                .open(file_path.clone(), opts)
-                .and_then(|mut f| f.write_all(&bytes));
+            let write_res = app.fs().open(file_path.clone(), opts).and_then(|mut f| {
+                let res = f.write_all(&bytes);
+                drop(f);
+                #[cfg(target_os = "ios")]
+                let _ = app
+                    .fs()
+                    .stop_accessing_security_scoped_resource(file_path.clone());
+                res
+            });
             if let Err(e) = write_res {
                 show_error(format!("Could not write {file_path}: {e}"));
                 return None;

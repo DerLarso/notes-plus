@@ -102,7 +102,7 @@ export function notebookMenu(file: File, { external = false, recent = false } = 
         ]
       : []),
     {
-      label: capabilities.systemTrash ? "Move to trash" : "Delete permanently",
+      label: capabilities.systemTrash ? "Move to trash" : "Delete permanently…",
       icon: IconTrash,
       destructive: true,
       separator: true,
