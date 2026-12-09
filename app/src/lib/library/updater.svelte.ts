@@ -1,4 +1,4 @@
-import { commands, updater as platformUpdater, type PlatformUpdate } from "#lib/platform/index.ts";
+import { capabilities, commands, updater as platformUpdater, type PlatformUpdate } from "#lib/platform/index.ts";
 import { saveTab } from "#lib/editor/handleSave.svelte.ts";
 import { textEditor } from "#lib/editor/state/textEditor.svelte.ts";
 import { jotStore } from "#lib/state/jotStore.svelte.ts";
@@ -41,6 +41,7 @@ class Updater {
 
   /** On start, once settings are loaded. */
   async init() {
+    if (!capabilities.updater) return;
     this.support = await commands.updateSupport();
     if (this.supported && settingsStore.store.update_checks === true) await this.check(false);
   }

@@ -6,9 +6,11 @@ use common::io::index::{FileProblem, build_index};
 use common::io::organize_index::EntryType;
 use common::structs::defaults::Defaults;
 use serde::{Deserialize, Serialize};
+#[cfg(desktop)]
 use serde_json::json;
 use specta::Type;
 use tauri::Manager;
+#[cfg(desktop)]
 use tauri_plugin_dialog::DialogExt;
 
 use super::library_state::DATA_LOCK;
@@ -118,7 +120,7 @@ fn current_location(app: &tauri::AppHandle) -> NotebooksLocation {
         return NotebooksLocation {
             label: custom.to_string_lossy().into_owned(),
             is_custom: true,
-            supported: true,
+            supported: cfg!(desktop),
             needs_permission: false,
         };
     }
@@ -128,7 +130,7 @@ fn current_location(app: &tauri::AppHandle) -> NotebooksLocation {
     NotebooksLocation {
         label,
         is_custom: false,
-        supported: true,
+        supported: cfg!(desktop),
         needs_permission: false,
     }
 }
@@ -141,7 +143,7 @@ pub async fn get_notebooks_location(app: tauri::AppHandle) -> NotebooksLocation 
         .unwrap_or(NotebooksLocation {
             label: String::new(),
             is_custom: false,
-            supported: true,
+            supported: cfg!(desktop),
             needs_permission: false,
         })
 }
@@ -149,6 +151,12 @@ pub async fn get_notebooks_location(app: tauri::AppHandle) -> NotebooksLocation 
 #[tauri::command]
 #[specta::specta]
 pub async fn pick_notebooks_folder(app: tauri::AppHandle) -> Option<NotebooksLocation> {
+    #[cfg(mobile)]
+    {
+        let _ = app;
+        None
+    }
+    #[cfg(desktop)]
     tauri::async_runtime::spawn_blocking(move || {
         let mut dialog = app.dialog().file().set_title("Choose notebooks folder");
         if let Some(current) = notebooks_dir(&app)
@@ -236,7 +244,7 @@ pub async fn reset_notebooks_folder(app: tauri::AppHandle) -> NotebooksLocation 
     .unwrap_or(NotebooksLocation {
         label: String::new(),
         is_custom: false,
-        supported: true,
+        supported: cfg!(desktop),
         needs_permission: false,
     })
 }
@@ -275,9 +283,10 @@ pub async fn get_notebooks(app: tauri::AppHandle) -> Option<Notebooks> {
     .flatten()
 }
 
-/// Moves a note file to the system trash (Recycle Bin on Windows), so it can
-/// be restored. Only `.rnpf` files inside the notebooks folder are accepted:
-/// the path comes from the UI, and this must never become "delete any file".
+/// Moves a note file to the system trash on desktop (Recycle Bin on Windows),
+/// or deletes it directly on mobile where there is no OS trash API. Only `.rnpf`
+/// files inside the notebooks folder are accepted: the path comes from the UI,
+/// and this must never become "delete any file".
 #[tauri::command]
 #[specta::specta]
 pub async fn trash_note_file(app: tauri::AppHandle, path: String) -> bool {
@@ -286,21 +295,34 @@ pub async fn trash_note_file(app: tauri::AppHandle, path: String) -> bool {
         return false;
     };
 
-    tauri::async_runtime::spawn_blocking(move || match checked_note_path(&dir, Path::new(&path)) {
-        Some(file) => match trash::delete(&file) {
-            Ok(()) => true,
-            Err(e) => {
-                show_error(format!("Could not move {} to the trash: {e}", file.display()));
-                false
-            }
-        },
-        None => {
-            show_error(format!("{path} is not a note in your notebooks folder."));
+    tauri::async_runtime::spawn_blocking(move || match delete_checked_note(&dir, Path::new(&path)) {
+        Ok(()) => true,
+        Err(msg) => {
+            show_error(msg);
             false
         }
     })
     .await
     .unwrap_or(false)
+}
+
+/// Validates that `path` is an existing `.rnpf` file inside `dir`, then moves it
+/// to the system trash on desktop or removes it on mobile.
+fn delete_checked_note(dir: &Path, path: &Path) -> Result<(), String> {
+    let Some(file) = checked_note_path(dir, path) else {
+        return Err(format!("{} is not a note in your notebooks folder.", path.display()));
+    };
+
+    #[cfg(desktop)]
+    {
+        trash::delete(&file)
+            .map_err(|e| format!("Could not move {} to the trash: {e}", file.display()))
+    }
+    #[cfg(mobile)]
+    {
+        std::fs::remove_file(&file)
+            .map_err(|e| format!("Could not delete {}: {e}", file.display()))
+    }
 }
 
 /// The canonical path if `path` is an existing `.rnpf` file inside `dir`
@@ -317,7 +339,7 @@ pub(crate) fn checked_note_path(dir: &Path, path: &Path) -> Option<PathBuf> {
 
 #[cfg(test)]
 mod tests {
-    use super::{checked_note_path, parse_custom_dir, prepare_notebooks_dir};
+    use super::{checked_note_path, delete_checked_note, parse_custom_dir, prepare_notebooks_dir};
 
     #[test]
     fn only_notes_inside_the_folder_are_accepted() {
@@ -336,6 +358,39 @@ mod tests {
             "no escaping with .."
         );
         assert!(checked_note_path(&dir, &dir.join("missing.rnpf")).is_none());
+
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn delete_checked_note_refuses_unsafe_paths_and_leaves_files_untouched() {
+        let root = std::env::temp_dir().join(format!("rn-del-{}", uuid::Uuid::new_v4()));
+        let dir = root.join("notebooks");
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let non_note = dir.join("keep.txt");
+        let outside = root.join("outside.rnpf");
+        std::fs::write(&non_note, b"keep-txt").unwrap();
+        std::fs::write(&outside, b"keep-outside").unwrap();
+
+        assert!(delete_checked_note(&dir, &non_note).is_err());
+        assert!(delete_checked_note(&dir, &outside).is_err());
+        assert!(delete_checked_note(&dir, &dir.join("../outside.rnpf")).is_err());
+        assert!(delete_checked_note(&dir, &dir.join("missing.rnpf")).is_err());
+
+        #[cfg(unix)]
+        {
+            let link = dir.join("escape.rnpf");
+            std::os::unix::fs::symlink(&outside, &link).unwrap();
+            assert!(
+                delete_checked_note(&dir, &link).is_err(),
+                "symlink escaping notebooks folder must be refused"
+            );
+        }
+
+        // Every refused file must survive untouched.
+        assert_eq!(std::fs::read(&non_note).unwrap(), b"keep-txt");
+        assert_eq!(std::fs::read(&outside).unwrap(), b"keep-outside");
 
         std::fs::remove_dir_all(root).unwrap();
     }

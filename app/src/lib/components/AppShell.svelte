@@ -96,7 +96,7 @@
     const unregister = registerBuiltinCommands({ quit });
     const unregisterSlots = registerBuiltinSlots();
     // After the built-ins, so they are there for plugins to sit beside.
-    const stopPlugins = startPlugins();
+    const stopPlugins = capabilities.plugins ? startPlugins() : () => {};
     const onKeydown = (e: KeyboardEvent) => {
       const scope = page.route.id?.startsWith("/edit") && tabManager.tab ? "editor" : "dashboard";
       const modalOpen =
@@ -147,11 +147,11 @@
       titleBar.init();
       // ready() also emits files from "Open with"; a plugin's file type needs
       // its importer registered by then, or it is refused as unknown.
-      await pluginsLoaded(3000);
+      if (capabilities.plugins) await pluginsLoaded(3000);
       await commands.ready();
       defaultsStore.store = await commands.getDefaults();
       await jotStore.load();
-      await updater.init();
+      if (capabilities.updater) await updater.init();
     })();
 
     return listeners.stop;
@@ -222,7 +222,7 @@
   });
 </script>
 
-<div class="h-screen bg-base-3 text-content-1">
+<div class="h-dvh bg-base-3 text-content-1 safe-area-inset">
   <DropOverlay />
   <QuickOpen />
   <Modals />

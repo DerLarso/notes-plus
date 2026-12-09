@@ -5,7 +5,8 @@ use common::{
     structs::data::NoteData,
 };
 use tauri::{AppHandle, Manager};
-use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_dialog::{DialogExt, FileAccessMode, FilePath};
+use tauri_plugin_fs::{FsExt, OpenOptions};
 use tauri_specta::Event;
 
 use crate::{
@@ -41,6 +42,7 @@ pub async fn open_notes_dialog(app: tauri::AppHandle, window: tauri::WebviewWind
         }
         let paths = dialog
             .set_picker_mode(tauri_plugin_dialog::PickerMode::Document)
+            .set_file_access_mode(FileAccessMode::Copy)
             .blocking_pick_files();
 
         let paths = match paths {
@@ -64,6 +66,17 @@ pub async fn open_notes_dialog(app: tauri::AppHandle, window: tauri::WebviewWind
                     continue;
                 }
                 notes.push(PathBuf::from(p));
+            } else {
+                match stage_content_uri(&app, &f) {
+                    Ok(staged) => {
+                        if common::util::is_rnpf(&staged) {
+                            notes.push(staged);
+                        } else {
+                            foreign.push(staged);
+                        }
+                    }
+                    Err(e) => show_error(e),
+                }
             }
         }
 
@@ -317,26 +330,28 @@ pub async fn save_note_dialog(
     preview: Option<String>,
 ) -> Option<String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let path = app
+        let file_path = app
             .dialog()
             .file()
             .add_filter("RedNotes Plus File", &["rnpf"])
             .set_picker_mode(tauri_plugin_dialog::PickerMode::Document)
             .blocking_save_file()?;
 
-        let path = match path.as_path() {
-            Some(p) => p,
-            None => {
-                show_dialog(DialogType::Warning, "Selection aborted".into());
+        if let Some(path) = file_path.as_path() {
+            if let Err(e) = save(&app, &assets, path, &note_data, preview) {
+                display_error(e.into());
                 return None;
             }
-        };
-        if let Err(e) = save(&app, &assets, path, &note_data, preview) {
-            display_error(e.into());
-            return None;
-        };
-
-        Some(path.to_string_lossy().into())
+            Some(path.to_string_lossy().into())
+        } else {
+            // Android `content://` URI: write a clean copy via the fs plugin,
+            // then return `None` because a content URI cannot be reused as a
+            // filesystem path for later `save_note` calls.
+            if let Err(e) = write_copy_to_uri(&app, &assets, &note_data, preview.as_deref(), &file_path) {
+                show_error(e);
+            }
+            None
+        }
     })
     .await
     .ok()
@@ -381,21 +396,28 @@ pub async fn share_note(
     file_name: String,
 ) -> Option<String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let path = app
+        let file_path = app
             .dialog()
             .file()
             .add_filter("RedNotes Plus File", &["rnpf"])
             .set_file_name(file_name)
             .blocking_save_file()?;
-        let path = path.as_path()?;
-        if let Err(e) = app
-            .state::<AssetStore>()
-            .write_copy(&assets, path, &note_data, preview.as_deref())
-        {
-            display_error(e.into());
-            return None;
+        if let Some(path) = file_path.as_path() {
+            if let Err(e) = app
+                .state::<AssetStore>()
+                .write_copy(&assets, path, &note_data, preview.as_deref())
+            {
+                display_error(e.into());
+                return None;
+            }
+            Some(path.to_string_lossy().into())
+        } else {
+            if let Err(e) = write_copy_to_uri(&app, &assets, &note_data, preview.as_deref(), &file_path) {
+                show_error(e);
+                return None;
+            }
+            Some(file_path.to_string())
         }
-        Some(path.to_string_lossy().into())
     })
     .await
     .ok()
@@ -415,7 +437,11 @@ pub async fn pack_note_bytes(
     use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 
     tauri::async_runtime::spawn_blocking(move || {
-        let tmp = std::env::temp_dir().join(format!("rednotes-embed-{}.rnpf", uuid::Uuid::new_v4()));
+        let cache_dir = crate::util::paths::cache_dir(&app)
+            .unwrap_or_else(|_| std::env::temp_dir())
+            .join("embedded");
+        let _ = std::fs::create_dir_all(&cache_dir);
+        let tmp = cache_dir.join(format!("embed-{}.rnpf", uuid::Uuid::new_v4()));
         let res = app
             .state::<AssetStore>()
             .write_copy(&assets, &tmp, &note_data, None)
@@ -493,4 +519,112 @@ pub async fn open_embedded_note(app: tauri::AppHandle, data_base64: String) -> O
     .await
     .ok()
     .flatten()
+}
+
+/// Stages a `.rnpf` copy into the app cache and streams it into a `FilePath::Url`
+/// (such as an Android `content://` URI) via `tauri-plugin-fs`.
+fn write_copy_to_uri(
+    app: &AppHandle,
+    assets: &str,
+    note_data: &NoteData,
+    preview: Option<&str>,
+    dest: &FilePath,
+) -> Result<(), String> {
+    let stage_dir = crate::util::paths::cache_dir(app)
+        .unwrap_or_else(|_| std::env::temp_dir())
+        .join("share");
+    std::fs::create_dir_all(&stage_dir)
+        .map_err(|e| format!("Could not prepare staging folder: {e}"))?;
+    let tmp = stage_dir.join(format!("{}.rnpf", uuid::Uuid::new_v4()));
+
+    let res = (|| -> Result<(), String> {
+        app.state::<AssetStore>()
+            .write_copy(assets, &tmp, note_data, preview)
+            .map_err(|e| format!("Could not write notebook: {e}"))?;
+        let mut src = std::fs::File::open(&tmp)
+            .map_err(|e| format!("Could not read staged notebook: {e}"))?;
+        let mut opts = OpenOptions::new();
+        opts.write(true).create(true).truncate(true);
+        let mut out = app
+            .fs()
+            .open(dest.clone(), opts)
+            .map_err(|e| format!("Could not open {dest}: {e}"))?;
+        std::io::copy(&mut src, &mut out)
+            .map_err(|e| format!("Could not write {dest}: {e}"))?;
+        Ok(())
+    })();
+
+    let _ = std::fs::remove_file(&tmp);
+    res
+}
+
+/// Copies a `FilePath::Url` (e.g. an Android `content://` URI) into the app's
+/// `embedded` cache folder so it can be opened as a regular file.
+fn stage_content_uri(app: &AppHandle, file: &FilePath) -> Result<PathBuf, String> {
+    let stage_dir = crate::util::paths::cache_dir(app)
+        .unwrap_or_else(|_| std::env::temp_dir())
+        .join("embedded");
+    std::fs::create_dir_all(&stage_dir)
+        .map_err(|e| format!("Could not prepare staging folder: {e}"))?;
+
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    let mut src = app
+        .fs()
+        .open(file.clone(), opts)
+        .map_err(|e| format!("Could not open {file}: {e}"))?;
+
+    let file_name = staged_name_for_uri(&file.to_string());
+    let dest = stage_dir.join(format!("{}-{file_name}", uuid::Uuid::new_v4()));
+    let mut out = std::fs::File::create(&dest)
+        .map_err(|e| format!("Could not stage file: {e}"))?;
+    if let Err(e) = std::io::copy(&mut src, &mut out) {
+        let _ = std::fs::remove_file(&dest);
+        return Err(format!("Could not read {file}: {e}"));
+    }
+    Ok(dest)
+}
+
+/// Derives a safe filename from a content URI's last path segment, defaulting to
+/// `note.rnpf` when the URI carries no recognizable file extension.
+fn staged_name_for_uri(uri: &str) -> String {
+    let tail = uri.rsplit('/').next().unwrap_or("");
+    let tail = tail.rsplit("%2F").next().unwrap_or(tail);
+    let tail = tail.rsplit("%2f").next().unwrap_or(tail);
+    let tail = tail.split('?').next().unwrap_or(tail);
+    let cleaned: String = tail
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') { c } else { '_' })
+        .collect();
+    let trimmed = cleaned.trim_matches('.');
+    if trimmed.contains('.') {
+        trimmed.to_string()
+    } else {
+        "note.rnpf".to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::staged_name_for_uri;
+
+    #[test]
+    fn derives_safe_staged_filename_from_content_uri() {
+        assert_eq!(
+            staged_name_for_uri("content://com.android.externalstorage.documents/document/primary%3ADocuments%2FMath.rnpf"),
+            "Math.rnpf"
+        );
+        assert_eq!(
+            staged_name_for_uri("content://com.android.externalstorage.documents/document/primary%3ADownloads%2FLecture%201.goodnotes"),
+            "Lecture_201.goodnotes"
+        );
+        assert_eq!(
+            staged_name_for_uri("content://com.android.providers.downloads.documents/document/42"),
+            "note.rnpf"
+        );
+        assert_eq!(
+            staged_name_for_uri("content://example/files/.."),
+            "note.rnpf"
+        );
+    }
 }

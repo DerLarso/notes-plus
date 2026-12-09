@@ -42,7 +42,7 @@
         onmouseenter={() => popupManager.pause()}
         onmouseleave={() => popupManager.resume()}
         class={[
-          "pointer-events-auto w-max max-w-[min(26rem,calc(100vw-2rem))] rounded-2xl bg-base-1/95 backdrop-blur-md shadow-lg border border-content-1/10 border-l-4 flex items-start gap-2.5 p-2.5 text-content-1",
+          "pointer-events-auto w-max max-w-[min(26rem,calc(100vw-2rem-env(safe-area-inset-left,0px)-env(safe-area-inset-right,0px)))] rounded-2xl bg-base-1/95 backdrop-blur-md shadow-lg border border-content-1/10 border-l-4 flex items-start gap-2.5 p-2.5 text-content-1",
           ACCENT[popup.type],
         ]}
       >

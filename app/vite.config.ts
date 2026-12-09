@@ -51,6 +51,7 @@ export default defineConfig(async ({ command }) => ({
   define: {
     __COMMIT__: JSON.stringify(commit()),
     __APP_VERSION__: JSON.stringify(pkg.version),
+    __TAURI_PLATFORM__: JSON.stringify(process.env.TAURI_ENV_PLATFORM ?? ""),
   },
 
   resolve: {

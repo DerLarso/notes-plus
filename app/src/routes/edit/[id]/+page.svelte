@@ -247,7 +247,7 @@
 {:else}
   <button
     data-ui="true"
-    class="fixed top-3 right-3 z-30 w-11 h-11 grid place-items-center rounded-2xl bg-base-1/75 backdrop-blur-md shadow-lg border border-content-1/10 text-content-2 hover:text-content-1 hover:bg-base-1 active:scale-90 transition-all"
+    class="fixed top-[calc(0.75rem+env(safe-area-inset-top,0px))] right-[calc(0.75rem+env(safe-area-inset-right,0px))] z-30 w-11 h-11 grid place-items-center rounded-2xl bg-base-1/75 backdrop-blur-md shadow-lg border border-content-1/10 text-content-2 hover:text-content-1 hover:bg-base-1 active:scale-90 transition-all"
     onclick={() => canvasManager.toggleFocusMode()}
     aria-label="Show toolbars"
     title="Show toolbars (Ctrl+Shift+H)"

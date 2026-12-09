@@ -1,6 +1,6 @@
 <script lang="ts">
   import { IconAlertTriangle, IconDownload, IconFolderOpen, IconPuzzle, IconRefresh } from "@tabler/icons-svelte";
-  import { commands, events, shell } from "#lib/platform/index.ts";
+  import { capabilities, commands, events, shell } from "#lib/platform/index.ts";
   import { onMount } from "svelte";
   import Switch from "#lib/components/Switch.svelte";
   import { matchesSetting } from "#lib/library/settingsSearch.ts";
@@ -121,9 +121,11 @@
       >
         <IconDownload size={18} /> Install plugin (.rnpp)…
       </button>
-      <button class={btn} onclick={openFolder} title="Each plugin is a folder with a manifest.json">
-        <IconFolderOpen size={18} /> Open plugins folder
-      </button>
+      {#if capabilities.revealInFolder}
+        <button class={btn} onclick={openFolder} title="Each plugin is a folder with a manifest.json">
+          <IconFolderOpen size={18} /> Open plugins folder
+        </button>
+      {/if}
       <button class={btn} onclick={refresh} title="Look for added or changed plugins">
         <IconRefresh size={18} /> Refresh
       </button>

@@ -269,7 +269,12 @@ export async function trashNotebook(file: File) {
   }
 
   if (await commands.trashNoteFile(file.path)) {
-    popupManager.add({ type: "success", message: `Moved "${file.title}" to the trash.` });
+    popupManager.add({
+      type: "success",
+      message: capabilities.systemTrash
+        ? `Moved "${file.title}" to the trash.`
+        : `Deleted "${file.title}".`,
+    });
     await loadNotebooks();
   }
 }

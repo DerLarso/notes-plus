@@ -2,10 +2,14 @@ use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, WebviewWindow};
+#[cfg(desktop)]
+use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 use tauri_specta::Event;
 
-use crate::{commands::load_settings, events::PresentEnded, util::dialog::show_error};
+#[cfg(desktop)]
+use crate::{commands::load_settings, util::dialog::show_error};
+use crate::events::PresentEnded;
 
 /// Label of the editor window presenting, the one that streams to the
 /// audience window. With several editor windows, only one may.
@@ -31,11 +35,14 @@ pub fn presenter_closed(app: &AppHandle, label: &str) {
         let mut p = PRESENTER.lock().unwrap_or_else(|e| e.into_inner());
         if p.as_deref() == Some(label) { p.take() } else { None }
     };
+    #[cfg(desktop)]
     if was.is_some()
         && let Some(w) = app.get_webview_window(AUDIENCE)
     {
         let _ = w.close();
     }
+    #[cfg(mobile)]
+    let _ = (app, was);
 }
 
 /// Label of the presenter-mode audience window. The frontend checks it to
@@ -64,88 +71,95 @@ pub struct Presenting {
 #[tauri::command]
 #[specta::specta]
 pub async fn start_presenting(app: AppHandle, window: WebviewWindow) -> Option<Presenting> {
-    if let Some(existing) = app.get_webview_window(AUDIENCE) {
-        let _ = existing.set_focus();
-        set_presenter(&app, Some(window.label()));
-        return Some(Presenting {
-            second_display: existing.is_fullscreen().unwrap_or(false),
-            display: "Audience window".into(),
-        });
+    #[cfg(mobile)]
+    {
+        let _ = (app, window);
+        None
     }
-
-    // Placed relative to the window presenting, which need not be "main".
-    let main = window;
-    let here = main.current_monitor().ok().flatten();
-    let other = main.available_monitors().ok().and_then(|monitors| {
-        monitors
-            .into_iter()
-            .find(|m| here.as_ref().is_none_or(|h| m.position() != h.position()))
-    });
-
-    let builder = WebviewWindowBuilder::new(&app, AUDIENCE, WebviewUrl::App("present".into()))
-        .title("RedNotes Plus — Audience");
     #[cfg(desktop)]
-    let builder = if let Some(dir) = crate::util::paths::webview_data_dir() {
-        builder.data_directory(dir)
-    } else {
-        builder
-    };
-
-    let (builder, presenting) = match &other {
-        Some(monitor) => {
-            let scale = monitor.scale_factor();
-            let pos = monitor.position().to_logical::<f64>(scale);
-            let size = monitor.size().to_logical::<f64>(scale);
-            let builder = builder.position(pos.x, pos.y);
-            let builder = if load_settings(&app).present_fullscreen {
-                builder
-                    .inner_size(size.width, size.height)
-                    .decorations(false)
-                    .fullscreen(true)
-            } else {
-                // Placed on that display first, so it maximizes there.
-                builder.inner_size(size.width / 2.0, size.height / 2.0).maximized(true)
-            };
-            (
-                builder,
-                Presenting {
-                    second_display: true,
-                    display: monitor.name().cloned().unwrap_or_else(|| "Display 2".into()),
-                },
-            )
+    {
+        if let Some(existing) = app.get_webview_window(AUDIENCE) {
+            let _ = existing.set_focus();
+            set_presenter(&app, Some(window.label()));
+            return Some(Presenting {
+                second_display: existing.is_fullscreen().unwrap_or(false),
+                display: "Audience window".into(),
+            });
         }
-        None => {
-            // Same display: a 16:9 window that leaves room for the editor,
-            // which it opens behind (see below).
-            let width = here
-                .as_ref()
-                .map(|m| m.size().to_logical::<f64>(m.scale_factor()).width * 0.6)
-                .unwrap_or(960.0);
-            (
-                builder.inner_size(width, width * 9.0 / 16.0).center().focused(false),
-                Presenting {
-                    second_display: false,
-                    display: "Window".into(),
-                },
-            )
-        }
-    };
 
-    match builder.build() {
-        Ok(_) => {
-            set_presenter(&app, Some(main.label()));
-            if !presenting.second_display {
-                // A new window opens on top even without focus, and focusing
-                // the editor does nothing as it already has focus. Pinning it
-                // on top and back raises it above the audience window.
-                let _ = main.set_always_on_top(true);
-                let _ = main.set_always_on_top(false);
+        // Placed relative to the window presenting, which need not be "main".
+        let main = window;
+        let here = main.current_monitor().ok().flatten();
+        let other = main.available_monitors().ok().and_then(|monitors| {
+            monitors
+                .into_iter()
+                .find(|m| here.as_ref().is_none_or(|h| m.position() != h.position()))
+        });
+
+        let builder = WebviewWindowBuilder::new(&app, AUDIENCE, WebviewUrl::App("present".into()))
+            .title("RedNotes Plus — Audience");
+        let builder = if let Some(dir) = crate::util::paths::webview_data_dir() {
+            builder.data_directory(dir)
+        } else {
+            builder
+        };
+
+        let (builder, presenting) = match &other {
+            Some(monitor) => {
+                let scale = monitor.scale_factor();
+                let pos = monitor.position().to_logical::<f64>(scale);
+                let size = monitor.size().to_logical::<f64>(scale);
+                let builder = builder.position(pos.x, pos.y);
+                let builder = if load_settings(&app).present_fullscreen {
+                    builder
+                        .inner_size(size.width, size.height)
+                        .decorations(false)
+                        .fullscreen(true)
+                } else {
+                    // Placed on that display first, so it maximizes there.
+                    builder.inner_size(size.width / 2.0, size.height / 2.0).maximized(true)
+                };
+                (
+                    builder,
+                    Presenting {
+                        second_display: true,
+                        display: monitor.name().cloned().unwrap_or_else(|| "Display 2".into()),
+                    },
+                )
             }
-            Some(presenting)
-        }
-        Err(e) => {
-            show_error(format!("Could not open the presenter window: {e}"));
-            None
+            None => {
+                // Same display: a 16:9 window that leaves room for the editor,
+                // which it opens behind (see below).
+                let width = here
+                    .as_ref()
+                    .map(|m| m.size().to_logical::<f64>(m.scale_factor()).width * 0.6)
+                    .unwrap_or(960.0);
+                (
+                    builder.inner_size(width, width * 9.0 / 16.0).center().focused(false),
+                    Presenting {
+                        second_display: false,
+                        display: "Window".into(),
+                    },
+                )
+            }
+        };
+
+        match builder.build() {
+            Ok(_) => {
+                set_presenter(&app, Some(main.label()));
+                if !presenting.second_display {
+                    // A new window opens on top even without focus, and focusing
+                    // the editor does nothing as it already has focus. Pinning it
+                    // on top and back raises it above the audience window.
+                    let _ = main.set_always_on_top(true);
+                    let _ = main.set_always_on_top(false);
+                }
+                Some(presenting)
+            }
+            Err(e) => {
+                show_error(format!("Could not open the presenter window: {e}"));
+                None
+            }
         }
     }
 }
@@ -154,6 +168,7 @@ pub async fn start_presenting(app: AppHandle, window: WebviewWindow) -> Option<P
 #[specta::specta]
 pub fn stop_presenting(app: AppHandle) {
     set_presenter(&app, None);
+    #[cfg(desktop)]
     if let Some(w) = app.get_webview_window(AUDIENCE) {
         let _ = w.close();
     }

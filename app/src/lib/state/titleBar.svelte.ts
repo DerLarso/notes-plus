@@ -1,4 +1,4 @@
-import { platformWindow } from "#lib/platform/index.ts";
+import { capabilities, platformWindow } from "#lib/platform/index.ts";
 import { settingsStore } from "./settingsStore.svelte.ts";
 
 /**
@@ -28,7 +28,7 @@ class TitleBar {
   }
 
   async follow(want: boolean) {
-    if (!LIVE_SWITCH || want === this.system) return;
+    if (!capabilities.nativeTitleBar || !LIVE_SWITCH || want === this.system) return;
     await platformWindow.setDecorations(want);
     this.system = want;
   }

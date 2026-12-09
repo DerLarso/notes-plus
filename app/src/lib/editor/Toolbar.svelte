@@ -609,7 +609,7 @@
             ? "flex-col overflow-y-auto"
             : "flex-row overflow-x-auto max-w-[calc(100vw-1.5rem)]",
         ]}
-        style:max-height={vertical ? `calc(100vh - ${2 * canvasManager.bottomInset + 96}px)` : undefined}
+        style:max-height={vertical ? `calc(100dvh - ${2 * canvasManager.bottomInset + 96}px)` : undefined}
         role="group"
         aria-label="{def.label} options"
       >

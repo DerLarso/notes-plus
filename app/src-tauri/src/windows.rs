@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
+#[cfg(desktop)]
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::Serialize;
@@ -61,6 +62,7 @@ struct RegistryInner {
     pending_linked: HashMap<String, PendingLinked>,
 }
 
+#[cfg(desktop)]
 static NEXT_WINDOW_ID: AtomicU64 = AtomicU64::new(1);
 
 fn normalize_path(path: &str) -> String {
@@ -298,6 +300,7 @@ pub fn spawn_linked_window(
     })
 }
 
+#[cfg(desktop)]
 fn spawn_window_with<F: FnOnce(&str)>(app: &AppHandle, before_build: F) -> tauri::Result<String> {
     let mut config = app
         .config()
@@ -314,9 +317,7 @@ fn spawn_window_with<F: FnOnce(&str)>(app: &AppHandle, before_build: F) -> tauri
     before_build(&label);
 
     let builder = tauri::WebviewWindowBuilder::from_config(app, &config)?;
-    #[cfg(desktop)]
     let builder = builder.decorations(commands::load_settings(app).system_title_bar);
-    #[cfg(desktop)]
     let builder = if let Some(dir) = crate::util::paths::webview_data_dir() {
         builder.data_directory(dir)
     } else {
@@ -330,6 +331,14 @@ fn spawn_window_with<F: FnOnce(&str)>(app: &AppHandle, before_build: F) -> tauri
     Ok(label)
 }
 
+#[cfg(mobile)]
+fn spawn_window_with<F: FnOnce(&str)>(_app: &AppHandle, _before_build: F) -> tauri::Result<String> {
+    Err(tauri::Error::Io(std::io::Error::new(
+        std::io::ErrorKind::Unsupported,
+        "Multiple windows are not supported on mobile",
+    )))
+}
+
 /// Focuses the window currently holding `path` open, if it exists and is not `except_label`.
 pub fn focus_owner(app: &AppHandle, path: &str, except_label: Option<&str>) -> bool {
     let Some(owner) = app.state::<WindowRegistry>().owner_of(path) else {
@@ -339,8 +348,13 @@ pub fn focus_owner(app: &AppHandle, path: &str, except_label: Option<&str>) -> b
         return false;
     }
     if let Some(win) = app.get_webview_window(&owner) {
-        let _ = win.unminimize();
-        let _ = win.set_focus();
+        #[cfg(desktop)]
+        {
+            let _ = win.unminimize();
+            let _ = win.set_focus();
+        }
+        #[cfg(mobile)]
+        let _ = win;
         true
     } else {
         app.state::<WindowRegistry>().on_window_destroyed(app, &owner);

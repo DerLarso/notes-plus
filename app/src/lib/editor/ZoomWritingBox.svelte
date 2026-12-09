@@ -278,7 +278,7 @@
   <div
     data-ui="true"
     class="fixed bottom-0 left-0 right-0 z-30 flex flex-col bg-base-1/95 backdrop-blur-md border-t-2 border-primary/40 shadow-2xl select-none"
-    style="height: clamp(210px, 32vh, 340px);"
+    style="height: calc(clamp(210px, 32dvh, 340px) + env(safe-area-inset-bottom, 0px)); padding-bottom: env(safe-area-inset-bottom, 0px); padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px);"
     role="region"
     aria-label="Zoom writing box"
   >

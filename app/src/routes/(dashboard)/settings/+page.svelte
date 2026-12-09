@@ -156,6 +156,7 @@
   );
   let notebooksLocation = $state<NotebooksLocation | null>(null);
   let changingFolder = $state(false);
+  const usesBrowserStorage = !capabilities.revealInFolder && !capabilities.versionHistory;
 
   async function refreshLocation() {
     notebooksLocation = await commands.getNotebooksLocation();
@@ -196,9 +197,9 @@
       if (!next.is_custom) {
         popupManager.add({
           type: "success",
-          message: capabilities.revealInFolder
-            ? "Switched back to the default notebooks folder."
-            : "Switched back to browser storage.",
+          message: usesBrowserStorage
+            ? "Switched back to browser storage."
+            : "Switched back to the default notebooks folder.",
         });
       }
     } finally {
@@ -603,9 +604,9 @@
               <div class="flex flex-col gap-0.5">
                 <span class="font-semibold">Notebooks folder</span>
                 <p class="text-sm text-content-2">
-                  {capabilities.revealInFolder
-                    ? "Where your library notebooks are stored. Switching folders does not move or delete existing files."
-                    : "Store notebooks in a folder on your device instead of browser storage. Switching folders does not move or delete existing files."}
+                  {usesBrowserStorage
+                    ? "Store notebooks in a folder on your device instead of browser storage. Switching folders does not move or delete existing files."
+                    : "Where your library notebooks are stored. Switching folders does not move or delete existing files."}
                 </p>
               </div>
               <div
@@ -619,7 +620,7 @@
                   <IconInfoCircle size={18} class="shrink-0 text-primary" />
                   Your browser requires permission again after reloading to access this folder.
                 </p>
-              {:else if !notebooksLocation.supported}
+              {:else if !notebooksLocation.supported && usesBrowserStorage}
                 <p class="text-xs text-content-3">
                   {typeof window !== "undefined" && !window.isSecureContext
                     ? "Folder access requires HTTPS or localhost; notebooks are stored in browser storage."

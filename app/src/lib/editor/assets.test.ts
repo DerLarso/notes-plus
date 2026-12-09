@@ -46,8 +46,9 @@ describe("sessionAssets", () => {
 });
 
 describe("withRevision", () => {
-  it("adds the query to the Windows form of the backend URL", () => {
+  it("adds the query to the Windows and Android forms of the backend URL", () => {
     expect(withRevision("http://rnasset.localhost/s/i", 1)).toBe("http://rnasset.localhost/s/i?r=1");
+    expect(withRevision("https://rnasset.localhost/s/i", 2)).toBe("https://rnasset.localhost/s/i?r=2");
   });
 
   it("leaves other URLs alone", () => {

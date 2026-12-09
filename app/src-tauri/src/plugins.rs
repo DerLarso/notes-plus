@@ -35,8 +35,10 @@ use std::{
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use specta::Type;
+#[cfg(desktop)]
+use tauri::{Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri::{
-    AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
+    AppHandle, WebviewWindow,
     http::{Request, Response, StatusCode, header},
 };
 use tauri_plugin_dialog::DialogExt;
@@ -312,6 +314,12 @@ pub fn plugins_folder(app: AppHandle) -> Option<String> {
 #[tauri::command]
 #[specta::specta]
 pub async fn enable_plugin(app: AppHandle, id: String) -> bool {
+    #[cfg(mobile)]
+    {
+        let _ = (app, id);
+        false
+    }
+    #[cfg(desktop)]
     tauri::async_runtime::spawn_blocking(move || {
         let Some(found) = scan(&app).into_iter().find(|f| f.info.id == id) else { return false };
         if found.info.enabled {
@@ -351,6 +359,7 @@ pub async fn enable_plugin(app: AppHandle, id: String) -> bool {
     .unwrap_or(false)
 }
 
+#[cfg(desktop)]
 fn open_consent_window(app: &AppHandle) -> tauri::Result<()> {
     let builder = WebviewWindowBuilder::new(app, CONSENT_WINDOW, WebviewUrl::App(CONSENT_WINDOW.into()))
         .title("Enable plugin?")
@@ -362,7 +371,6 @@ fn open_consent_window(app: &AppHandle) -> tauri::Result<()> {
         .always_on_top(true)
         .center()
         .focused(true);
-    #[cfg(desktop)]
     let builder = if let Some(dir) = paths::webview_data_dir() {
         builder.data_directory(dir)
     } else {
@@ -397,6 +405,7 @@ pub fn answer_plugin_consent(window: WebviewWindow, enable: bool) {
         return;
     }
     answer(enable);
+    #[cfg(desktop)]
     let _ = window.close();
 }
 

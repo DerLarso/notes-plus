@@ -27,7 +27,11 @@ export function withRevision(url: string, rev: number): string {
 }
 
 function isBackendUrl(url: string): boolean {
-  return url.startsWith("rnasset:") || url.startsWith("http://rnasset.localhost/");
+  return (
+    url.startsWith("rnasset:") ||
+    url.startsWith("http://rnasset.localhost/") ||
+    url.startsWith("https://rnasset.localhost/")
+  );
 }
 
 /**

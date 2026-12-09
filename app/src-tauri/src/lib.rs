@@ -25,7 +25,7 @@ pub fn run() {
 
     plugins::init_safe_mode();
     let builder = util::get_builder();
-    #[cfg(debug_assertions)] // <- Only export on non-release builds
+    #[cfg(all(debug_assertions, desktop))] // <- Only export on non-release desktop builds
     {
         util::export_bindings::export_bindings();
     }
@@ -61,6 +61,7 @@ pub fn run() {
         .plugin(tauri_plugin_store::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(builder.invoke_handler())
         // Files of enabled plugins, read-only; see `plugins.rs`.
@@ -114,8 +115,8 @@ pub fn run() {
 
             let cache = paths::cache_dir(app.handle())?;
             app.manage(assets::AssetStore::new(cache.join("assets")));
-            // Notebooks opened from exported files (`open_embedded_note`) are
-            // read from there while their tab is open; none is by now.
+            // Notebooks opened from exported files (`open_embedded_note`),
+            // content URIs, or packed for export are staged here; none is open by now.
             let _ = std::fs::remove_dir_all(cache.join("embedded"));
             // Notebooks received over P2P are staged here while their tab is
             // open, and a share's staging file is removed after use. Whatever

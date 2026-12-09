@@ -73,7 +73,7 @@
     aria-label="Notifications"
     in:fly={{ y: -8, duration: 180, opacity: 0 }}
     out:fly={{ y: -8, duration: 140, opacity: 0 }}
-    class="fixed top-16 right-3 z-70 w-[min(25rem,calc(100vw-1.5rem))] max-h-[calc(100vh-5rem)] rounded-2xl bg-base-1/95 backdrop-blur-md shadow-xl border border-content-1/10 flex flex-col overflow-hidden"
+    class="fixed top-[calc(4rem+env(safe-area-inset-top,0px))] right-[calc(0.75rem+env(safe-area-inset-right,0px))] z-70 w-[min(25rem,calc(100vw-1.5rem-env(safe-area-inset-left,0px)-env(safe-area-inset-right,0px)))] max-h-[calc(100dvh-5rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] rounded-2xl bg-base-1/95 backdrop-blur-md shadow-xl border border-content-1/10 flex flex-col overflow-hidden"
   >
     <div class="shrink-0 flex items-center justify-between gap-2 px-4 py-3 border-b border-content-1/10">
       <div class="flex items-center gap-2 min-w-0">

@@ -7,24 +7,32 @@ use crate::{commands, windows};
 #[tauri::command]
 #[specta::specta]
 pub fn quit(app: tauri::AppHandle, window: tauri::WebviewWindow) {
-    let editor_windows = app
-        .webview_windows()
-        .keys()
-        .filter(|l| l.as_str() != commands::AUDIENCE)
-        .count();
-    if editor_windows > 1 {
-        let _ = window.destroy();
-    } else {
-        app.exit(0);
+    #[cfg(desktop)]
+    {
+        let editor_windows = app
+            .webview_windows()
+            .keys()
+            .filter(|l| l.as_str() != commands::AUDIENCE)
+            .count();
+        if editor_windows > 1 {
+            let _ = window.destroy();
+        } else {
+            app.exit(0);
+        }
     }
+    #[cfg(mobile)]
+    let _ = (app, window);
 }
 
 #[tauri::command]
 #[specta::specta]
 pub fn ready(app: tauri::AppHandle, window: tauri::WebviewWindow) {
     let label = window.label().to_string();
-    let _ = window.show();
-    let _ = window.set_focus();
+    #[cfg(desktop)]
+    {
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
     app.state::<windows::WindowRegistry>().set_focused(&label);
 
     if label == "main" {

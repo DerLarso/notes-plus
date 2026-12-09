@@ -1,9 +1,12 @@
+use std::io::Write;
+#[cfg(any(desktop, test))]
 use std::path::{Path, PathBuf};
 
 use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_fs::{FsExt, OpenOptions};
 
 use crate::util::dialog::show_error;
 
@@ -20,14 +23,12 @@ pub async fn export_file(
     extension: String,
 ) -> Option<String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let path = app
+        let file_path = app
             .dialog()
             .file()
             .add_filter(filter_name, &[extension.as_str()])
             .set_file_name(sanitize(&file_name))
             .blocking_save_file()?;
-
-        let path = path.as_path()?;
 
         let bytes = match BASE64.decode(data_base64) {
             Ok(b) => b,
@@ -37,12 +38,25 @@ pub async fn export_file(
             }
         };
 
-        if let Err(e) = std::fs::write(path, bytes) {
-            show_error(format!("Could not write {}: {e}", path.display()));
-            return None;
+        if let Some(path) = file_path.as_path() {
+            if let Err(e) = std::fs::write(path, bytes) {
+                show_error(format!("Could not write {}: {e}", path.display()));
+                return None;
+            }
+            Some(path.to_string_lossy().into())
+        } else {
+            let mut opts = OpenOptions::new();
+            opts.write(true).create(true).truncate(true);
+            let write_res = app
+                .fs()
+                .open(file_path.clone(), opts)
+                .and_then(|mut f| f.write_all(&bytes));
+            if let Err(e) = write_res {
+                show_error(format!("Could not write {file_path}: {e}"));
+                return None;
+            }
+            Some(file_path.to_string())
         }
-
-        Some(path.to_string_lossy().into())
     })
     .await
     .ok()
@@ -63,6 +77,13 @@ pub struct ExportedFile {
 #[tauri::command]
 #[specta::specta]
 pub async fn export_files(app: tauri::AppHandle, files: Vec<ExportedFile>) -> Option<String> {
+    #[cfg(mobile)]
+    {
+        let _ = (app, files);
+        show_error("Folder export is not supported on mobile.".into());
+        None
+    }
+    #[cfg(desktop)]
     tauri::async_runtime::spawn_blocking(move || {
         let folder = app.dialog().file().blocking_pick_folder()?;
         let folder = folder.as_path()?.to_path_buf();
@@ -145,6 +166,7 @@ fn sanitize(name: &str) -> String {
 }
 
 /// `folder/name`, or `folder/stem (n).ext` for the first `n` that is free.
+#[cfg(any(desktop, test))]
 fn free_path(folder: &Path, name: &str) -> PathBuf {
     let candidate = folder.join(name);
     if !candidate.exists() {

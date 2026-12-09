@@ -7,19 +7,25 @@
 //! folder in that same directory instead of the OS profile folders.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
+#[cfg(desktop)]
+use std::sync::OnceLock;
 
 use tauri::{AppHandle, Manager, Wry};
 use tauri_plugin_store::{Store, StoreExt};
 
+#[cfg(any(desktop, test))]
 const PORTABLE_MARKER: &str = "portable";
+#[cfg(any(desktop, test))]
 const PORTABLE_DATA_DIR: &str = "data";
 const STORE_FILE: &str = "data.json";
 
+#[cfg(desktop)]
 static PORTABLE_DIR: OnceLock<Option<PathBuf>> = OnceLock::new();
 
 /// Pure detection helper: if `portable` exists beside `exe_path`, returns the
 /// sibling `data/` directory.
+#[cfg(any(desktop, test))]
 pub(crate) fn portable_dir_from(exe_path: &Path) -> Option<PathBuf> {
     let base = exe_path.parent()?;
     base.join(PORTABLE_MARKER)
@@ -29,16 +35,23 @@ pub(crate) fn portable_dir_from(exe_path: &Path) -> Option<PathBuf> {
 
 /// The portable `data/` directory if portable mode is active, else `None`.
 pub fn portable_data_dir() -> Option<&'static Path> {
-    PORTABLE_DIR
-        .get_or_init(|| {
-            // Inside a Linux AppImage, `current_exe()` points at the read-only
-            // temporary mount; `APPIMAGE` holds the actual AppImage path.
-            let exe = std::env::var_os("APPIMAGE")
-                .map(PathBuf::from)
-                .or_else(|| std::env::current_exe().ok())?;
-            portable_dir_from(&exe)
-        })
-        .as_deref()
+    #[cfg(mobile)]
+    {
+        None
+    }
+    #[cfg(desktop)]
+    {
+        PORTABLE_DIR
+            .get_or_init(|| {
+                // Inside a Linux AppImage, `current_exe()` points at the read-only
+                // temporary mount; `APPIMAGE` holds the actual AppImage path.
+                let exe = std::env::var_os("APPIMAGE")
+                    .map(PathBuf::from)
+                    .or_else(|| std::env::current_exe().ok())?;
+                portable_dir_from(&exe)
+            })
+            .as_deref()
+    }
 }
 
 /// Whether this process is running in portable mode.

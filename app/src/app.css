@@ -23,6 +23,9 @@ body {
     user-select: none;
     -webkit-user-select: none;
 
+    /* Prevent iOS long-press callout popups on non-editable UI */
+    -webkit-touch-callout: none;
+
     /* Prevent native drag-and-drop of images and links */
     -webkit-user-drag: none;
 
@@ -42,6 +45,7 @@ body {
   [contenteditable] {
     user-select: auto;
     -webkit-user-select: auto;
+    -webkit-touch-callout: default;
     cursor: text;
   }
 }
@@ -131,6 +135,12 @@ body {
   [data-tauri-drag-region] > :not([data-tauri-drag-region]) {
     -webkit-app-region: no-drag;
     app-region: no-drag;
+  }
+
+  /* Safe-area padding for notched/home-indicator mobile viewports (0px on desktop). */
+  .safe-area-inset {
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+      env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
   }
 
   /* ColorPicker */
