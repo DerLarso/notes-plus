@@ -1,7 +1,9 @@
 use common::io::{archive::RnpfError, index::IndexError};
 use thiserror::Error;
 
-use crate::util::{ArgsError, display_error};
+#[cfg(any(desktop, test))]
+use crate::util::ArgsError;
+use crate::util::display_error;
 
 pub trait ResultExt<T> {
     // fn or_display(self) -> Option<T>;
@@ -15,6 +17,7 @@ pub trait ResultExt<T> {
 
 #[derive(Debug, Error)]
 pub enum AppError {
+    #[cfg(any(desktop, test))]
     #[error(transparent)]
     Args(#[from] ArgsError),
     #[error(transparent)]

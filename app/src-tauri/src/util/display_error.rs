@@ -2,12 +2,11 @@ use std::io::ErrorKind;
 
 use common::io::{archive::RnpfError, index::IndexError};
 
+#[cfg(any(desktop, test))]
+use crate::util::ArgsError;
 use crate::{
     structs::AppError,
-    util::{
-        ArgsError,
-        dialog::{DialogType, show_dialog, show_dialog_with_title},
-    },
+    util::dialog::{DialogType, show_dialog, show_dialog_with_title},
 };
 
 pub fn display_error(e: AppError) {
@@ -24,6 +23,7 @@ pub fn display_error_with_path(path: &str, e: AppError) {
 
 fn get_error_message(e: AppError) -> String {
     match e {
+        #[cfg(any(desktop, test))]
         AppError::Args(ArgsError::InvalidPath(path)) => {
             format!(
                 "'{}' contains characters that can't be used as a path!",
@@ -41,7 +41,9 @@ fn get_error_message(e: AppError) -> String {
         AppError::Rnpf(RnpfError::FileError(ref io)) if io.kind() == ErrorKind::NotFound => {
             "The specified file couldn't be found!".into()
         }
-        AppError::Rnpf(RnpfError::FileError(ref io)) if io.kind() == ErrorKind::PermissionDenied => {
+        AppError::Rnpf(RnpfError::FileError(ref io))
+            if io.kind() == ErrorKind::PermissionDenied =>
+        {
             "Permission denied while accessing the file. Check if it is open or read-only.".into()
         }
         AppError::Rnpf(RnpfError::FileError(ref io)) => {
@@ -55,9 +57,7 @@ fn get_error_message(e: AppError) -> String {
                 "An attachment ({id}) used by the note could not be found. If this notebook comes from a live session, it may still be downloading: try again in a moment."
             )
         }
-        AppError::Rnpf(RnpfError::InvalidAsset) => {
-            "An attachment in the note is invalid.".into()
-        }
+        AppError::Rnpf(RnpfError::InvalidAsset) => "An attachment in the note is invalid.".into(),
         AppError::Rnpf(_) => "The archive could not be opened and may be corrupt.".into(),
         AppError::Tauri(e) => format!("Internal event error: {e}"),
         AppError::Index(e) => match e {
