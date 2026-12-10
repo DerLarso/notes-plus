@@ -1,3 +1,39 @@
+use collab::{CollabChange, PresenceUpdate, RoomRole};
+use common::structs::data::NoteData;
+use serde::{Deserialize, Serialize};
+use specta::Type;
+use tauri::{AppHandle, WebviewWindow};
+
+use crate::structs::OpenData;
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CollabSessionInfo {
+    pub ticket: String,
+    pub peer_id: String,
+    pub role: RoomRole,
+    pub title: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct JoinedRoomData {
+    pub note_data: NoteData,
+    pub ticket: String,
+    pub peer_id: String,
+    pub role: RoomRole,
+    pub title: String,
+    /// Set when the ticket names its own relay, which replaces the user's setting.
+    pub relay_warning: Option<String>,
+    /// The peers the room's policy admits as viewers. Every other admitted peer is an editor.
+    pub viewer_peers: Vec<String>,
+    /// The session that holds this window's attachments for the room. It is the
+    /// note's `assets`, as the new tab's attachments are read from it.
+    pub assets: String,
+}
+
+#[cfg(desktop)]
+mod desktop {
 use std::{
     collections::{BTreeSet, HashMap},
     future::Future,
@@ -10,27 +46,21 @@ use std::{
 };
 
 use collab::{
-    CollabChange, CollabDoc, CollabMessage, PeerPresence, PresenceUpdate, RoomRole, RoomTicket,
-    ShareTicket,
+    CollabDoc, CollabMessage, PeerPresence, RoomTicket, ShareTicket,
     driver::{self, DriverCmd, Link, Notice, SessionIo},
     iroh_net::{GossipTransport, IrohCollabNode},
     policy::{PolicySnapshot, canonical_peer_id},
     room::{JoinedRoom, OpenedRoom, RoomShared},
     validate_relay_url,
 };
-use common::{
-    io::archive::Rnpf,
-    structs::data::{NoteData, State},
-};
-use serde::{Deserialize, Serialize};
-use specta::Type;
-use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
+use common::{io::archive::Rnpf, structs::data::State};
+use tauri::{Emitter, Manager};
 use tokio::sync::{Mutex, mpsc};
 
+use super::*;
 use crate::{
     assets::AssetStore,
     collab_assets::{AssetFetcher, SessionAssets, assets_in_change, describe_held_in},
-    structs::OpenData,
     util::paths,
 };
 
@@ -67,32 +97,6 @@ const MAX_LASER_POINTS: usize = 512;
 /// for `driver::PRESENCE_TTL_MS` frees its place.
 const MAX_PRESENCE_PEERS: usize = 64;
 const DEFAULT_PRESENCE_COLOR: &str = "#888888";
-
-#[derive(Debug, Clone, Serialize, Deserialize, Type)]
-#[serde(rename_all = "camelCase")]
-pub struct CollabSessionInfo {
-    pub ticket: String,
-    pub peer_id: String,
-    pub role: RoomRole,
-    pub title: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, Type)]
-#[serde(rename_all = "camelCase")]
-pub struct JoinedRoomData {
-    pub note_data: NoteData,
-    pub ticket: String,
-    pub peer_id: String,
-    pub role: RoomRole,
-    pub title: String,
-    /// Set when the ticket names its own relay, which replaces the user's setting.
-    pub relay_warning: Option<String>,
-    /// The peers the room's policy admits as viewers. Every other admitted peer is an editor.
-    pub viewer_peers: Vec<String>,
-    /// The session that holds this window's attachments for the room. It is the
-    /// note's `assets`, as the new tab's attachments are read from it.
-    pub assets: String,
-}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1348,3 +1352,131 @@ mod tests {
         assert!(ran, "a future that finishes in time runs to its end");
     }
 }
+}
+
+#[cfg(desktop)]
+pub use desktop::*;
+
+#[cfg(mobile)]
+mod mobile {
+    use super::*;
+
+    const MOBILE_UNSUPPORTED: &str = "Live collaboration is not supported on mobile.";
+
+    #[tauri::command]
+    #[specta::specta]
+    pub async fn collab_host_room(
+        app: AppHandle,
+        window: WebviewWindow,
+        note_data: NoteData,
+        role: RoomRole,
+        relay_url: Option<String>,
+        assets: String,
+    ) -> Result<CollabSessionInfo, String> {
+        let _ = (app, window, note_data, role, relay_url, assets);
+        Err(MOBILE_UNSUPPORTED.into())
+    }
+
+    #[tauri::command]
+    #[specta::specta]
+    pub async fn collab_join_room(
+        app: AppHandle,
+        window: WebviewWindow,
+        ticket: String,
+        relay_url: Option<String>,
+    ) -> Result<JoinedRoomData, String> {
+        let _ = (app, window, ticket, relay_url);
+        Err(MOBILE_UNSUPPORTED.into())
+    }
+
+    #[tauri::command]
+    #[specta::specta]
+    pub async fn collab_send_change(
+        app: AppHandle,
+        window: WebviewWindow,
+        change: CollabChange,
+    ) -> Result<(), String> {
+        let _ = (app, window, change);
+        Err(MOBILE_UNSUPPORTED.into())
+    }
+
+    #[tauri::command]
+    #[specta::specta]
+    pub async fn collab_send_presence(
+        app: AppHandle,
+        window: WebviewWindow,
+        presence: PresenceUpdate,
+    ) -> Result<(), String> {
+        let _ = (app, window, presence);
+        Err(MOBILE_UNSUPPORTED.into())
+    }
+
+    #[tauri::command]
+    #[specta::specta]
+    pub async fn collab_kick_peer(
+        app: AppHandle,
+        window: WebviewWindow,
+        peer_id: String,
+    ) -> Result<(), String> {
+        let _ = (app, window, peer_id);
+        Err(MOBILE_UNSUPPORTED.into())
+    }
+
+    #[tauri::command]
+    #[specta::specta]
+    pub async fn collab_set_room_role(
+        app: AppHandle,
+        window: WebviewWindow,
+        role: RoomRole,
+    ) -> Result<(), String> {
+        let _ = (app, window, role);
+        Err(MOBILE_UNSUPPORTED.into())
+    }
+
+    #[tauri::command]
+    #[specta::specta]
+    pub async fn collab_set_peer_role(
+        app: AppHandle,
+        window: WebviewWindow,
+        peer_id: String,
+        role: RoomRole,
+    ) -> Result<(), String> {
+        let _ = (app, window, peer_id, role);
+        Err(MOBILE_UNSUPPORTED.into())
+    }
+
+    #[tauri::command]
+    #[specta::specta]
+    pub async fn collab_leave_room(app: AppHandle, window: WebviewWindow) -> Result<(), String> {
+        let _ = (app, window);
+        Err(MOBILE_UNSUPPORTED.into())
+    }
+
+    #[tauri::command]
+    #[specta::specta]
+    pub async fn collab_share_notebook(
+        app: AppHandle,
+        window: WebviewWindow,
+        assets: String,
+        note_data: NoteData,
+        file_name: String,
+        relay_url: Option<String>,
+    ) -> Result<String, String> {
+        let _ = (app, window, assets, note_data, file_name, relay_url);
+        Err(MOBILE_UNSUPPORTED.into())
+    }
+
+    #[tauri::command]
+    #[specta::specta]
+    pub async fn collab_receive_notebook(
+        app: AppHandle,
+        ticket: String,
+        relay_url: Option<String>,
+    ) -> Result<OpenData, String> {
+        let _ = (app, ticket, relay_url);
+        Err(MOBILE_UNSUPPORTED.into())
+    }
+}
+
+#[cfg(mobile)]
+pub use mobile::*;

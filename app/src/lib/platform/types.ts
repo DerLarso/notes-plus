@@ -24,7 +24,7 @@ export interface PlatformCapabilities {
   readonly nativeTitleBar: boolean;
   readonly revealInFolder: boolean;
   readonly penWindowDrag: boolean;
-  /** Live peer-to-peer sessions and P2P notebook sharing (iroh, native app: desktop and mobile, not web). */
+  /** Live peer-to-peer sessions and P2P notebook sharing (iroh, desktop only). */
   readonly collab: boolean;
   /** Earlier versions of a note, kept by the backend (native app: desktop and mobile, not web). */
   readonly versionHistory: boolean;

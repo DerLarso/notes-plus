@@ -1,6 +1,7 @@
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
 
 mod assets;
+#[cfg(desktop)]
 mod collab_assets;
 mod plugins;
 mod search;
@@ -99,6 +100,7 @@ pub fn run() {
                     .on_window_destroyed(app, window.label());
                 commands::presenter_closed(app, window.label());
                 // A live collaboration session belongs to the window that started it.
+                #[cfg(desktop)]
                 commands::close_collab_for_window(app, window.label());
                 if window.label() == commands::AUDIENCE {
                     use tauri_specta::Event;
@@ -125,6 +127,7 @@ pub fn run() {
             let _ = std::fs::remove_dir_all(cache.join("share"));
             app.manage(search::SearchCache::default());
             app.manage(windows::WindowRegistry::default());
+            #[cfg(desktop)]
             app.manage(commands::CollabRuntime::default());
             commands::init_notebooks_dir(app.handle());
 
@@ -149,9 +152,12 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while running RedNotes Plus");
     app.run(|app, event| {
+        #[cfg(desktop)]
         if let tauri::RunEvent::Exit = event {
             commands::close_collab_on_exit(app);
         }
+        #[cfg(mobile)]
+        let _ = (app, event);
     });
 }
 

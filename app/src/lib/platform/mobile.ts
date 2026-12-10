@@ -45,7 +45,7 @@ export function tauriCapabilities(mobile: boolean): PlatformCapabilities {
     nativeTitleBar: false,
     revealInFolder: false,
     penWindowDrag: false,
-    collab: true,
+    collab: false,
     versionHistory: true,
     systemTrash: false,
     unloadGuard: true,

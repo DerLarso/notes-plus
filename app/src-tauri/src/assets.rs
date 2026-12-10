@@ -21,6 +21,7 @@ use std::{
     sync::{Arc, Mutex, RwLock},
 };
 
+#[cfg(any(desktop, test))]
 use collab::wire::MAX_ASSET_BYTES;
 use common::{
     io::archive::{AssetFile, AssetSources, Rnpf, RnpfError, decode_data_url, is_valid_asset_id},
@@ -116,6 +117,7 @@ impl AssetStore {
 
     /// A new, empty session for a room this window joined: its attachments
     /// arrive over the network and are stored with `put`.
+    #[cfg(any(desktop, test))]
     pub fn create_session(&self) -> String {
         let id = uuid::Uuid::new_v4().to_string();
         self.sessions
@@ -209,6 +211,7 @@ impl AssetStore {
 
     /// Whether the session holds the attachment, in a cache file or the
     /// note's file. Reads no bytes; a closed session holds nothing.
+    #[cfg(any(desktop, test))]
     pub fn has(&self, session: &str, id: &str) -> Result<bool, RnpfError> {
         valid_id(session)?;
         valid_id(id)?;
@@ -224,6 +227,7 @@ impl AssetStore {
     /// record. An id the session already holds keeps its bytes: nothing is
     /// written, and the result is still true. Returns false, and writes nothing,
     /// when the session is closed.
+    #[cfg(any(desktop, test))]
     pub fn put(&self, session: &str, id: &str, mime: &str, bytes: &[u8]) -> Result<bool, RnpfError> {
         valid_id(session)?;
         valid_id(id)?;
